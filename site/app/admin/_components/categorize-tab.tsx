@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { trpc } from "../../providers";
 
 const leetcodeSearchUrl = (number: number) =>
@@ -24,7 +23,7 @@ export function CategorizeTab() {
   if (error) return <div className="text-red-600">Error: {error.message}</div>;
   if (!data) return null;
 
-  const { solvedCount, categorizedCount, notInDb, untagged } = data;
+  const { solvedCount, categorizedCount, notInDb } = data;
   const percent = solvedCount === 0 ? 0 : Math.round((categorizedCount / solvedCount) * 100);
 
   return (
@@ -54,7 +53,7 @@ export function CategorizeTab() {
 
       <section>
         <div className="flex items-center gap-3 mb-3">
-          <h2 className="text-xl font-bold text-gray-900">Not in DB yet ({notInDb.length})</h2>
+          <h2 className="text-xl font-bold text-gray-900">Problems you haven't added yet ({notInDb.length})</h2>
           {notInDb.length > 0 && (
             <button
               onClick={() => copy(notInDb.map((p) => p.number).join(", "), "all")}
@@ -67,50 +66,23 @@ export function CategorizeTab() {
         {notInDb.length === 0 ? (
           <div className="text-green-700">Everything you&apos;ve solved is in the DB 🎉</div>
         ) : (
-          <div className="bg-white rounded-lg shadow divide-y divide-gray-100">
+          <div className="bg-white rounded-lg shadow p-4 flex flex-wrap gap-2">
             {notInDb.map((p) => (
-              <div key={p.number} className="flex items-center gap-4 px-4 py-2 text-sm">
-                <button
-                  onClick={() => copy(String(p.number), String(p.number))}
-                  title="Copy number"
-                  className="w-16 text-left font-mono font-semibold text-gray-900 hover:text-blue-600"
-                >
-                  {copied === String(p.number) ? "✓" : p.number}
-                </button>
-                <span className="flex-1 text-gray-700 truncate">{p.title}</span>
-                <span className="text-xs text-gray-400">
-                  {p.files.map((f) => f.split(".").pop()).join(", ")}
-                </span>
-                <a
-                  href={leetcodeSearchUrl(p.number)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-blue-600 hover:text-blue-700"
-                >
-                  Leetcode ↗
-                </a>
-              </div>
+              <a
+                key={p.number}
+                href={leetcodeSearchUrl(p.number)}
+                target="_blank"
+                rel="noreferrer"
+                title={p.title}
+                className="px-2 py-1 font-mono text-sm bg-gray-100 hover:bg-blue-100 hover:text-blue-700 rounded"
+              >
+                {p.number}
+              </a>
             ))}
           </div>
         )}
       </section>
 
-      {untagged.length > 0 && (
-        <section>
-          <h2 className="text-xl font-bold text-gray-900 mb-3">In DB but no tags ({untagged.length})</h2>
-          <div className="bg-white rounded-lg shadow divide-y divide-gray-100">
-            {untagged.map((p) => (
-              <div key={p.id} className="flex items-center gap-4 px-4 py-2 text-sm">
-                <span className="w-16 font-mono font-semibold text-gray-900">{p.number ?? "?"}</span>
-                <span className="flex-1 text-gray-700 truncate">{p.title}</span>
-                <Link href={`/admin/edit/${p.id}`} className="text-blue-600 hover:text-blue-700">
-                  Edit
-                </Link>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }
