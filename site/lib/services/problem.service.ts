@@ -406,3 +406,28 @@ export async function unsafe_listProblemsByPlatformAndTags(
     orderBy: { created_at: "desc" },
   });
 }
+
+/**
+ * Every Leetcode problem in the DB with its number and tag count.
+ * Number comes from platform_problem_id, falling back to the "123. Title" prefix of the title.
+ */
+export async function unsafe_listLeetcodeProblemNumbers() {
+  const rows = await prisma.problems.findMany({
+    where: {
+      platforms: {
+        OR: [{ slug: "leetcode" }, { name: { equals: "leetcode", mode: "insensitive" } }],
+      },
+    },
+    select: {
+      id: true,
+      title: true,
+      platform_problem_id: true,
+      _count: { select: { problem_tags: true } },
+    },
+  });
+  return rows.map((row) => {
+    const raw = row.platform_problem_id ?? row.title.match(/^(\d+)/)?.[1] ?? null;
+    const number = raw !== null && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : null;
+    return { id: row.id, title: row.title, number, tagCount: row._count.problem_tags };
+  });
+}

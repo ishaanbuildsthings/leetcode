@@ -2,6 +2,7 @@ import { router, publicProcedure, adminProcedure } from "../trpc";
 import { z } from "zod";
 import * as problemService from "../../lib/services/problem.service";
 import { transformProblemWithRelations } from "../../lib/transforms";
+import { fetchSolvedLeetcodeProblems } from "../../lib/github";
 import { tag_role, programming_language, drill_type } from "../../src/generated/prisma/enums";
 
 export const problemRouter = router({
@@ -155,6 +156,29 @@ export const problemRouter = router({
       const problem = await problemService.unsafe_undoDrilled(input.id);
       return transformProblemWithRelations(problem);
     }),
+
+  /**
+   * Categorization view: Leetcode problems that have a solution file in the repo
+   * (problems/Leetcode on GitHub main) but no row in the DB, sorted by number.
+   * Also returns DB Leetcode problems that exist but have zero tags.
+   */
+  uncategorizedLeetcode: adminProcedure.query(async () => {
+    const [solved, dbProblems] = await Promise.all([
+      fetchSolvedLeetcodeProblems(),
+      problemService.unsafe_listLeetcodeProblemNumbers(),
+    ]);
+    const inDb = new Set(dbProblems.map((p) => p.number).filter((n): n is number => n !== null));
+    const notInDb = solved.filter((p) => !inDb.has(p.number));
+    const untagged = dbProblems
+      .filter((p) => p.tagCount === 0)
+      .sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
+    return {
+      solvedCount: solved.length,
+      categorizedCount: solved.length - notInDb.length,
+      notInDb,
+      untagged,
+    };
+  }),
 
   listByTags: publicProcedure
     .input(
