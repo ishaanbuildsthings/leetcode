@@ -5,15 +5,15 @@ def usageText(one, cpp):
     cyc = L(L(1, 3, 9), L(2), L(4, 10))
     t2 = "" if one else L(0, 2)
     if cpp:
-        rows = [(L(1, 3, 9), L(L(5, 6, 3), L(7, 3))), (L(2), L(t2) if t2 else "{}"), (L(4, 10), L(L(8, 4)))]
+        rows = [(L(1, 3, 9), L(L(5, 6, 3), L(7, 3), L(11, 6))), (L(2), L(t2) if t2 else "{}"), (L(4, 10), L(L(8, 4)))]
         w = max(len(c) for c, _ in rows)
         compsEx = [f"  components()[{i}].cycle -> {c.ljust(w)}   components()[{i}].tails -> {t}" for i, (c, t) in enumerate(rows)]
-        compsRet = "  Returns one {cycle, tails} per component, in componentId order, e.g."
-        cycleWord, tailsWord = ".cycle", ".tails"
+        compsRet = "  Returns one {cycle, tails} per component, in componentId order. Every node is listed once as a"
+        cycleWord, tailsWord = ".cycle", "the .tails"
     else:
-        compsEx = [f"  [({L(1, 3, 9)}, {L(L(5, 6, 3), L(7, 3))}), ({L(2)}, {L(t2) if t2 else '[]'}), ({L(4, 10)}, {L(L(8, 4))})]"]
-        compsRet = "  Returns one (cycle, tails) per component, in componentId order, e.g."
-        cycleWord, tailsWord = "the cycle", "the list of tails"
+        compsEx = [f"  [({L(1, 3, 9)}, {L(L(5, 6, 3), L(7, 3), L(11, 6))}), ({L(2)}, {L(t2) if t2 else '[]'}), ({L(4, 10)}, {L(L(8, 4))})]"]
+        compsRet = "  Returns one (cycle, tails) per component, in componentId order. Every node is listed once as a"
+        cycleWord, tailsWord = "the cycle", "its tails"
     ctor = ("FunctionalGraph fg(edges);" if cpp else "fg = FunctionalGraph(edges)")
     edgesType = "vector<array<int, 2>> {{from, to}, ...}" if cpp else "[[from, to], ...]"
     lines = [
@@ -44,16 +44,22 @@ def usageText(one, cpp):
         "",
         "fg.components() -> the full structure of the cycles and their tails",
         compsRet,
+        "  new node, so the total output is O(V) even when many tails share one long stretch",
+        "",
+        "  A tail is a walk that starts at a node nothing points to and follows edges until it reaches a",
+        "  node that's already listed: a cycle node, or a node from an earlier tail. That stopping node",
+        "  is included as the tail's last entry, so you can see where the tail joins",
+        "",
+        "  Example, with cycle 1 -> 3 -> 9 -> 1 and edges 5 -> 6, 6 -> 3, 7 -> 3, 11 -> 6:",
     ] + compsEx + [
         "",
         f"  First comes {cycleWord}, exactly as fg.cycles() gives it: {L(1, 3, 9)}",
         "",
-        f"  Then {tailsWord}. A tail is a walk starting at a node nothing points to, following edges",
-        "  until it hits a cycle node, which is included. Above, the first cycle is 1 -> 3 -> 9 and two",
-        f"  tails feed into it, both entering at 3: {L(5, 6, 3)} is 5 -> 6 -> 3 and {L(7, 3)} is 7 -> 3",
-        "",
-        "  If a tail runs into an earlier tail before reaching the cycle, it stops at that node instead,",
-        f"  so no node is listed twice: with one more edge 11 -> 6, its tail would be {L(11, 6)}",
+        f"  Then {tailsWord}, ordered by starting node:",
+        f"    {L(5, 6, 3).ljust(10)} is 5 -> 6 -> 3, reaching the cycle at 3",
+        f"    {L(7, 3).ljust(10)} is 7 -> 3, reaching the cycle at 3",
+        f"    {L(11, 6).ljust(10)} is 11 -> 6, stopping at 6 because the tail starting at 5 already listed it.",
+        f"    {''.ljust(10)} It doesn't repeat 6 -> 3: follow 6 in the earlier tail to reach the cycle",
     ]
     lines += ["",
               "Build O(V) time and space. Every method is O(1) except kthNext, which is O(log V) when k",
@@ -63,5 +69,5 @@ def usageText(one, cpp):
 
 # the example graph behind the text, to check it
 def exampleEdges(one):
-    e = [(1, 3), (3, 9), (9, 1), (2, 2), (4, 10), (10, 4), (5, 6), (6, 3), (7, 3), (8, 4)]
+    e = [(1, 3), (3, 9), (9, 1), (2, 2), (4, 10), (10, 4), (5, 6), (6, 3), (7, 3), (8, 4), (11, 6)]
     return e if one else e + [(0, 2)]

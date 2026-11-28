@@ -29,19 +29,25 @@ using namespace std;
 //   -1 if a never reaches b, 0 if a == b
 //
 // fg.components() -> the full structure of the cycles and their tails
-//   Returns one {cycle, tails} per component, in componentId order, e.g.
-//   components()[0].cycle -> {1, 3, 9}   components()[0].tails -> {{5, 6, 3}, {7, 3}}
+//   Returns one {cycle, tails} per component, in componentId order. Every node is listed once as a
+//   new node, so the total output is O(V) even when many tails share one long stretch
+//
+//   A tail is a walk that starts at a node nothing points to and follows edges until it reaches a
+//   node that's already listed: a cycle node, or a node from an earlier tail. That stopping node
+//   is included as the tail's last entry, so you can see where the tail joins
+//
+//   Example, with cycle 1 -> 3 -> 9 -> 1 and edges 5 -> 6, 6 -> 3, 7 -> 3, 11 -> 6:
+//   components()[0].cycle -> {1, 3, 9}   components()[0].tails -> {{5, 6, 3}, {7, 3}, {11, 6}}
 //   components()[1].cycle -> {2}         components()[1].tails -> {{0, 2}}
 //   components()[2].cycle -> {4, 10}     components()[2].tails -> {{8, 4}}
 //
 //   First comes .cycle, exactly as fg.cycles() gives it: {1, 3, 9}
 //
-//   Then .tails. A tail is a walk starting at a node nothing points to, following edges
-//   until it hits a cycle node, which is included. Above, the first cycle is 1 -> 3 -> 9 and two
-//   tails feed into it, both entering at 3: {5, 6, 3} is 5 -> 6 -> 3 and {7, 3} is 7 -> 3
-//
-//   If a tail runs into an earlier tail before reaching the cycle, it stops at that node instead,
-//   so no node is listed twice: with one more edge 11 -> 6, its tail would be {11, 6}
+//   Then the .tails, ordered by starting node:
+//     {5, 6, 3}  is 5 -> 6 -> 3, reaching the cycle at 3
+//     {7, 3}     is 7 -> 3, reaching the cycle at 3
+//     {11, 6}    is 11 -> 6, stopping at 6 because the tail starting at 5 already listed it.
+//                It doesn't repeat 6 -> 3: follow 6 in the earlier tail to reach the cycle
 //
 // Build O(V) time and space. Every method is O(1) except kthNext, which is O(log V) when k
 // stops before reaching the cycle. Invalid nodes or a negative k throw invalid_argument
