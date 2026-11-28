@@ -140,4 +140,4 @@ class Solution:
             else:
                 res.append(-1)
         return res
-        
+    
