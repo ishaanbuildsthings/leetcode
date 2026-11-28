@@ -20,9 +20,10 @@ import "reactflow/dist/style.css";
 import dagre from "dagre";
 import { InlineEditText, InlineTagEditor, InlineDifficulty, InlineDrillEditor, EditProblemForm, tagsToMutation } from "./_components/inline-editors";
 import type { ProblemTagRow, TagMutationInput } from "./_components/inline-editors";
+import { CategorizeTab } from "./_components/categorize-tab";
 
 export default function AdminPage() {
-  const [activeTab, setActiveTab] = useState<"problems" | "tags" | "platforms" | "hierarchies">("problems");
+  const [activeTab, setActiveTab] = useState<"problems" | "tags" | "platforms" | "hierarchies" | "categorize">("problems");
   const router = useRouter();
 
   const handleLogout = async () => {
@@ -120,6 +121,16 @@ export default function AdminPage() {
             >
               Tag Hierarchies
             </button>
+            <button
+              onClick={() => setActiveTab("categorize")}
+              className={`py-4 px-1 border-b-2 font-medium text-sm ${
+                activeTab === "categorize"
+                  ? "border-blue-500 text-blue-600"
+                  : "border-transparent text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              Categorize
+            </button>
           </nav>
         </div>
 
@@ -127,6 +138,7 @@ export default function AdminPage() {
         {activeTab === "tags" && <TagsTab />}
         {activeTab === "platforms" && <PlatformsTab />}
         {activeTab === "hierarchies" && <TagHierarchiesTab />}
+        {activeTab === "categorize" && <CategorizeTab />}
       </div>
     </div>
   );
