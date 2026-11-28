@@ -53,7 +53,7 @@ export function CategorizeTab() {
 
       <section>
         <div className="flex items-center gap-3 mb-3">
-          <h2 className="text-xl font-bold text-gray-900">Problems you haven't added yet ({notInDb.length})</h2>
+          <h2 className="text-xl font-bold text-gray-900">In problems/Leetcode but not in DB ({notInDb.length})</h2>
           {notInDb.length > 0 && (
             <button
               onClick={() => copy(notInDb.map((p) => p.number).join(", "), "all")}
