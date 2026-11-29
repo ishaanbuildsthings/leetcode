@@ -16,7 +16,7 @@ export const MOS: FillIn[] = [
     githubUrl: GITHUB,
   },
   {
-    label: "Mo's algorithm with point updates",
+    label: "3D Mo's (with updates)",
     title: "Offline range queries with point updates mixed in: paste the block inside your function, fill in the input, state, hooks and answerQuery",
     folder: "_mos",
     file: "mosWithUpdates",
