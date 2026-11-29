@@ -76,7 +76,7 @@ CHAR_SAFE = {
     "rangeReverse", "rangeRotateLeft", "rangeRotateRight", "moveRange", "cut", "paste", "split", "trisect", "merge",
     "copyRange", "copy", "rangeTwinSpin", "rangeMin", "rangeMax", "minAll", "maxAll", "countDistinct", "allDistinct", "rangeMode", "countOccurrences",
     "leftmostIndexOf", "rightmostIndexOf", "leftmostIndexOfInRange", "rightmostIndexOfInRange", "longestEqualRun", "rangeLIS", "rangeLNDS", "rangeLDS", "rangeLNIS", "isRBS", "rangeFlip", "isPalindrome", "rangeHash",
-    "rangeHashReversed", "rangesEqual", "hashAll", "hashAllReversed", "longestPalCenteredAtI", "longestPalCenteredAtIPlusOne", "doAllElementsAppearEvenFrequency", "kthSmallest", "kthLargest", "medianLow",
+    "rangeHashReversed", "rangesEqual", "hashAll", "hashAllReversed", "longestPalCenteredAtI", "longestPalCenteredAtIPlusOne", "longestCommonPrefix", "isLexicographicallyGreater", "doAllElementsAppearEvenFrequency", "kthSmallest", "kthLargest", "medianLow",
     "medianHigh", "countLtX", "countLteX", "countGtX", "countGteX", "countInValRange", "smallestGtX", "smallestGteX",
     "largestLtX", "largestLteX", "kthLtX", "kthLteX", "kthGtX", "kthGteX", "rangeReplace",
 } | {f"{side}{c}X" for side in ("leftmost", "rightmost") for c in ("Gt", "Gte", "Lt", "Lte")}
@@ -118,6 +118,13 @@ def run_cpp_letters(folder, ops, trials_n, ctor_extra, cxx, stem):
 
 def is_update(op):
     return op in POINT_UPDATES or op in RANGE_UPDATES or op in SEQ_OPS
+
+
+def _lcp(a, i, j):  # how many values match going right from a[i] and a[j]
+    k = 0
+    while i + k < len(a) and j + k < len(a) and a[i + k] == a[j + k]:
+        k += 1
+    return k
 
 
 def _pal_around(a, l, r):  # (l', r') of the longest palindrome a[l-k..r+k]; (l, l - 1) when a[l..r] itself isn't one (or r is past the end)
@@ -355,6 +362,8 @@ BRUTE_QUERIES = {
     "size": ("all", lambda a, c: len(a)),
     "isPalindrome": ("lr", lambda a, l, r, c: a[l:r + 1] == a[l:r + 1][::-1]),
     "rangesEqual": ("lr2", lambda a, l, r, l2, r2, c: a[l:r + 1] == a[l2:r2 + 1]),
+    "isLexicographicallyGreater": ("lr2", lambda a, l, r, l2, r2, c: (a[l:r + 1] > a[l2:r2 + 1]) - (a[l:r + 1] < a[l2:r2 + 1])),
+    "longestCommonPrefix": ("ij", lambda a, i, j, c: _lcp(a, i, j)),
     # hashes are random per run, so the test asks what they promise: rangeHash(l, r) == rangeHash(l2, r2) exactly when the
     # ranges are equal, and rangeHashReversed(l, r) == rangeHash(l2, r2) when the second is the first reversed
     "rangeHash": ("lr2", lambda a, l, r, l2, r2, c: a[l:r + 1] == a[l2:r2 + 1]),
@@ -624,13 +633,15 @@ def bad_calls(seq, lo, hi, rng, k=4):
         if op in PIECE_OPS or op in ("rangeHash", "rangeHashReversed", "find", "append", "appendLeft") or not args:
             continue
         kind = SEQ_OPS.get(op) or (BRUTE_QUERIES[op][0] if op in BRUTE_QUERIES else "lr")
-        if op == "pointGet" or op in POINT_UPDATES or kind in ("iv", "ivk", "i") or kind.startswith("lr"):
+        if op == "pointGet" or op in POINT_UPDATES or kind in ("iv", "ivk", "i", "ij") or kind.startswith("lr"):
             last[op] = (kind, list(args))
     out = []
     for op in rng.sample(sorted(last), min(k, len(last))):
         kind, args = last[op]
         if op == "pointGet" or op in POINT_UPDATES or kind == "i":
             args[0] = rng.choice([lo - 1, hi + 1])
+        elif kind == "ij":  # (either index)
+            args[rng.randrange(2)] = rng.choice([lo - 1, hi + 1])
         elif kind in ("iv", "ivk"):  # (an insert position may be one past the end)
             args[0] = rng.choice([lo - 1, hi + 2])
         elif kind == "lr2" and rng.random() < 0.5:
@@ -748,6 +759,8 @@ def make_trials(folder, ops, trials, letters=False):
                     m = r - l + 1
                     l2 = rng.randint(0, n - m) if rng.random() < 0.8 else rng.randrange(n)
                     r2 = l2 + m - 1 if l2 + m - 1 < n and rng.random() < 0.9 else rng.randint(l2, n - 1)
+                    if op == "isLexicographicallyGreater" and rng.random() < 0.4:  # (lengths apart: prefixes, and past the end)
+                        r2 = rng.randint(l2, n - 1)
                     args = [l, r, l2, r2]
                 elif op == "rangeReplace":  # (x mostly a value that has been in the array, so something changes)
                     args = [l, r, rng.choice(seen) if rng.random() < 0.85 else gen(rng), gen(rng)]
@@ -762,6 +775,9 @@ def make_trials(folder, ops, trials, letters=False):
                     args = [0, n - 1] if rng.random() < 0.5 else [l, r]
                 elif kind == "i":
                     args = [rng.randrange(n)]
+                elif kind == "ij":  # (sometimes the same index)
+                    i = rng.randrange(n)
+                    args = [i, i if rng.random() < 0.1 else rng.randrange(n)]
                 elif kind == "lrkx":
                     args = [l, r, rng.randint(1, 5), gen(rng)]
                 elif kind == "lrk":
@@ -1461,6 +1477,8 @@ def cpp_driver(folder, ops, structs, ctor_extra, stem="template", chars=False):
                         f"{owners[op]}<{elem}> tmp(vector<{elem}>(w.begin() + l, w.begin() + r + 1){extra}); out({s}.{op}() == tmp.{op}());")
             elif kind == "i":
                 body = f"long long i; cin >> i; out({s}.{op}(i));"
+            elif kind == "ij":
+                body = f"long long i, j; cin >> i >> j; out({s}.{op}(i, j));"
             elif kind == "lrx":
                 body = f"long long l, r, x; cin >> l >> r >> x; out({s}.{op}(l, r, x));"
             elif kind == "lrkx":

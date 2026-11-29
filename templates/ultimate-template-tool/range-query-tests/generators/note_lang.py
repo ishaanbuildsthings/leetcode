@@ -195,7 +195,7 @@ def folder_name(ops):
 
 
 # ops a template gets for free from ones it has (add_derived_ops): also left out of folder names
-FREE_OPS = {"getAll", "size", "pop", "popLeft", "hashAll", "hashAllReversed", "sumAll", "minAll", "maxAll", "gcdAll", "xorAll", "andAll", "orAll", "longestPalCenteredAtI", "longestPalCenteredAtIPlusOne"}
+FREE_OPS = {"getAll", "size", "pop", "popLeft", "hashAll", "hashAllReversed", "sumAll", "minAll", "maxAll", "gcdAll", "xorAll", "andAll", "orAll", "longestPalCenteredAtI", "longestPalCenteredAtIPlusOne", "longestCommonPrefix", "isLexicographicallyGreater"}
 LENGTH_OPS = {"append", "appendLeft", "insertAt", "insertCopiesAt", "cut", "paste", "merge", "split", "trisect"}
 
 
