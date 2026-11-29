@@ -140,6 +140,20 @@ export const GOLDEN_FUNCTIONAL_GRAPHS: FillIn[] = [
   },
 ];
 
+// Tree rerooting: a full solution kept as a copy in golden-references/
+export const GOLDEN_REROOTING: FillIn[] = [
+  {
+    label: "Tree rerooting (CSES Tree Distances I)",
+    title:
+      "Worked example of rerooting for the farthest node from every node: one dfs for the longest and second longest way down through different children, a second dfs that hands each child the longest way up through its parent",
+    folder: "_golden-references",
+    file: "RerootTreeDistancesI",
+    langs: ["cpp"],
+    ops: [],
+    githubUrl: GITHUB,
+  },
+];
+
 // the Golden References page, section by section
 export const GOLDEN_SECTIONS: MiscSection[] = [
   { title: "Persistent Segment Tree", items: GOLDEN_REFERENCES },
@@ -150,4 +164,5 @@ export const GOLDEN_SECTIONS: MiscSection[] = [
   { title: "0-1 BFS", items: GOLDEN_ZERO_ONE_BFS },
   { title: "Topological Sort", items: GOLDEN_TOPO_SORT },
   { title: "Functional Graphs", items: GOLDEN_FUNCTIONAL_GRAPHS },
+  { title: "Tree Rerooting", items: GOLDEN_REROOTING },
 ];
