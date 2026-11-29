@@ -1,4 +1,4 @@
-"""Tests the small hand-written folders (combinatorics, next-permutation, trees, reroot, bitset, chess, bisects)
+"""Tests the small hand-written folders (combinatorics, next-permutation, trees, reroot, bitset, chess, bisects, mos)
 against brute force.
 
     python3 test_misc.py          # Python and C++
@@ -518,9 +518,93 @@ def test_bisects():
     run_cpp("bisects/bisects", "bisects/bisects.cpp", body, "\n".join(lines) + "\n", [str(w) for *_, w in cases])
 
 
+# ---- Mo's with point updates ----
+
+def distinct_brute(nums, queries):
+    arr, out = list(nums), []
+    for q in queries:
+        if q[0] == 1:
+            arr[q[1]] = q[2]
+        else:
+            out.append(len(set(arr[q[1]:q[2] + 1])))
+    return out
+
+
+def mos_cases(rng):
+    cases = [([1, 2], [[1, 0, 2], [1, 1, 1]])]  # updates but no range queries
+    for _ in range(400):
+        n = rng.randint(1, 9)
+        nums = [rng.randint(1, n) for _ in range(n)]
+        queries = []
+        for _ in range(rng.randint(1, 20)):
+            if rng.random() < rng.choice([0, 0.3, 0.7]):
+                queries.append([1, rng.randrange(n), rng.randint(1, n)])
+            else:
+                left, right = sorted((rng.randrange(n), rng.randrange(n)))
+                queries.append([2, left, right])
+        cases.append((nums, queries))
+    return cases
+
+
+def test_mos_with_updates():
+    rng = random.Random(41)
+    cases = mos_cases(rng)
+    wants = [distinct_brute(nums, queries) for nums, queries in cases]
+
+    # the template is a block pasted inside a function: wrap it in one
+    lines = open(os.path.join(ROOT, "mos/mosWithUpdates.py")).read().split("\n")
+    source = "def solve(nums, problemInputQueries):\n" + "\n".join("    " + line for line in lines)
+    scope = {}
+    exec(source, scope)
+    for (nums, queries), want in zip(cases, wants):
+        if not same(f"mos/mosWithUpdates.py {nums} {queries}", scope["solve"](nums, queries), want):
+            break
+
+    if not USE_CPP:
+        return
+    block = open(os.path.join(ROOT, "mos/mosWithUpdates.cpp")).read()
+    block = block[block.index("// Paste everything below inside your function."):]
+    src, exe = os.path.join(WORK, "mosWithUpdates.cpp"), os.path.join(WORK, "mosWithUpdates")
+    open(src, "w").write(
+        "#include <bits/stdc++.h>\nusing namespace std;\n"
+        "vector<int> solve(vector<int>& nums, vector<vector<int>>& problemInputQueries) {\n" + block + "\n}\n"
+        "int main() {\n"
+        "    int caseCount;\n"
+        "    cin >> caseCount;\n"
+        "    while (caseCount--) {\n"
+        "        int n, q;\n"
+        "        cin >> n >> q;\n"
+        "        vector<int> nums(n);\n"
+        "        for (auto& x : nums) cin >> x;\n"
+        "        vector<vector<int>> queries(q, vector<int>(3));\n"
+        "        for (auto& query : queries) cin >> query[0] >> query[1] >> query[2];\n"
+        "        auto answer = solve(nums, queries);\n"
+        "        for (size_t i = 0; i < answer.size(); i++) cout << (i ? \" \" : \"\") << answer[i];\n"
+        "        cout << '\\n';\n"
+        "    }\n"
+        "}\n")
+    built = subprocess.run([cxx(), "-std=c++17", "-O1", "-w", *sanitize_flags(), "-o", exe, src], capture_output=True, text=True)
+    if built.returncode:
+        failures.append(f"FAIL  mos/mosWithUpdates.cpp: compile error\n{built.stderr[:1500]}")
+        return
+    stdin = [str(len(cases))]
+    for nums, queries in cases:
+        stdin.append(f"{len(nums)} {len(queries)}")
+        stdin.append(" ".join(map(str, nums)))
+        stdin.extend(" ".join(map(str, query)) for query in queries)
+    got = subprocess.run([exe], input="\n".join(stdin) + "\n", capture_output=True, text=True, timeout=120)
+    if got.returncode:
+        failures.append(f"FAIL  mos/mosWithUpdates.cpp: exit {got.returncode}\n{got.stderr[:800]}")
+        return
+    gotLines = got.stdout.split("\n")
+    for k, ((nums, queries), want) in enumerate(zip(cases, wants)):
+        if not same(f"mos/mosWithUpdates.cpp {nums} {queries}", gotLines[k], " ".join(map(str, want))):
+            break
+
+
 if __name__ == "__main__":
     for test in (test_modcalc, test_fibonacci, test_next_permutation, test_trees_and_reroot, test_bitset, test_chess,
-                 test_bisects):
+                 test_bisects, test_mos_with_updates):
         before = len(failures)
         test()
         print(f"{'FAIL' if len(failures) > before else 'PASS'}  {test.__name__}", flush=True)
