@@ -194,13 +194,18 @@ const RANGE_CATALOG: PickerCatalog<TemplateView> = {
       ? []
       : isBuiltFromPoints(t.memory)
         ? [
-            "A huge, mostly-zero array a[lo..hi] (e.g. lo = 0, hi = 10^18; negative is fine): lo and hi only say how long it is.",
+            "A huge, mostly-zero array a[lo..hi], lo and hi both included (e.g. lo = 0, hi = 10^18; negative is fine).",
             "values lists every nonzero entry, all at once; every other index is 0. Nothing is added later: the array never changes.",
             "Costs depend on N = len(values), not on hi - lo.",
           ]
         : [
-            "A huge array a[lo..hi] (e.g. lo = 0, hi = 10^18; negative is fine) where every index starts at 0: lo and hi only say how long it is.",
-            "Untouched indices read as 0, e.g. the max of an untouched range is 0, not -inf.",
+            "A huge array a[lo..hi], lo and hi both included (e.g. lo = 0, hi = 10^18; negative is fine), where every index starts at 0.",
+            // (the example names an op this template has: a sum-only tree has no max to speak of)
+            t.operations.includes("rangeMax")
+              ? "Untouched indices read as 0, e.g. the max of an untouched range is 0, not -inf."
+              : t.operations.includes("rangeMin")
+                ? "Untouched indices read as 0, e.g. the min of an untouched range is 0, not +inf."
+                : "Untouched indices read as 0.",
           ],
   pairResults: {
     rangeMode: ["value", "freq"],
