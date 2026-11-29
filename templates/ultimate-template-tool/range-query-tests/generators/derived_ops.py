@@ -16,7 +16,7 @@ import math
 import re
 import textwrap
 
-from bounds import _bounds
+from bounds import _bounds, _cpp_class, _py_class, _wrap_raises
 from empty_note import RANGE
 
 FACTORS = {"1": 1, "N": 2e5, "log(N)": math.log2(2e5), "log^2(N)": math.log2(2e5) ** 2, "sqrt(N)": math.sqrt(2e5),
@@ -375,7 +375,120 @@ def _pal_block(lang, cost, length):
 '''
 
 
+def _lex_block(lang, lcp_cost, cmp_cost, length):
+    if lang == "py":
+        return f'''    # O({lcp_cost}) -- how many values match going right from a[i] and a[j]: the largest k with
+    # a[i..i+k-1] == a[j..j+k-1] (0 when a[i] != a[j]; i == j gives n - i): a binary search on k, log N calls of
+    # rangesEqual; needs 0 <= i < n and 0 <= j < n, else raises IndexError
+    def longestCommonPrefix(self, i, j):
+        n = {length}
+        if not (0 <= i < n and 0 <= j < n):
+            raise IndexError(f"longestCommonPrefix: needs 0 <= i < n and 0 <= j < n, got i = {{i}}, j = {{j}}, n = {{n}}")
+        lo, hi = 0, n - max(i, j)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.rangesEqual(i, i + mid - 1, j, j + mid - 1):
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    # O({cmp_cost}) -- compares a[l1..r1] with a[l2..r2] lexicographically: 1 if the first is greater, 0 if they are
+    # equal, -1 if it is smaller (a proper prefix is the smaller one), not a bool: a binary search for the first
+    # difference (log N calls of rangesEqual), then pointGet on both sides of it
+    def isLexicographicallyGreater(self, l1, r1, l2, r2):
+        len1, len2 = r1 - l1 + 1, r2 - l2 + 1
+        shorter = min(len1, len2)
+        lo, hi = 0, shorter
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.rangesEqual(l1, l1 + mid - 1, l2, l2 + mid - 1):
+                lo = mid
+            else:
+                hi = mid - 1
+        if lo == shorter:
+            return (len1 > len2) - (len1 < len2)
+        return 1 if self.pointGet(l1 + lo) > self.pointGet(l2 + lo) else -1
+'''
+    return f'''    // O({lcp_cost}) -- how many values match going right from a[i] and a[j]: the largest k with
+    // a[i..i+k-1] == a[j..j+k-1] (0 when a[i] != a[j]; i == j gives n - i): a binary search on k, log N calls of
+    // rangesEqual; needs 0 <= i < n and 0 <= j < n, else throws out_of_range
+    long long longestCommonPrefix(long long i, long long j) {{
+        long long len = {length};
+        if (i < 0 || i >= len || j < 0 || j >= len)
+            throw out_of_range("longestCommonPrefix: needs 0 <= i < n and 0 <= j < n");
+        long long lo = 0, hi = len - max(i, j);
+        while (lo < hi) {{
+            long long mid = (lo + hi + 1) / 2;
+            if (rangesEqual(i, i + mid - 1, j, j + mid - 1)) lo = mid;
+            else hi = mid - 1;
+        }}
+        return lo;
+    }}
+
+    // O({cmp_cost}) -- compares a[l1..r1] with a[l2..r2] lexicographically: 1 if the first is greater, 0 if they are
+    // equal, -1 if it is smaller (a proper prefix is the smaller one), not a bool: a binary search for the first
+    // difference (log N calls of rangesEqual), then pointGet on both sides of it
+    int isLexicographicallyGreater(long long l1, long long r1, long long l2, long long r2) {{
+        long long len1 = r1 - l1 + 1, len2 = r2 - l2 + 1, shorter = min(len1, len2);
+        long long lo = 0, hi = shorter;
+        while (lo < hi) {{
+            long long mid = (lo + hi + 1) / 2;
+            if (rangesEqual(l1, l1 + mid - 1, l2, l2 + mid - 1)) lo = mid;
+            else hi = mid - 1;
+        }}
+        if (lo == shorter) return (len1 > len2) - (len1 < len2);
+        return pointGet(l1 + lo) > pointGet(l2 + lo) ? 1 : -1;
+    }}
+'''
+
+
+LEX_OPS = ("longestCommonPrefix", "isLexicographicallyGreater")
+
+
+def add_lex_ops(text, lang):
+    """longestCommonPrefix(i, j) and isLexicographicallyGreater(l1, r1, l2, r2) on every dense class with rangesEqual and
+    pointGet: a binary search for the first difference, log N calls of rangesEqual"""
+    cm = "#" if lang == "py" else "//"
+    m, costs = _header(text, cm)
+    if not m:
+        return text
+    ops = set(m.group(1).split())
+    if not {"rangesEqual", "pointGet"} <= ops or "longestCommonPrefix" in ops:
+        return text
+    if re.search(rf"^{re.escape(cm)}   layout: sparse$", text, re.M):
+        return text
+    lcp_cost = _times_log(costs["rangesEqual"])
+    cmp_cost = _max_cost(lcp_cost, costs["pointGet"])
+    out, last, added = [], 0, False
+    for s, e in _classes(text, lang):
+        cls = text[s:e]
+        length = _length(cls, lang)
+        if length is not None and all(_has(cls, lang, x) for x in ("rangesEqual", "pointGet")):
+            block = _lex_block(lang, lcp_cost, cmp_cost, length)
+            b = _bounds(cls, lang, False)
+            if b is not None:  # (the range check on the compare, written the way add_bounds writes it, so it runs again unchanged)
+                block = _py_class(block, {"isLexicographicallyGreater"}, b) if lang == "py" else _cpp_class(block, {"isLexicographicallyGreater"}, b)
+                block = _wrap_raises(block) if lang == "py" else block
+            cls = _insert(cls, lang, block)
+            added = True
+        out.append(text[last:s])
+        out.append(cls)
+        last = e
+    out.append(text[last:])
+    if not added:
+        return text
+    text = "".join(out)
+    text = text.replace(m.group(0), f"{cm} @operations: {' '.join(sorted(ops | set(LEX_OPS)))}", 1)
+    lines = f"{cm}   longestCommonPrefix: {lcp_cost}\n{cm}   isLexicographicallyGreater: {cmp_cost}\n"
+    return re.sub(rf"^({re.escape(cm)}   build: )", lambda mm: lines + mm.group(1), text, count=1, flags=re.M)
+
+
 def add_derived_ops(text, lang):
+    return add_lex_ops(_add_derived_ops(text, lang), lang)
+
+
+def _add_derived_ops(text, lang):
     cm = "#" if lang == "py" else "//"
     m, costs = _header(text, cm)
     if not m:

@@ -187,6 +187,8 @@ export type OpId =
   | "rangeHashReversed"
   | "isPalindrome"
   | "rangesEqual"
+  | "longestCommonPrefix"
+  | "isLexicographicallyGreater"
   | "rangeTwinSpin"
   | "rangeSortAsc"
   | "rangeSortDesc"
@@ -489,6 +491,8 @@ export const OP_GROUPS: OpGroup[] = [
           { id: "rangeHashReversed", signature: "rangeHashReversed(l, r)", description: "Hash of l..r read right to left" },
           { id: "isPalindrome", signature: "isPalindrome(l, r)", description: "Is l..r a palindrome" },
           { id: "rangesEqual", signature: "rangesEqual(l1, r1, l2, r2)", description: "Are l1..r1 and l2..r2 equal" },
+          { id: "isLexicographicallyGreater", signature: "isLexicographicallyGreater(l1, r1, l2, r2)", description: "Compare l1..r1 with l2..r2: 1 if greater, 0 if equal, −1 if smaller (a proper prefix is smaller)" },
+          { id: "longestCommonPrefix", signature: "longestCommonPrefix(i, j)", description: "Largest k with a[i..i+k−1] = a[j..j+k−1]" },
           { id: "hashAll", signature: "hashAll()", description: "Hash of the whole array (compares with any structure's hashes this run)" },
           { id: "hashAllReversed", signature: "hashAllReversed()", description: "Hash of the whole array reversed, a[n-1] … a[0] (compares with any structure's hashes this run)" },
           { id: "longestPalCenteredAtI", signature: "longestPalCenteredAtI(i)", description: "(l, r) of the longest odd palindrome centred on a[i]" },
@@ -710,6 +714,8 @@ export const DATA_STRUCTURE_TYPES = [
   "agg-deque",
   "manacher",
   "rolling-hash",
+  // a few flat arrays plus a sparse table of LCPs: an N log N build, but exact and O(1) range compares
+  "suffix-array",
   "persistent",
   "persistent-trie",
   "bit-of-trees",
@@ -754,6 +760,7 @@ export const DATA_STRUCTURE_TYPE_LABELS: Record<DataStructureType, string> = {
   "sqrt-tries": "Sqrt blocks of binary tries (lazy xor / assign)",
   "rolling-hash": "Rolling hash deque",
   manacher: "Manacher's algorithm",
+  "suffix-array": "Suffix array + LCP sparse table",
 };
 
 export interface RangeQueryTemplate {
@@ -853,7 +860,8 @@ export const CHAR_SAFE_OPS: ReadonlySet<string> = new Set([
   "copy", "rangeTwinSpin", "rangeMin", "rangeMax", "countDistinct", "allDistinct", "rangeMode", "countOccurrences",
   "leftmostIndexOf", "rightmostIndexOf", "leftmostIndexOfInRange", "rightmostIndexOfInRange",
   "longestEqualRun", "rangeLIS", "rangeLNDS", "rangeLDS", "rangeLNIS", "isRBS", "rangeFlip", "rangeReplace", "isPalindrome",
-  "rangeHash", "rangeHashReversed", "rangesEqual", "doAllElementsAppearEvenFrequency", "kthSmallest",
+  "rangeHash", "rangeHashReversed", "rangesEqual", "longestCommonPrefix", "isLexicographicallyGreater",
+  "doAllElementsAppearEvenFrequency", "kthSmallest",
   "countLtX", "countLteX", "countGtX", "countGteX", "countInValRange", "smallestGtX", "smallestGteX",
   "largestLtX", "largestLteX", "kthLtX", "kthLteX", "kthGtX", "kthGteX",
   ...["leftmost", "rightmost"].flatMap((side) => ["Gt", "Gte", "Lt", "Lte"].map((c) => `${side}${c}X`)),

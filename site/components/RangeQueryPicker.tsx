@@ -58,6 +58,11 @@ const CTOR_ARG_NOTES: Record<string, CtorNote> = {
   cap: { py: "", cpp: "", shown: false },  // (the LCM cap: TemplatePicker explains it, with a one-line example)
   arr: { py: "arr: the initial array (a list), 0-indexed", cpp: "arr: the initial array (vector<long long>), 0-indexed", inCall: true },
   a: { py: "a: the initial array (a list), 0-indexed", cpp: "a: the initial array (vector<long long>), 0-indexed" },
+  arrOrString: {
+    py: "arrOrString: the array (a list of ints, negatives included) or a string / list of single characters, 0-indexed",
+    cpp: "arrOrString: the array (vector<long long>, or vector<char> for a string), 0-indexed",
+    inCall: true,
+  },
   values: {
     py: "values: the nonzero entries, as a list of (index, value) pairs (distinct indices in [lo, hi], any order)",
     cpp: "values: the nonzero entries, as vector<pair<long long, long long>> of (index, value) (distinct indices in [lo, hi], any order)",
@@ -151,7 +156,7 @@ const RANGE_CATALOG: PickerCatalog<TemplateView> = {
   memoryGroups: (template) => {
     const { memory, dataStructureType: type } = template;
     const groups: { id: "node" | "tags" | "other"; label: string }[] = [
-      { id: "node", label: type === "sparse-table" ? "Table" : type === "sqrt" ? "Blocks" : type === "positions" ? "Lists" : type === "wavelet" || type === "prefix-sum" || type === "difference-array" || type === "agg-deque" ? "Arrays" : "Node data" },
+      { id: "node", label: type === "sparse-table" ? "Table" : type === "sqrt" ? "Blocks" : type === "positions" ? "Lists" : type === "wavelet" || type === "prefix-sum" || type === "difference-array" || type === "agg-deque" || type === "suffix-array" ? "Arrays" : "Node data" },
     ];
     const tree = memory.layout !== "none" && (memory.layout !== "sparse" || ["seg-tree", "lazy-seg-tree", "beats"].includes(type));
     if (tree || memory.tags.arrays.length > 0) groups.push({ id: "tags", label: "Lazy tags" });

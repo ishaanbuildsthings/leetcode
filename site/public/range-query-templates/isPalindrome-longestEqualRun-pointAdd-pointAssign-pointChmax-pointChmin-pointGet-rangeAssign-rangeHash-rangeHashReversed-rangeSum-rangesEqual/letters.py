@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/isPalindrome-longestEqualRun-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAssign-rangeHash-rangeHashReversed-rangeSum-rangesEqual/letters.py
-# @operations: getAll hashAll hashAllReversed isPalindrome longestEqualRun longestPalCenteredAtI longestPalCenteredAtIPlusOne pointAssign pointChmax pointChmin pointGet rangeAssign rangeHash rangeHashReversed rangesEqual
+# @operations: getAll hashAll hashAllReversed isLexicographicallyGreater isPalindrome longestCommonPrefix longestEqualRun longestPalCenteredAtI longestPalCenteredAtIPlusOne pointAssign pointChmax pointChmin pointGet rangeAssign rangeHash rangeHashReversed rangesEqual
 # @data-structure-type: lazy-seg-tree
 # @complexities:
 #   getAll: N
@@ -18,6 +18,8 @@
 #   longestPalCenteredAtIPlusOne: log^2(N)
 #   hashAll: log(N)
 #   hashAllReversed: log(N)
+#   longestCommonPrefix: log^2(N)
+#   isLexicographicallyGreater: log^2(N)
 #   build: N
 # @memory:
 #   layout: 2n-iterative
@@ -248,6 +250,43 @@ class LazySegTree:
         if self.n < 1:
             raise IndexError("hashAllReversed: needs n >= 1")
         return self.rangeHashReversed(0, self.n - 1)
+
+    # O(log^2(N)) -- how many values match going right from a[i] and a[j]: the largest k with
+    # a[i..i+k-1] == a[j..j+k-1] (0 when a[i] != a[j]; i == j gives n - i): a binary search on k, log N calls of
+    # rangesEqual; needs 0 <= i < n and 0 <= j < n, else raises IndexError
+    def longestCommonPrefix(self, i, j):
+        n = self.n
+        if not (0 <= i < n and 0 <= j < n):
+            raise IndexError(f"longestCommonPrefix: needs 0 <= i < n and 0 <= j < n, got i = {i}, j = {j}, n = {n}")
+        lo, hi = 0, n - max(i, j)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.rangesEqual(i, i + mid - 1, j, j + mid - 1):
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    # O(log^2(N)) -- compares a[l1..r1] with a[l2..r2] lexicographically: 1 if the first is greater, 0 if they are
+    # equal, -1 if it is smaller (a proper prefix is the smaller one), not a bool: a binary search for the first
+    # difference (log N calls of rangesEqual), then pointGet on both sides of it; needs
+    # 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, else IndexError
+    def isLexicographicallyGreater(self, l1, r1, l2, r2):
+        if not (0 <= l1 <= r1 < self.n and 0 <= l2 <= r2 < self.n):
+            raise IndexError(f"isLexicographicallyGreater: needs 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, got "
+                             f"l1 = {l1}, r1 = {r1}, l2 = {l2}, r2 = {r2}, n = {self.n}")
+        len1, len2 = r1 - l1 + 1, r2 - l2 + 1
+        shorter = min(len1, len2)
+        lo, hi = 0, shorter
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.rangesEqual(l1, l1 + mid - 1, l2, l2 + mid - 1):
+                lo = mid
+            else:
+                hi = mid - 1
+        if lo == shorter:
+            return (len1 > len2) - (len1 < len2)
+        return 1 if self.pointGet(l1 + lo) > self.pointGet(l2 + lo) else -1
 
     # ---- internals ----
 
