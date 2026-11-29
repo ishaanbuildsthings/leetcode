@@ -347,8 +347,11 @@ hash) found path hashing: with one-value updates it went through the wrapped tem
 - Ops: Get, Assign, Add, Chmax, Chmin, SubtreeAdd, PathHash, PathHashReversed, PathIsPalindrome, PathsEqual. No path
   sum beside them, no subtree assign, no path updates.
 - 18 deliberate bugs, 17 caught; the one left ("an edge template does not skip the root in the build") cannot change
-  an answer: a term at the root is in every sum and drops out of every hash. Not benchmarked against the wrapped
-  template.
+  an answer: a term at the root is in every sum and drops out of every hash.
+- Measured in C++ (200,000 nodes, 400,000 ops: one-value add, then a path hash) against the wrapped
+  `node-seg-tree-min-max-hash` (the lightest wrapped template with a hash; it also keeps min and max): 0.04 to
+  0.06 s against 0.07 to 0.08 s on a balanced binary tree, 0.035 s against 0.06 s on a random tree, 0.03 s against
+  0.08 s on a nearly straight chain.
 
 The path add of an arithmetic sequence with one-value reads or subtree sums, left open by that audit, was built
 2026-11-14 as `path-add-arith-fenwick-{node,edge}` and `path-add-arith-mod-fenwick-{node,edge}` (the "arith" modes of
@@ -363,8 +366,11 @@ arithmetic sequence is asked for.
   Tree s1 keeps the slopes (a value reads the slopes inside its subtree times its depth), s2 keeps slope *
   (1 + ... + depth), since a subtree's sum sees depth(top) + ... + depth(y) of a slope at y.
 - 23 deliberate bugs, 21 caught; the two left drop a "reduce mod MOD" in the C++ MOD files where the Fenwick add
-  reduces anyway and nothing can pass 128 bits. A fixed check with a modulus near 2^62 is in `test_tree.py`. Not
-  benchmarked against the wrapped template.
+  reduces anyway and nothing can pass 128 bits. A fixed check with a modulus near 2^62 is in `test_tree.py`.
+- Measured in C++ (200,000 nodes, 400,000 ops: an arithmetic-sequence path add, then a value and a subtree sum)
+  against the wrapped BIT template (`node-...-rangeAdd-rangeAddArithSeq-rangeSum`), same answers from both: 0.08 to
+  0.09 s against 0.26 s on a balanced binary tree, 0.08 s against 0.14 s on a random tree, 0.07 s against 0.10 s on
+  a nearly straight chain.
 
 Still open: multiplying mod a prime (turned down, 2026-11-13), and a link-cut tree (the only way to one log for a
 path update with a path query, or path min / max under updates; amortized, large constant).
