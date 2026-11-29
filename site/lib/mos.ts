@@ -21,11 +21,10 @@ export const MOS: FillIn[] = [
     folder: "_mos",
     file: "mosWithUpdates",
     ops: [
-      ["all the window and update moves together, with updates (F = the cost of one hook)", "N^(5/3)*F"],
-      ["all the window moves together, no updates", "N*sqrt(Q)*F"],
+      ["answering every query (F = the cost of one hook)", "N^(5/3)*F"],
       ["sorting the queries", "Q*log(Q)"],
     ],
-    note: "N = array length, Q = range queries, U = updates; N^(5/3) is for N, Q and U about equal, and the block size adapts to how many of each there are. Updates change one index (assign, add, chmax, ...); range updates don't work with Mo's. C++ skips sanitizer checks on the hot region when the build has sanitizers (LeetCode), about 3x faster there",
+    note: "N^(5/3) is for the array length, the number of range queries and the number of updates all being about N. The block size adapts to the actual counts; with no updates it is plain Mo's, N * sqrt(Q). Updates change one index (assign, add, chmax, ...); range updates don't work with Mo's. C++ skips sanitizer checks on its hot region when the build has sanitizers (LeetCode), about 3x faster there",
     githubUrl: GITHUB,
   },
 ];

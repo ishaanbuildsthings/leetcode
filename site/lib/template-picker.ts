@@ -147,6 +147,9 @@ const FACTOR_VALUES: Record<string, number> = {
   "V^3": SIZES.N ** 3,
   // Mo's: Q queries, F = the cost of one add / remove you write
   "sqrt(Q)": Math.sqrt(SIZES.Q),
+  // Mo's with updates: N^(5/3) moves when the array, queries and updates are all about N
+  "N^(5/3)": SIZES.N ** (5 / 3),
+  "log(Q)": Math.log2(SIZES.Q),
   F: 1,
   "sqrt(NlogN)": Math.sqrt(SIZES.N * Math.log2(SIZES.N)),
   "sqrt(N/logN)": Math.sqrt(SIZES.N / Math.log2(SIZES.N)),
@@ -267,6 +270,8 @@ const PRETTY_FACTORS: Record<string, string> = {
   "log^3(N)": "log³N",
   "sqrt(N)": "√N",
   "sqrt(Q)": "√Q",
+  "N^(5/3)": "N⁵ᐟ³",
+  "log(Q)": "logQ",
   V: "V",
   E: "E",
   "log(E)": "logE",
