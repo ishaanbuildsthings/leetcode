@@ -143,12 +143,12 @@ export const GOLDEN_FUNCTIONAL_GRAPHS: FillIn[] = [
 // Tree rerooting: a full solution kept as a copy in golden-references/
 export const GOLDEN_REROOTING: FillIn[] = [
   {
-    label: "Tree rerooting (CSES Tree Distances I)",
+    label: "Tree rerooting (LeetCode 3241, Time Taken to Mark All Nodes)",
     title:
-      "Worked example of rerooting for the farthest node from every node: one dfs for the longest and second longest way down through different children, a second dfs that hands each child the longest way up through its parent",
+      "Worked example of rerooting for the farthest node from every node: build a children list, one dfs for the longest and second longest way down through different children, then a second dfs that records a node's answer as soon as it arrives and hands each child the longest way up through its parent",
     folder: "_golden-references",
-    file: "RerootTreeDistancesI",
-    langs: ["cpp"],
+    file: "RerootTimeTakenToMarkAllNodes",
+    langs: ["py"],
     ops: [],
     githubUrl: GITHUB,
   },
