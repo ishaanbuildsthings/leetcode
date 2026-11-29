@@ -140,12 +140,12 @@ export const GOLDEN_FUNCTIONAL_GRAPHS: FillIn[] = [
   },
 ];
 
-// Tree rerooting: a full solution kept as a copy in golden-references/
+// Reroot DP: a full solution kept as a copy in golden-references/
 export const GOLDEN_REROOTING: FillIn[] = [
   {
-    label: "Tree rerooting (LeetCode 3241, Time Taken to Mark All Nodes)",
+    label: "Reroot DP (LeetCode 3241, Time Taken to Mark All Nodes)",
     title:
-      "Worked example of rerooting for the farthest node from every node: build a children list, one dfs for the longest and second longest way down through different children, then a second dfs that records a node's answer as soon as it arrives and hands each child the longest way up through its parent",
+      "Worked example of reroot DP for the farthest node from every node: build a children list, one dfs for the longest and second longest way down through different children, then a second dfs that records a node's answer as soon as it arrives and hands each child the longest way up through its parent",
     folder: "_golden-references",
     file: "RerootTimeTakenToMarkAllNodes",
     langs: ["py"],
@@ -164,5 +164,5 @@ export const GOLDEN_SECTIONS: MiscSection[] = [
   { title: "0-1 BFS", items: GOLDEN_ZERO_ONE_BFS },
   { title: "Topological Sort", items: GOLDEN_TOPO_SORT },
   { title: "Functional Graphs", items: GOLDEN_FUNCTIONAL_GRAPHS },
-  { title: "Tree Rerooting", items: GOLDEN_REROOTING },
+  { title: "Reroot DP", items: GOLDEN_REROOTING },
 ];

@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/golden-references/RerootTimeTakenToMarkAllNodes.py
-# Tree rerooting, as a full solution to LeetCode 3241 "Time Taken to Mark All Nodes"
+# Reroot DP, as a full solution to LeetCode 3241 "Time Taken to Mark All Nodes"
 # (https://leetcode.com/problems/time-taken-to-mark-all-nodes/): for every node, the largest weighted distance to any
 # other node, where stepping onto an odd node costs 1 and onto an even node costs 2.
 # Root the tree at 0 and build a children list once. dfs1: down1 / down2 = the longest and second longest way down,
