@@ -154,6 +154,20 @@ export const GOLDEN_REROOTING: FillIn[] = [
   },
 ];
 
+// Sliding window on a tree: a full solution kept as a copy in golden-references/
+export const GOLDEN_SLIDING_WINDOW_ON_TREE: FillIn[] = [
+  {
+    label: "Sliding window on tree (LeetCode 3425, Longest Special Path)",
+    title:
+      "Worked example of a sliding window over the root-to-node path during a dfs: arriving at a node moves the window's start past the last copy of its value, and leaving restores the start and the value's last index from a snapshot",
+    folder: "_golden-references",
+    file: "SlidingWindowOnTreeLongestSpecialPath",
+    langs: ["py"],
+    ops: [],
+    githubUrl: GITHUB,
+  },
+];
+
 // the Golden References page, section by section
 export const GOLDEN_SECTIONS: MiscSection[] = [
   { title: "Persistent Segment Tree", items: GOLDEN_REFERENCES },
@@ -165,4 +179,5 @@ export const GOLDEN_SECTIONS: MiscSection[] = [
   { title: "Topological Sort", items: GOLDEN_TOPO_SORT },
   { title: "Functional Graphs", items: GOLDEN_FUNCTIONAL_GRAPHS },
   { title: "Reroot DP", items: GOLDEN_REROOTING },
+  { title: "Sliding Window on Tree", items: GOLDEN_SLIDING_WINDOW_ON_TREE },
 ];
