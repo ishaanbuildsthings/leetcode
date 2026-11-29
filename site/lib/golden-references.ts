@@ -126,6 +126,20 @@ export const GOLDEN_TOPO_SORT: FillIn[] = [
   },
 ];
 
+// Functional graphs: a full solution kept as a copy in golden-references/
+export const GOLDEN_FUNCTIONAL_GRAPHS: FillIn[] = [
+  {
+    label: "Functional graph cycles + tails (CSES Planets Queries II)",
+    title:
+      "Worked example of splitting a functional graph into cycles and the tails flowing into them: peel off nodes with no incoming edges to find the cycles, dfs the tails backwards from each cycle node for entry node, distance and tin / tout, then answer a -> b by cases (same cycle, tail into tail, tail into cycle)",
+    folder: "_golden-references",
+    file: "PlanetsQueriesII",
+    langs: ["cpp"],
+    ops: [],
+    githubUrl: GITHUB,
+  },
+];
+
 // the Golden References page, section by section
 export const GOLDEN_SECTIONS: MiscSection[] = [
   { title: "Persistent Segment Tree", items: GOLDEN_REFERENCES },
@@ -135,4 +149,5 @@ export const GOLDEN_SECTIONS: MiscSection[] = [
   { title: "Floyd-Warshall", items: GOLDEN_FLOYD_WARSHALL },
   { title: "0-1 BFS", items: GOLDEN_ZERO_ONE_BFS },
   { title: "Topological Sort", items: GOLDEN_TOPO_SORT },
+  { title: "Functional Graphs", items: GOLDEN_FUNCTIONAL_GRAPHS },
 ];
