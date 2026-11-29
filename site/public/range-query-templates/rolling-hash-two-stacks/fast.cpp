@@ -59,12 +59,16 @@ using ll = long long;
 struct RollingHashShared {
     static constexpr unsigned long long HP = (1ULL << 61) - 1;  // the default mod: a prime
     static inline unsigned long long base = 0;
+    // the run's random value offset: a value v hashes as v + offset (not v + 1: then -1 would hash as 0, and a 0 in
+    // front of a range vanishes, so {-1, 5} and {5} would hash alike)
+    static inline unsigned long long offset = 0;
     static unsigned long long rnd() {
         static mt19937_64 g(chrono::steady_clock::now().time_since_epoch().count());
         return g();
     }
-    static void init() {  // (the random base, the first time anything is built)
+    static void init() {  // (the random base and offset, the first time anything is built)
         if (!base) base = (1ULL << 40) + rnd() % (HP - (1ULL << 41));
+        if (!offset) offset = 1 + rnd() % (HP - 1);
     }
 };
 #endif
@@ -282,9 +286,9 @@ struct RollingHashDeque {
     }
 
     LEETCODE_NO_SANITIZE U64 hval(T v) const {
-        // the hash of value v: v + 1, so a 0 is not nothing (a 0 in front would vanish)
+        // the hash of value v: v + the run's random offset (see RollingHashShared)
         long long r = (long long)v % (long long)mod;
-        return add(r < 0 ? (U64)(r + (long long)mod) : (U64)r, 1);
+        return add(r < 0 ? (U64)(r + (long long)mod) : (U64)r, R::offset % mod);
     }
 
     LEETCODE_NO_SANITIZE void moveToFront() {  // the first half of the back becomes the front (the front is empty)

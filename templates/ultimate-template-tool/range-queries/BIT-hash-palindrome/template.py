@@ -33,8 +33,8 @@
 # the base, so a range's hash is a prefix difference scaled by one power (O(log N)); pointGet and hashAll are O(1).
 # Values are numbers or single characters (then they hash by their code). All indices 0-based, ranges inclusive.
 # Hashes: polynomial, mod a prime (2^61 - 1 unless you pass one), with a base and a value offset drawn at random once
-# per run and shared by every FenwickHash in it, so their hashes compare; a base and mod passed to the constructor
-# are that structure's own.
+# per run and shared by every structure in it (the rolling hash deques included), so hashes compare across structures; a
+# base and mod passed to the constructor are that structure's own.
 #
 # Usage:
 #     arr = [3, 1, 4, 1, 5]
@@ -54,8 +54,8 @@ _HP = (1 << 61) - 1  # the default mod: a prime
 # the run's random base, drawn once when the program starts: no test can be built against it, and every structure in the
 # run hashes with it, so their hashes compare (two of these templates pasted into one file share this one variable)
 _HB = random.randrange(1 << 40, _HP - 1)
-# the run's random value offset: a value v hashes as v + _HO, so no value an update can make reliably hashes as 0 (a 0
-# in front of a range would vanish)
+# the run's random value offset: a value v hashes as v + _HO (not v + 1: then -1 would hash as 0, and a 0 in front of a
+# range vanishes, so [-1, 5] and [5] would hash alike); shared the same way, so hashes still compare
 _HO = random.randrange(1, _HP)
 
 

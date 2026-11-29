@@ -44,6 +44,9 @@ _HP = (1 << 61) - 1  # the default mod: a prime
 # the run's random base, drawn once when the program starts: no test can be built against it, and every structure in the
 # run hashes with it, so their hashes compare (two of these templates pasted into one file share this one variable)
 _HB = random.randrange(1 << 40, _HP - 1)
+# the run's random value offset: a value v hashes as v + _HO (not v + 1: then -1 would hash as 0, and a 0 in front of a
+# range vanishes, so [-1, 5] and [5] would hash alike); shared the same way, so hashes still compare
+_HO = random.randrange(1, _HP)
 '''
 
 
@@ -54,8 +57,8 @@ def py_class(left, ranges, rev, point):
     s += "    # O(N) -- arr: the initial array (a list of ints, negatives included, or a string / list of single characters), or\n"
     s += "    # left out to start empty. Hashing just works with the defaults: any 64-bit values, negatives and characters, with\n"
     s += "    # the run's random base (shared by every structure of the run, so their hashes compare) and the prime mod 2^61 - 1.\n"
-    s += "    # Set hashBase / hashMod only to match something else: then every value must be below the mod (a value v hashes as\n"
-    s += "    # v + 1, so a 0 is not nothing), the mod a prime, and the base in [2, mod - 2]\n"
+    s += "    # Set hashBase / hashMod only to match something else: then every value must be below the mod, the mod a prime,\n"
+    s += "    # and the base in [2, mod - 2]\n"
     s += "    def __init__(self, arr=(), hashBase=None, hashMod=None):\n"
     s += "        self.mod = _HP if hashMod is None else hashMod\n"
     s += "        self.base = (_HB if hashBase is None else hashBase) % self.mod\n"
@@ -87,7 +90,7 @@ def py_class(left, ranges, rev, point):
     if ranges:
         s += '''    # O(1) -- append v at the right end
     def append(self, v):
-        hv = (self._code(v) + 1) % self.mod
+        hv = (self._code(v) + _HO) % self.mod
         k = len(self.back)
         self.P.append((self.P[-1] * self.base + hv) % self.mod if k else hv)
 '''
@@ -97,7 +100,7 @@ def py_class(left, ranges, rev, point):
         if left:
             s += '''    # O(1) -- insert v at the left end (it becomes a[0]; every index shifts up by 1)
     def appendLeft(self, v):
-        hv = (self._code(v) + 1) % self.mod
+        hv = (self._code(v) + _HO) % self.mod
         j = len(self.front)
         pw = self._powers(j)[0]
         self.G.append(((self.G[-1] if j else 0) + hv * pw[j]) % self.mod)
@@ -126,13 +129,13 @@ def py_class(left, ranges, rev, point):
     else:  # the window hash: both ends and point assign, all O(1)
         s += '''    # O(1) -- append v at the right end
     def append(self, v):
-        self.h = (self.h * self.base + self._code(v) + 1) % self.mod
+        self.h = (self.h * self.base + self._code(v) + _HO) % self.mod
         self.back.append(v)
 
     # O(1) -- insert v at the left end (it becomes a[0]; every index shifts up by 1)
     def appendLeft(self, v):
         n = self.size()
-        self.h = (self.h + (self._code(v) + 1) * self._powers(n)[0][n]) % self.mod
+        self.h = (self.h + (self._code(v) + _HO) * self._powers(n)[0][n]) % self.mod
         self.front.append(v)
 
     # O(1 amortized) -- remove a[size()-1] and return it; needs size() >= 1, else raises IndexError
@@ -142,7 +145,7 @@ def py_class(left, ranges, rev, point):
         if not self.back:
             self._moveToBack()
         v = self.back.pop()
-        self.h = (self.h - self._code(v) - 1) * self._powers(1)[1][1] % self.mod
+        self.h = (self.h - self._code(v) - _HO) * self._powers(1)[1][1] % self.mod
         return v
 
     # O(1 amortized) -- remove a[0] and return it (every index shifts down by 1); needs size() >= 1, else raises IndexError
@@ -153,7 +156,7 @@ def py_class(left, ranges, rev, point):
             self._moveToFront()
         v = self.front.pop()
         n = self.size()
-        self.h = (self.h - (self._code(v) + 1) * self._powers(n)[0][n]) % self.mod
+        self.h = (self.h - (self._code(v) + _HO) * self._powers(n)[0][n]) % self.mod
         return v
 
     # O(1) -- a[i] = v (overwrite); needs 0 <= i < size(), else raises IndexError
@@ -317,25 +320,25 @@ def py_class(left, ranges, rev, point):
         code = self._code
         P, h = [], 0
         for v in self.back:
-            h = (h * self.base + code(v) + 1) % self.mod
+            h = (h * self.base + code(v) + _HO) % self.mod
             P.append(h)
         self.P = P
         pw = self._powers(max(len(self.front), len(self.back)))[0]
         G, h = [], 0
         for j, v in enumerate(self.front):
-            h = (h + (code(v) + 1) * pw[j]) % self.mod
+            h = (h + (code(v) + _HO) * pw[j]) % self.mod
             G.append(h)
         self.G = G
 '''
             if rev:
                 s += '''        RB, h = [], 0
         for k, v in enumerate(self.back):
-            h = (h + (code(v) + 1) * pw[k]) % self.mod
+            h = (h + (code(v) + _HO) * pw[k]) % self.mod
             RB.append(h)
         self.RB = RB
         Q, h = [], 0
         for v in self.front:
-            h = (h * self.base + code(v) + 1) % self.mod
+            h = (h * self.base + code(v) + _HO) % self.mod
             Q.append(h)
         self.Q = Q
 '''
@@ -351,12 +354,16 @@ CPP_CONST = '''// The run's random base, shared by every rolling-hash structure 
 struct RollingHashShared {
     static constexpr unsigned long long HP = (1ULL << 61) - 1;  // the default mod: a prime
     static inline unsigned long long base = 0;
+    // the run's random value offset: a value v hashes as v + offset (not v + 1: then -1 would hash as 0, and a 0 in
+    // front of a range vanishes, so {-1, 5} and {5} would hash alike)
+    static inline unsigned long long offset = 0;
     static unsigned long long rnd() {
         static mt19937_64 g(chrono::steady_clock::now().time_since_epoch().count());
         return g();
     }
-    static void init() {  // (the random base, the first time anything is built)
+    static void init() {  // (the random base and offset, the first time anything is built)
         if (!base) base = (1ULL << 40) + rnd() % (HP - (1ULL << 41));
+        if (!offset) offset = 1 + rnd() % (HP - 1);
     }
 };
 #endif
@@ -605,9 +612,9 @@ def cpp_class(left, ranges, rev, point):
         while (pw.size() <= k) pw.push_back(mul(pw.back(), base)), pwi.push_back(mul(pwi.back(), baseInv));
     }
 
-    U64 hval(T v) const {  // the hash of value v: v + 1, so a 0 is not nothing (a 0 in front would vanish)
+    U64 hval(T v) const {  // the hash of value v: v + the run's random offset (see RollingHashShared)
         long long r = (long long)v % (long long)mod;
-        return add(r < 0 ? (U64)(r + (long long)mod) : (U64)r, 1);
+        return add(r < 0 ? (U64)(r + (long long)mod) : (U64)r, R::offset % mod);
     }
 
 '''

@@ -18,9 +18,9 @@ using ll = long long;
 //   rangesEqual: 1
 //   size: 1
 //   hashAll: 1
+//   hashAllReversed: 1
 //   longestPalCenteredAtI: log(N)
 //   longestPalCenteredAtIPlusOne: log(N)
-//   hashAllReversed: 1
 //   longestCommonPrefix: log(N)
 //   isLexicographicallyGreater: log(N)
 //   build: N
@@ -62,12 +62,16 @@ using ll = long long;
 struct RollingHashShared {
     static constexpr unsigned long long HP = (1ULL << 61) - 1;  // the default mod: a prime
     static inline unsigned long long base = 0;
+    // the run's random value offset: a value v hashes as v + offset (not v + 1: then -1 would hash as 0, and a 0 in
+    // front of a range vanishes, so {-1, 5} and {5} would hash alike)
+    static inline unsigned long long offset = 0;
     static unsigned long long rnd() {
         static mt19937_64 g(chrono::steady_clock::now().time_since_epoch().count());
         return g();
     }
-    static void init() {  // (the random base, the first time anything is built)
+    static void init() {  // (the random base and offset, the first time anything is built)
         if (!base) base = (1ULL << 40) + rnd() % (HP - (1ULL << 41));
+        if (!offset) offset = 1 + rnd() % (HP - 1);
     }
 };
 #endif
@@ -202,6 +206,14 @@ struct RollingHashPalindrome {
         return rangeHash(0, size() - 1);
     }
 
+    // O(1) -- hash of the whole array reversed, a[n-1], ..., a[0] (rangeHashReversed(0, n - 1)); it uses the same base
+    // and mod as rangeHash, so it equals rangeHash of any range holding those values in that order (and any structure's
+    // hashes this run); needs n >= 1, else throws out_of_range
+    LEETCODE_NO_SANITIZE auto hashAllReversed() {
+        if (size() < 1) throw out_of_range("hashAllReversed: needs n >= 1");
+        return rangeHashReversed(0, size() - 1);
+    }
+
     // O(log(N)) -- (l, r) of the longest odd palindrome a[l..r] centred on a[i] (at least (i, i)): a binary search on
     // its radius, log N calls of isPalindrome; needs 0 <= i < n, else throws out_of_range
     LEETCODE_NO_SANITIZE pair<long long, long long> longestPalCenteredAtI(long long i) {
@@ -229,14 +241,6 @@ struct RollingHashPalindrome {
             else hi = mid - 1;
         }
         return {i - lo + 1, i + lo};
-    }
-
-    // O(1) -- hash of the whole array reversed, a[n-1], ..., a[0] (rangeHashReversed(0, n - 1)); it uses the same base
-    // and mod as rangeHash, so it equals rangeHash of any range holding those values in that order (and any structure's
-    // hashes this run); needs n >= 1, else throws out_of_range
-    LEETCODE_NO_SANITIZE auto hashAllReversed() {
-        if (size() < 1) throw out_of_range("hashAllReversed: needs n >= 1");
-        return rangeHashReversed(0, size() - 1);
     }
 
     // O(log(N)) -- how many values match going right from a[i] and a[j]: the largest k with
@@ -304,8 +308,8 @@ struct RollingHashPalindrome {
     }
 
     LEETCODE_NO_SANITIZE U64 hval(T v) const {
-        // the hash of value v: v + 1, so a 0 is not nothing (a 0 in front would vanish)
+        // the hash of value v: v + the run's random offset (see RollingHashShared)
         long long r = (long long)v % (long long)mod;
-        return add(r < 0 ? (U64)(r + (long long)mod) : (U64)r, 1);
+        return add(r < 0 ? (U64)(r + (long long)mod) : (U64)r, R::offset % mod);
     }
 };

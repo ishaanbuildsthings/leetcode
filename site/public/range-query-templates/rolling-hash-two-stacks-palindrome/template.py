@@ -16,9 +16,9 @@
 #   rangesEqual: 1
 #   size: 1
 #   hashAll: 1
+#   hashAllReversed: 1
 #   longestPalCenteredAtI: log(N)
 #   longestPalCenteredAtIPlusOne: log(N)
-#   hashAllReversed: 1
 #   longestCommonPrefix: log(N)
 #   isLexicographicallyGreater: log(N)
 #   build: N
@@ -58,14 +58,17 @@ _HP = (1 << 61) - 1  # the default mod: a prime
 # the run's random base, drawn once when the program starts: no test can be built against it, and every structure in the
 # run hashes with it, so their hashes compare (two of these templates pasted into one file share this one variable)
 _HB = random.randrange(1 << 40, _HP - 1)
+# the run's random value offset: a value v hashes as v + _HO (not v + 1: then -1 would hash as 0, and a 0 in front of a
+# range vanishes, so [-1, 5] and [5] would hash alike); shared the same way, so hashes still compare
+_HO = random.randrange(1, _HP)
 
 
 class RollingHashPalindromeDeque:
     # O(N) -- arr: the initial array (a list of ints, negatives included, or a string / list of single characters), or
     # left out to start empty. Hashing just works with the defaults: any 64-bit values, negatives and characters, with
     # the run's random base (shared by every structure of the run, so their hashes compare) and the prime mod 2^61 - 1.
-    # Set hashBase / hashMod only to match something else: then every value must be below the mod (a value v hashes as
-    # v + 1, so a 0 is not nothing), the mod a prime, and the base in [2, mod - 2]
+    # Set hashBase / hashMod only to match something else: then every value must be below the mod, the mod a prime,
+    # and the base in [2, mod - 2]
     def __init__(self, arr=(), hashBase=None, hashMod=None):
         self.mod = _HP if hashMod is None else hashMod
         self.base = (_HB if hashBase is None else hashBase) % self.mod
@@ -101,7 +104,7 @@ class RollingHashPalindromeDeque:
 
     # O(1) -- append v at the right end
     def append(self, v):
-        hv = (self._code(v) + 1) % self.mod
+        hv = (self._code(v) + _HO) % self.mod
         k = len(self.back)
         self.P.append((self.P[-1] * self.base + hv) % self.mod if k else hv)
         pw = self._powers(k)[0]
@@ -110,7 +113,7 @@ class RollingHashPalindromeDeque:
 
     # O(1) -- insert v at the left end (it becomes a[0]; every index shifts up by 1)
     def appendLeft(self, v):
-        hv = (self._code(v) + 1) % self.mod
+        hv = (self._code(v) + _HO) % self.mod
         j = len(self.front)
         pw = self._powers(j)[0]
         self.G.append(((self.G[-1] if j else 0) + hv * pw[j]) % self.mod)
@@ -173,6 +176,14 @@ class RollingHashPalindromeDeque:
             raise IndexError("hashAll: needs n >= 1")
         return self.rangeHash(0, self.size() - 1)
 
+    # O(1) -- hash of the whole array reversed, a[n-1], ..., a[0] (rangeHashReversed(0, n - 1)); it uses the same base
+    # and mod as rangeHash, so it equals rangeHash of any range holding those values in that order (and any structure's
+    # hashes this run); needs n >= 1, else raises IndexError
+    def hashAllReversed(self):
+        if self.size() < 1:
+            raise IndexError("hashAllReversed: needs n >= 1")
+        return self.rangeHashReversed(0, self.size() - 1)
+
     # O(log(N)) -- (l, r) of the longest odd palindrome a[l..r] centred on a[i] (at least (i, i)): a binary search on
     # its radius, log N calls of isPalindrome; needs 0 <= i < n, else raises IndexError
     def longestPalCenteredAtI(self, i):
@@ -203,14 +214,6 @@ class RollingHashPalindromeDeque:
             else:
                 hi = mid - 1
         return i - lo + 1, i + lo
-
-    # O(1) -- hash of the whole array reversed, a[n-1], ..., a[0] (rangeHashReversed(0, n - 1)); it uses the same base
-    # and mod as rangeHash, so it equals rangeHash of any range holding those values in that order (and any structure's
-    # hashes this run); needs n >= 1, else raises IndexError
-    def hashAllReversed(self):
-        if self.size() < 1:
-            raise IndexError("hashAllReversed: needs n >= 1")
-        return self.rangeHashReversed(0, self.size() - 1)
 
     # O(log(N)) -- how many values match going right from a[i] and a[j]: the largest k with
     # a[i..i+k-1] == a[j..j+k-1] (0 when a[i] != a[j]; i == j gives n - i): a binary search on k, log N calls of
@@ -317,22 +320,22 @@ class RollingHashPalindromeDeque:
         code = self._code
         P, h = [], 0
         for v in self.back:
-            h = (h * self.base + code(v) + 1) % self.mod
+            h = (h * self.base + code(v) + _HO) % self.mod
             P.append(h)
         self.P = P
         pw = self._powers(max(len(self.front), len(self.back)))[0]
         G, h = [], 0
         for j, v in enumerate(self.front):
-            h = (h + (code(v) + 1) * pw[j]) % self.mod
+            h = (h + (code(v) + _HO) * pw[j]) % self.mod
             G.append(h)
         self.G = G
         RB, h = [], 0
         for k, v in enumerate(self.back):
-            h = (h + (code(v) + 1) * pw[k]) % self.mod
+            h = (h + (code(v) + _HO) * pw[k]) % self.mod
             RB.append(h)
         self.RB = RB
         Q, h = [], 0
         for v in self.front:
-            h = (h * self.base + code(v) + 1) % self.mod
+            h = (h * self.base + code(v) + _HO) % self.mod
             Q.append(h)
         self.Q = Q

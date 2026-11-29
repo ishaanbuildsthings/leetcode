@@ -37,8 +37,8 @@ using ll = long long;
 // of the base, so a range's hash is a prefix difference scaled by one power (O(log N)); pointGet and hashAll are O(1).
 // Values are numbers or single characters (then they hash by their code). All indices 0-based, ranges inclusive.
 // Hashes: polynomial, mod a prime (2^61 - 1 unless you pass one), with a base and a value offset drawn at random once
-// per run and shared by every FenwickHash in it, so their hashes compare; a base and mod passed to the constructor
-// are that structure's own.
+// per run and shared by every structure in it (the rolling hash deques included), so hashes compare across structures;
+// a base and mod passed to the constructor are that structure's own.
 //
 // Usage:
 //     vector<long long> arr = {3, 1, 4, 1, 5};
@@ -59,23 +59,16 @@ using ll = long long;
 struct RollingHashShared {
     static constexpr unsigned long long HP = (1ULL << 61) - 1;  // the default mod: a prime
     static inline unsigned long long base = 0;
+    // the run's random value offset: a value v hashes as v + offset (not v + 1: then -1 would hash as 0, and a 0 in
+    // front of a range vanishes, so {-1, 5} and {5} would hash alike)
+    static inline unsigned long long offset = 0;
     static unsigned long long rnd() {
         static mt19937_64 g(chrono::steady_clock::now().time_since_epoch().count());
         return g();
     }
-    static void init() {  // (the random base, the first time anything is built)
+    static void init() {  // (the random base and offset, the first time anything is built)
         if (!base) base = (1ULL << 40) + rnd() % (HP - (1ULL << 41));
-    }
-};
-#endif
-// The run's random value offset: a value v hashes as v + offset, so no value an update can make reliably hashes as 0
-// (a 0 in front of a range would vanish).
-#ifndef LEETGOAT_FENWICK_HASH_SHARED
-#define LEETGOAT_FENWICK_HASH_SHARED
-struct FenwickHashShared {
-    static inline unsigned long long offset = 0;
-    static void init() {
-        if (!offset) offset = 1 + RollingHashShared::rnd() % (RollingHashShared::HP - 1);
+        if (!offset) offset = 1 + rnd() % (HP - 1);
     }
 };
 #endif
@@ -133,7 +126,6 @@ struct FenwickHash {
     // below 2^63 and the base in [2, mod - 2]
     explicit FenwickHash(const vector<T>& arr, optional<U64> hashBase = nullopt, optional<U64> hashMod = nullopt) {
         R::init();
-        FenwickHashShared::init();
         mod = hashMod ? *hashMod : R::HP;
         base = (hashBase ? *hashBase : R::base) % mod;
         baseInv = power(base, mod - 2);
@@ -342,7 +334,7 @@ struct FenwickHash {
         // a value's code + the run's offset, mod mod (characters by their code, negatives wrapped)
         long long x = (long long)v % (long long)mod;
         if (x < 0) x += (long long)mod;
-        return add((U64)x, FenwickHashShared::offset % mod);
+        return add((U64)x, R::offset % mod);
     }
 
     LEETCODE_NO_SANITIZE U64 add(U64 a, U64 b) const {
