@@ -54,11 +54,13 @@ class Tree:
             pw[d] = pw[d - 1] * _HB % _HP
             ipw[d] = ipw[d - 1] * inverse % _HP
 @TREES_NOTE@
-        up, low = [0] * (n + 2), [0] * (n + 2)
+        up, low, tot = [0] * (n + 2), [0] * (n + 2), [0] * (n + 2)
         for v in bfs:
 @SKIP_ROOT@            h = (val[v] + _HO) % _HP
             i = pos[v] + 1
             j = i + sz[v]
+            tot[i] += val[v]
+            tot[j] -= val[v]
             x = h * pw[dep[v]] % _HP
             up[i] += x
             up[j] -= x
@@ -72,7 +74,8 @@ class Tree:
             if j <= n:
                 up[j] += up[i]
                 low[j] += low[i]
-        self.val, self.up, self.low, self.added, self.pw, self.ipw = val, up, low, [0] * (n + 2), pw, ipw
+                tot[j] += tot[i]
+        self.val, self.up, self.low, self.tot, self.added, self.pw, self.ipw = val, up, low, tot, [0] * (n + 2), pw, ipw
         # 1 / (B - 1) and B / (B - 1): what a geometric sum of powers of the base is divided by (see SubtreeAdd)
         self.geo = pow(_HB - 1, _HP - 2, _HP)
         self.geoB = self.geo * _HB % _HP
@@ -109,9 +112,15 @@ class Tree:
         j = i + self.sz[v]
         k = self.dep[v]
         self.val[v] += d
+        self._spread(self.tot, i, j, d, 0)
         d %= _HP
         self._spread(self.up, i, j, d * self.pw[k] % _HP, _HP)
         self._spread(self.low, i, j, d * self.ipw[k] % _HP, _HP)
+
+    # the sum of the @VALS@ on the path root..v
+    def _rootSum(self, v):
+        i = self.pos[v] + 1
+        return self._upTo(self.tot, i) + self._upTo(self.added, i) * (self.dep[v] + 1)
 
     # the sum of hash(value) * base^depth over the @VALS@ on the path root..v
     def _upSum(self, v):
@@ -144,7 +153,7 @@ struct Tree {
     HotVector<T> val;  // @VAL_NOTE@
 @TREES_NOTE@
     HotVector<U64> up, low, pw, ipw;
-    HotVector<S> added;
+    HotVector<S> added, tot;
     U64 geo, geoB;  // 1 / (B - 1) and B / (B - 1): what a geometric sum of powers of the base is divided by
 
     // hashes are mod the prime 2^61 - 1, with a base picked at random each run (so no test can be built against it)
@@ -190,16 +199,17 @@ struct Tree {
         pw.assign(deepest + 2, 1), ipw.assign(deepest + 2, 1);
         for (int d = 1; d < deepest + 2; d++) pw[d] = hmul(pw[d - 1], base), ipw[d] = hmul(ipw[d - 1], inverse);
         geo = hpow(base - 1, HP - 2), geoB = hmul(geo, base);
-        up.assign(n + 2, 0), low.assign(n + 2, 0), added.assign(n + 2, 0);
+        up.assign(n + 2, 0), low.assign(n + 2, 0), added.assign(n + 2, 0), tot.assign(n + 2, 0);
         for (int k = 0; k < n; k++) {
             int v = bfs[k], i = pos[v] + 1, j = i + sz[v];
 @SKIP_ROOT@            U64 h = hval(val[v]), x = hmul(h, pw[dep[v]]), y = hmul(h, ipw[dep[v]]);
+            tot[i] += (S)val[v], tot[j] -= (S)val[v];
             up[i] = hadd(up[i], x), up[j] = hsub(up[j], x);
             low[i] = hadd(low[i], y), low[j] = hsub(low[j], y);
         }
         for (int i = 1; i <= n; i++) {
             int j = i + (i & -i);
-            if (j <= n) up[j] = hadd(up[j], up[i]), low[j] = hadd(low[j], low[i]);
+            if (j <= n) up[j] = hadd(up[j], up[i]), low[j] = hadd(low[j], low[i]), tot[j] += tot[i];
         }
     }
 
@@ -207,6 +217,12 @@ struct Tree {
     LEETCODE_NO_SANITIZE void spread(HotVector<U64>& tree, int i, int j, U64 x) {
         for (; i <= n; i += i & -i) tree[i] = hadd(tree[i], x);
         for (; j <= n; j += j & -j) tree[j] = hsub(tree[j], x);
+    }
+
+    // the same for a tree of plain sums
+    LEETCODE_NO_SANITIZE void spreadSum(HotVector<S>& tree, int i, int j, S x) {
+        for (; i <= n; i += i & -i) tree[i] += x;
+        for (; j <= n; j += j & -j) tree[j] -= x;
     }
 
     // the sum of positions 1..i of a tree
@@ -223,6 +239,14 @@ struct Tree {
         return res;
     }
 
+    // the sum of the @VALS@ on the path root..v
+    LEETCODE_NO_SANITIZE S rootSum(int v) const {
+        int i = pos[v] + 1;
+        S res = 0;
+        for (int k = i; k > 0; k -= k & -k) res += tot[k];
+        return res + addedTo(i) * (S)(dep[v] + 1);
+    }
+
     // the value kept at node v right now (what it was given, plus every subtree add that reached it)
     LEETCODE_NO_SANITIZE T valueOf(int v) const { return (T)((S)val[v] + addedTo(pos[v] + 1)); }
 
@@ -230,6 +254,7 @@ struct Tree {
     LEETCODE_NO_SANITIZE void change(int v, S d) {
         int i = pos[v] + 1, j = i + sz[v], k = dep[v];
         val[v] = (T)((S)val[v] + d);
+        spreadSum(tot, i, j, d);
         U64 x = hnorm(d);
         spread(up, i, j, hmul(x, pw[k]));
         spread(low, i, j, hmul(x, ipw[k]));
@@ -319,6 +344,7 @@ def make(edge):
            + ("        if i >= j:\n            return\n" if edge else "")
            + f"        top = {top}  # the depth of the shallowest value changed\n"
            f"        self._spread(self.added, i, j, {x}, 0)\n"
+           f"        self._spread(self.tot, i, j, -{x} * top, 0)  # a value at depth d has d + 1 - top changed values above it\n"
            f"        m = {x} % _HP\n"
            "        # each sum grows by a geometric sum of powers; here, the part that is the same all over the subtree\n"
            "        self._spread(self.up, i, j, -m * self.geo % _HP * self.pw[top] % _HP, _HP)\n"
@@ -327,8 +353,8 @@ def make(edge):
            + f"        int i = {cfirst}, j = pos[node] + 1 + sz[node];\n"
            + ("        if (i >= j) return;\n" if edge else "")
            + f"        int top = {ctop};  // the depth of the shallowest value changed\n"
-           f"        for (int k = i; k <= n; k += k & -k) added[k] += (S){x};\n"
-           f"        for (int k = j; k <= n; k += k & -k) added[k] -= (S){x};\n"
+           f"        spreadSum(added, i, j, (S){x});\n"
+           f"        spreadSum(tot, i, j, -(S){x} * (S)top);  // a value at depth d has d + 1 - top changed values above it\n"
            f"        U64 m = hnorm((S){x});\n"
            "        // each sum grows by a geometric sum of powers; here, the part that is the same all over the subtree\n"
            "        spread(up, i, j, hsub(0, hmul(hmul(m, geo), pw[top])));\n"
@@ -342,6 +368,16 @@ def make(edge):
         add_op(name, [], [], ret, doc, G.py_check(t + name, where) + py_body, G.cpp_check(t + name, where) + cpp_body,
                where=where, const=True)
 
+    if edge:
+        py_sum = "        return self._rootSum(a) + self._rootSum(b) - 2 * self._rootSum(self._lca(a, b))\n"
+        cpp_sum = "        return rootSum(a) + rootSum(b) - 2 * rootSum(lcaOf(a, b));\n"
+    else:
+        py_sum = ("        c = self._lca(a, b)\n"
+                  "        above = self._rootSum(self.par[c]) if c != self.root else 0\n"
+                  "        return self._rootSum(a) + self._rootSum(b) - self._rootSum(c) - above\n")
+        cpp_sum = ("        int c = lcaOf(a, b);\n"
+                   "        return rootSum(a) + rootSum(b) - rootSum(c) - (c == root ? S(0) : rootSum(par[c]));\n")
+    path_op("PathSum", "S", f"sum of the {vals} on the path a -> b{none0}", py_sum, cpp_sum)
     path_op("PathHash", "unsigned long long",
             f"hash of the {vals} read a -> b (mod 2^61 - 1, random base): equal sequences hash equal{none0}",
             "        return self._hash(a, b)\n", "        return hashOf(a, b);\n")
@@ -368,10 +404,10 @@ def make(edge):
             "  build: N",
             "@memory:",
             "  layout: none",
-            "  node: up[1*N] low[1*N] added[1*N]",
+            "  node: up[1*N] low[1*N] added[1*N] tot[1*N]",
             "  tags: none",
             f"  other: val[1*N] pw[1*N] ipw[1*N] {G.LAYOUT_ARRAYS}",
-            "  note: three Fenwick trees over the positions; pw / ipw are as long as the tree is deep",
+            "  note: four Fenwick trees over the positions; pw / ipw are as long as the tree is deep",
         ]
         return "".join(f"{cm} {line}\n" for line in lines)
 
@@ -386,12 +422,13 @@ def make(edge):
            "changing is two point writes: one log for everything, where chain pieces would take two. A subtree add makes "
            "each sum grow by a geometric sum of powers of the base: the part that is the same all over the subtree goes "
            "into the trees like a value, and the rest is (the total added to that node, a third Fenwick tree) times a power "
-           "that depends on the node's depth only. No path updates, and no assign over a subtree.")
+           "that depends on the node's depth only. A fourth Fenwick tree keeps the plain sum along root..v the same way, for path sums. No path updates, and no assign over a subtree.")
     info = type("R", (), {"extra_names": [], "cls": ""})
-    trees = ("Three Fenwick trees over positions 1..n, each read by prefixes (a term goes in at its node's position and is "
+    trees = ("Four Fenwick trees over positions 1..n, each read by prefixes (a term goes in at its node's position and is "
              f"taken back just past that node's subtree, so the prefix up to pos[v] sums over the path root..v). up: "
              f"hash({one}) * base^depth. low: hash({one}) / base^depth. added: what subtree adds gave, so its prefix up to "
-             "pos[v] is the total added to v. pw[d] = base^d and ipw[d] = 1 / base^d.")
+             "pos[v] is the total added to v. tot: the plain value, for path sums (a subtree add counts once for each changed "
+             "value above v, added * (depth + 1) less a part kept in tot). pw[d] = base^d and ipw[d] = 1 / base^d.")
     bad = "an edge has no weight" if edge else "vals has the wrong length"
     if edge:
         doc_py = G.fill_doc(G.PY_DOC_EDGE, "#", info, "edges, root", "", "edge")

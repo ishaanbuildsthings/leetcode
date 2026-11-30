@@ -344,8 +344,11 @@ hash) found path hashing: with one-value updates it went through the wrapped tem
 - SubtreeAdd too: each sum grows by a geometric sum of powers of the base. The part that depends on the subtree's top
   goes into the trees like a value; the part that depends on the node's own depth is (the total added to that node,
   a third Fenwick tree) * 1 / (B - 1) * a power, worked out at read time.
-- Ops: Get, Assign, Add, Chmax, Chmin, SubtreeAdd, PathHash, PathHashReversed, PathIsPalindrome, PathsEqual. No path
-  sum beside them, no subtree assign, no path updates.
+- Ops: Get, Assign, Add, Chmax, Chmin, SubtreeAdd, PathSum, PathHash, PathHashReversed, PathIsPalindrome,
+  PathsEqual. No subtree assign, no path updates.
+- PathSum (added 2026-11-29) is a fourth Fenwick tree, `tot`: the plain value along root..v. A subtree add of x with
+  its shallowest changed value at depth `top` gives a value at depth d the sum x * (d + 1 - top): -x * top goes into
+  `tot` over the subtree, and (the total added) * (d + 1) is worked out at read time. 12 deliberate bugs, 12 caught.
 - 18 deliberate bugs, 17 caught; the one left ("an edge template does not skip the root in the build") cannot change
   an answer: a term at the root is in every sum and drops out of every hash.
 - Measured in C++ (200,000 nodes, 400,000 ops: one-value add, then a path hash) against the wrapped

@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-hash-fenwick-node/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathHash nodePathHashReversed nodePathIsPalindrome nodePathsEqual nodeSubtreeAdd parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathHash nodePathHashReversed nodePathIsPalindrome nodePathSum nodePathsEqual nodeSubtreeAdd parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: euler-fenwick
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -21,6 +21,7 @@
 #   nodePathHash: log(N)
 #   nodePathHashReversed: log(N)
 #   nodePathIsPalindrome: log(N)
+#   nodePathSum: log(N)
 #   nodePathsEqual: log(N)
 #   nodeSubtreeAdd: log(N)
 #   parent: 1
@@ -35,10 +36,10 @@
 #   build: N
 # @memory:
 #   layout: none
-#   node: up[1*N] low[1*N] added[1*N]
+#   node: up[1*N] low[1*N] added[1*N] tot[1*N]
 #   tags: none
 #   other: val[1*N] pw[1*N] ipw[1*N] par[1*N] dep[1*N] sz[1*N] head[1*N] pos[1*N] order[1*N] depthPos[1*N] depthStart[1*N]
-#   note: three Fenwick trees over the positions; pw / ipw are as long as the tree is deep
+#   note: four Fenwick trees over the positions; pw / ipw are as long as the tree is deep
 
 import random
 from bisect import bisect_left
@@ -74,8 +75,8 @@ _HO = random.randrange(1, _HP)  # value v hashes as v + _HO: no common value has
 # node's subtree, so a prefix up to pos[v] is the sum along root..v, and one value changing is two point writes: one log
 # for everything, where chain pieces would take two. A subtree add makes each sum grow by a geometric sum of powers of
 # the base: the part that is the same all over the subtree goes into the trees like a value, and the rest is (the total
-# added to that node, a third Fenwick tree) times a power that depends on the node's depth only. No path updates, and no
-# assign over a subtree.
+# added to that node, a third Fenwick tree) times a power that depends on the node's depth only. A fourth Fenwick tree
+# keeps the plain sum along root..v the same way, for path sums. No path updates, and no assign over a subtree.
 class Tree:
     # O(n) -- builds the layout and the Fenwick trees; raises ValueError when the edges are not one tree on nodes 0..n-1
     # or 1..n, or vals has the wrong length
@@ -181,15 +182,18 @@ class Tree:
         for d in range(1, deepest + 2):
             pw[d] = pw[d - 1] * _HB % _HP
             ipw[d] = ipw[d - 1] * inverse % _HP
-        # Three Fenwick trees over positions 1..n, each read by prefixes (a term goes in at its node's position and is
+        # Four Fenwick trees over positions 1..n, each read by prefixes (a term goes in at its node's position and is
         # taken back just past that node's subtree, so the prefix up to pos[v] sums over the path root..v). up:
         # hash(node) * base^depth. low: hash(node) / base^depth. added: what subtree adds gave, so its prefix up to
-        # pos[v] is the total added to v. pw[d] = base^d and ipw[d] = 1 / base^d.
-        up, low = [0] * (n + 2), [0] * (n + 2)
+        # pos[v] is the total added to v. tot: the plain value, for path sums (a subtree add counts once for each
+        # changed value above v, added * (depth + 1) less a part kept in tot). pw[d] = base^d and ipw[d] = 1 / base^d.
+        up, low, tot = [0] * (n + 2), [0] * (n + 2), [0] * (n + 2)
         for v in bfs:
             h = (val[v] + _HO) % _HP
             i = pos[v] + 1
             j = i + sz[v]
+            tot[i] += val[v]
+            tot[j] -= val[v]
             x = h * pw[dep[v]] % _HP
             up[i] += x
             up[j] -= x
@@ -203,7 +207,8 @@ class Tree:
             if j <= n:
                 up[j] += up[i]
                 low[j] += low[i]
-        self.val, self.up, self.low, self.added, self.pw, self.ipw = val, up, low, [0] * (n + 2), pw, ipw
+                tot[j] += tot[i]
+        self.val, self.up, self.low, self.tot, self.added, self.pw, self.ipw = val, up, low, tot, [0] * (n + 2), pw, ipw
         # 1 / (B - 1) and B / (B - 1): what a geometric sum of powers of the base is divided by (see SubtreeAdd)
         self.geo = pow(_HB - 1, _HP - 2, _HP)
         self.geoB = self.geo * _HB % _HP
@@ -240,9 +245,15 @@ class Tree:
         j = i + self.sz[v]
         k = self.dep[v]
         self.val[v] += d
+        self._spread(self.tot, i, j, d, 0)
         d %= _HP
         self._spread(self.up, i, j, d * self.pw[k] % _HP, _HP)
         self._spread(self.low, i, j, d * self.ipw[k] % _HP, _HP)
+
+    # the sum of the node values on the path root..v
+    def _rootSum(self, v):
+        i = self.pos[v] + 1
+        return self._upTo(self.tot, i) + self._upTo(self.added, i) * (self.dep[v] + 1)
 
     # the sum of hash(value) * base^depth over the node values on the path root..v
     def _upSum(self, v):
@@ -314,10 +325,19 @@ class Tree:
         j = self.pos[node] + 1 + self.sz[node]
         top = self.dep[node]  # the depth of the shallowest value changed
         self._spread(self.added, i, j, x, 0)
+        self._spread(self.tot, i, j, -x * top, 0)  # a value at depth d has d + 1 - top changed values above it
         m = x % _HP
         # each sum grows by a geometric sum of powers; here, the part that is the same all over the subtree
         self._spread(self.up, i, j, -m * self.geo % _HP * self.pw[top] % _HP, _HP)
         self._spread(self.low, i, j, m * self.geoB % _HP * self.ipw[top] % _HP, _HP)
+
+    # O(log n) -- sum of the node values on the path a -> b
+    def nodePathSum(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodePathSum", a, b)
+        c = self._lca(a, b)
+        above = self._rootSum(self.par[c]) if c != self.root else 0
+        return self._rootSum(a) + self._rootSum(b) - self._rootSum(c) - above
 
     # O(log n) -- hash of the node values read a -> b (mod 2^61 - 1, random base): equal sequences hash equal
     def nodePathHash(self, a, b):

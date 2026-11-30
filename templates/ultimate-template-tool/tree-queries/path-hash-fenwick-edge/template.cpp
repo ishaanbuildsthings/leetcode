@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-hash-fenwick-edge/template.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathHash edgePathHashReversed edgePathIsPalindrome edgePathsEqual edgeSubtreeAdd isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathHash edgePathHashReversed edgePathIsPalindrome edgePathSum edgePathsEqual edgeSubtreeAdd isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: euler-fenwick
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -13,6 +13,7 @@
 //   edgePathHash: log(N)
 //   edgePathHashReversed: log(N)
 //   edgePathIsPalindrome: log(N)
+//   edgePathSum: log(N)
 //   edgePathsEqual: log(N)
 //   edgeSubtreeAdd: log(N)
 //   isAncestor: 1
@@ -35,10 +36,10 @@
 //   build: N
 // @memory:
 //   layout: none
-//   node: up[1*N] low[1*N] added[1*N]
+//   node: up[1*N] low[1*N] added[1*N] tot[1*N]
 //   tags: none
 //   other: val[1*N] pw[1*N] ipw[1*N] par[1*N] dep[1*N] sz[1*N] head[1*N] pos[1*N] order[1*N] depthPos[1*N] depthStart[1*N]
-//   note: three Fenwick trees over the positions; pw / ipw are as long as the tree is deep
+//   note: four Fenwick trees over the positions; pw / ipw are as long as the tree is deep
 #include <bits/stdc++.h>
 using namespace std;
 using ll = long long;
@@ -103,8 +104,9 @@ struct HotVector : vector<U> {
 // past that node's subtree, so a prefix up to pos[v] is the sum along root..v, and one value changing is two point
 // writes: one log for everything, where chain pieces would take two. A subtree add makes each sum grow by a geometric
 // sum of powers of the base: the part that is the same all over the subtree goes into the trees like a value, and the
-// rest is (the total added to that node, a third Fenwick tree) times a power that depends on the node's depth only. No
-// path updates, and no assign over a subtree.
+// rest is (the total added to that node, a third Fenwick tree) times a power that depends on the node's depth only. A
+// fourth Fenwick tree keeps the plain sum along root..v the same way, for path sums. No path updates, and no assign
+// over a subtree.
 template <typename T>
 struct Tree {
     int n, lo, hi, root;  // nodes are lo..hi
@@ -116,12 +118,13 @@ struct Tree {
     using S = conditional_t<(sizeof(T) < sizeof(long long)), long long, T>;  // what sums are kept in
     using U64 = unsigned long long;
     HotVector<T> val;  // val[v]: the weight given to the edge above v (the root has none), before any subtree add
-    // Three Fenwick trees over positions 1..n, each read by prefixes (a term goes in at its node's position and is
-    // taken back just past that node's subtree, so the prefix up to pos[v] sums over the path root..v). up: hash(edge)
-    // * base^depth. low: hash(edge) / base^depth. added: what subtree adds gave, so its prefix up to pos[v] is the
-    // total added to v. pw[d] = base^d and ipw[d] = 1 / base^d.
+    // Four Fenwick trees over positions 1..n, each read by prefixes (a term goes in at its node's position and is taken
+    // back just past that node's subtree, so the prefix up to pos[v] sums over the path root..v). up: hash(edge) *
+    // base^depth. low: hash(edge) / base^depth. added: what subtree adds gave, so its prefix up to pos[v] is the total
+    // added to v. tot: the plain value, for path sums (a subtree add counts once for each changed value above v, added
+    // * (depth + 1) less a part kept in tot). pw[d] = base^d and ipw[d] = 1 / base^d.
     HotVector<U64> up, low, pw, ipw;
-    HotVector<S> added;
+    HotVector<S> added, tot;
     U64 geo, geoB;  // 1 / (B - 1) and B / (B - 1): what a geometric sum of powers of the base is divided by
 
     // hashes are mod the prime 2^61 - 1, with a base picked at random each run (so no test can be built against it)
@@ -256,17 +259,18 @@ struct Tree {
         pw.assign(deepest + 2, 1), ipw.assign(deepest + 2, 1);
         for (int d = 1; d < deepest + 2; d++) pw[d] = hmul(pw[d - 1], base), ipw[d] = hmul(ipw[d - 1], inverse);
         geo = hpow(base - 1, HP - 2), geoB = hmul(geo, base);
-        up.assign(n + 2, 0), low.assign(n + 2, 0), added.assign(n + 2, 0);
+        up.assign(n + 2, 0), low.assign(n + 2, 0), added.assign(n + 2, 0), tot.assign(n + 2, 0);
         for (int k = 0; k < n; k++) {
             int v = bfs[k], i = pos[v] + 1, j = i + sz[v];
             if (v == root) continue;  // (no edge above the root)
             U64 h = hval(val[v]), x = hmul(h, pw[dep[v]]), y = hmul(h, ipw[dep[v]]);
+            tot[i] += (S)val[v], tot[j] -= (S)val[v];
             up[i] = hadd(up[i], x), up[j] = hsub(up[j], x);
             low[i] = hadd(low[i], y), low[j] = hsub(low[j], y);
         }
         for (int i = 1; i <= n; i++) {
             int j = i + (i & -i);
-            if (j <= n) up[j] = hadd(up[j], up[i]), low[j] = hadd(low[j], low[i]);
+            if (j <= n) up[j] = hadd(up[j], up[i]), low[j] = hadd(low[j], low[i]), tot[j] += tot[i];
         }
     }
 
@@ -274,6 +278,12 @@ struct Tree {
     LEETCODE_NO_SANITIZE void spread(HotVector<U64>& tree, int i, int j, U64 x) {
         for (; i <= n; i += i & -i) tree[i] = hadd(tree[i], x);
         for (; j <= n; j += j & -j) tree[j] = hsub(tree[j], x);
+    }
+
+    // the same for a tree of plain sums
+    LEETCODE_NO_SANITIZE void spreadSum(HotVector<S>& tree, int i, int j, S x) {
+        for (; i <= n; i += i & -i) tree[i] += x;
+        for (; j <= n; j += j & -j) tree[j] -= x;
     }
 
     // the sum of positions 1..i of a tree
@@ -290,6 +300,14 @@ struct Tree {
         return res;
     }
 
+    // the sum of the edge weights on the path root..v
+    LEETCODE_NO_SANITIZE S rootSum(int v) const {
+        int i = pos[v] + 1;
+        S res = 0;
+        for (int k = i; k > 0; k -= k & -k) res += tot[k];
+        return res + addedTo(i) * (S)(dep[v] + 1);
+    }
+
     // the value kept at node v right now (what it was given, plus every subtree add that reached it)
     LEETCODE_NO_SANITIZE T valueOf(int v) const { return (T)((S)val[v] + addedTo(pos[v] + 1)); }
 
@@ -297,6 +315,7 @@ struct Tree {
     LEETCODE_NO_SANITIZE void change(int v, S d) {
         int i = pos[v] + 1, j = i + sz[v], k = dep[v];
         val[v] = (T)((S)val[v] + d);
+        spreadSum(tot, i, j, d);
         U64 x = hnorm(d);
         spread(up, i, j, hmul(x, pw[k]));
         spread(low, i, j, hmul(x, ipw[k]));
@@ -369,12 +388,18 @@ struct Tree {
         int i = pos[node] + 2, j = pos[node] + 1 + sz[node];
         if (i >= j) return;
         int top = dep[node] + 1;  // the depth of the shallowest value changed
-        for (int k = i; k <= n; k += k & -k) added[k] += (S)w;
-        for (int k = j; k <= n; k += k & -k) added[k] -= (S)w;
+        spreadSum(added, i, j, (S)w);
+        spreadSum(tot, i, j, -(S)w * (S)top);  // a value at depth d has d + 1 - top changed values above it
         U64 m = hnorm((S)w);
         // each sum grows by a geometric sum of powers; here, the part that is the same all over the subtree
         spread(up, i, j, hsub(0, hmul(hmul(m, geo), pw[top])));
         spread(low, i, j, hmul(hmul(m, geoB), ipw[top]));
+    }
+
+    // O(log n) -- sum of the edge weights on the path a -> b; 0 when a == b (no edges)
+    LEETCODE_NO_SANITIZE S edgePathSum(int a, int b) const {
+        if (a < lo || a > hi || b < lo || b > hi) bad("edgePathSum");
+        return rootSum(a) + rootSum(b) - 2 * rootSum(lcaOf(a, b));
     }
 
     // O(log n) -- hash of the edge weights read a -> b (mod 2^61 - 1, random base): equal sequences hash equal; 0 when
