@@ -375,5 +375,18 @@ arithmetic sequence is asked for.
   0.09 s against 0.26 s on a balanced binary tree, 0.08 s against 0.14 s on a random tree, 0.07 s against 0.10 s on
   a nearly straight chain.
 
-Still open: multiplying mod a prime (turned down, 2026-11-13), and a link-cut tree (the only way to one log for a
-path update with a path query, or path min / max under updates; amortized, large constant).
+Still open: multiplying mod a prime (turned down, 2026-11-13).
+
+The link-cut tree (the only way to one log for a path update with a path query, path min / max under updates, or a
+path assign) was measured 2026-11-29 and not built: the rule was "add it if it is faster", and it is not. A plain
+splay link-cut tree in C++ against the wrapped heavy-light templates, same answers from both, N nodes and N update +
+query pairs, seconds (link-cut / heavy-light):
+
+    N = 200,000              balanced binary   random        nearly a chain   chain
+    path add + path sum      0.35 / 0.31       0.24 / 0.16   0.33 / 0.11      0.36 / 0.02
+    assign one + path max    0.33 / 0.06       0.22 / 0.04   0.28 / 0.04      0.28 / 0.02
+    path assign + path sum   0.35 / 0.24       0.38 / 0.15   0.34 / 0.16      0.42 / 0.06
+
+At N = 1,000,000 on the balanced binary tree (the worst shape for heavy-light): 2.9 / 3.1, 2.3 / 0.45, 2.4 / 2.0.
+One near tie in the worst case, slower everywhere else, up to 20 times on a chain. So these combinations stay at
+O(log^2 n) on purpose.
