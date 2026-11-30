@@ -66,6 +66,8 @@ function CardHeading({ title, note, children }: { title: string; note?: string; 
 function RowsCard({ title, note, rows, onOpen }: { title: string; note?: string; rows: CardRow[]; onOpen: (f: FillIn) => void }) {
   const [mod, setMod] = useState(false);
   const anyMod = rows.some((r) => r.mod);
+  const [topTwo, setTopTwo] = useState(false);
+  const anyTopTwo = rows.some((r) => r.topTwo);
   return (
     <>
       <CardHeading title={title} note={note}>
@@ -75,17 +77,23 @@ function RowsCard({ title, note, rows, onOpen }: { title: string; note?: string;
             mod
           </label>
         )}
+        {anyTopTwo && (
+          <label className="flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground" title="Show the versions that return (best, second best) pairs">
+            <input type="checkbox" checked={topTwo} onChange={(e) => setTopTwo(e.target.checked)} className="accent-primary" />
+            top two
+          </label>
+        )}
       </CardHeading>
       <div className="-mx-2 grid grid-cols-[auto_auto_minmax(0,1fr)] items-baseline">
         {rows.map((row) => {
-          const noMod = mod && !row.mod;
-          const shown: CardFn = mod && row.mod ? row.mod : row;
+          const noMod = (mod && !row.mod) || (topTwo && !row.topTwo);
+          const shown: CardFn = topTwo && row.topTwo ? row.topTwo : mod && row.mod ? row.mod : row;
           return (
             <button
               key={row.call}
               type="button"
               onClick={() => onOpen(shown.fillIn)}
-              title={noMod ? "This one has no mod version" : undefined}
+              title={noMod ? (topTwo && !row.topTwo ? "This one has no top two version" : "This one has no mod version") : undefined}
               className={`col-span-3 grid grid-cols-subgrid items-baseline gap-x-3 rounded-md px-2 py-0.5 text-left transition-colors hover:bg-muted ${noMod ? "opacity-40" : ""}`}
             >
               <span className="whitespace-nowrap font-mono text-xs font-medium text-primary">{shown.call}</span>

@@ -7,7 +7,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "bit-operations")
 ns = {}
 for f in ("XorBasisDeletable", "XorBasis", "maxTwoGroupXORSum", "maxTwoGroupANDSum", "countSubmasksForAllMasks",
-          "sumSubmasksForAllMasks", "countSupermasksForAllMasks", "sumSupermasksForAllMasks"):
+          "sumSubmasksForAllMasks", "countSupermasksForAllMasks", "sumSupermasksForAllMasks",
+          "maxSubmaskForAllMasks", "maxSupermaskForAllMasks", "minSubmaskForAllMasks", "minSupermaskForAllMasks",
+          "maxTwoSubmasksForAllMasks", "maxTwoSupermasksForAllMasks", "minTwoSubmasksForAllMasks",
+          "minTwoSupermasksForAllMasks"):
     exec(open(os.path.join(SRC, f + ".py")).read(), ns)
 rng = random.Random(11)
 MOD = 10**9 + 7
@@ -114,9 +117,22 @@ for trial in range(1500):
     assert ns["sumSubmasksForAllMasks"](arr) == [sum(x) for x in sub]
     assert ns["countSupermasksForAllMasks"](arr) == [len(x) for x in sup]
     assert ns["sumSupermasksForAllMasks"](arr) == [sum(x) for x in sup]
-try:
-    ns["countSubmasksForAllMasks"]([1, -1])
-    assert False
-except ValueError:
-    pass
+    # the best and the best two (by index: equal values count twice), -1 where there is none
+    for kind, down in (("max", True), ("min", False)):
+        for rel, groups in (("Sub", sub), ("Super", sup)):
+            top = [sorted(x, reverse=down) + [-1, -1] for x in groups]
+            assert ns[f"{kind}{rel}maskForAllMasks"](arr) == [t[0] for t in top], (kind, rel, arr)
+            assert ns[f"{kind}Two{rel}masksForAllMasks"](arr) == [(t[0], t[1]) for t in top], (kind, rel, arr)
+for name in ("countSubmasksForAllMasks", "maxSubmaskForAllMasks", "minSupermaskForAllMasks", "maxTwoSupermasksForAllMasks",
+             "minTwoSubmasksForAllMasks"):
+    try:
+        ns[name]([1, -1])
+        assert False
+    except ValueError:
+        pass
+# the examples in the comments
+assert ns["maxSubmaskForAllMasks"]([1, 4, 5]) == [-1, 1, -1, 1, 4, 5, 4, 5]
+assert ns["minSupermaskForAllMasks"]([1, 4, 5]) == [1, 1, -1, -1, 4, 5, -1, -1]
+assert ns["maxTwoSupermasksForAllMasks"]([1, 2, 3]) == [(3, 2), (3, 1), (3, 2), (3, -1)]
+assert ns["maxTwoSubmasksForAllMasks"]([5, 5])[5] == (5, 5) and ns["minSubmaskForAllMasks"]([]) == [-1]
 print("XorBasisDeletable, two-group partitions and submask / supermask sums: all agree with brute force")

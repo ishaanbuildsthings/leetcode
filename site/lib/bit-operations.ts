@@ -108,8 +108,9 @@ export const XOR_BASIS: FillIn[] = [
 
 // one function on a card: its call, its cost, what it returns (a number or a list), and the drawer it opens
 export type CardFn = { call: string; cost: string; returns: string; fillIn: FillIn };
-// a row: the function, and its mod version if there is one (the card's mod switch shows that instead)
-export type CardRow = CardFn & { mod?: CardFn };
+// a row: the function, and its mod version if there is one (the card's mod switch shows that instead); the same for
+// a "top two" version, which answers with (best, second best) pairs
+export type CardRow = CardFn & { mod?: CardFn; topTwo?: CardFn };
 export type BitCard =
   | { kind: "rows"; id: string; title: string; note?: string; rows: CardRow[] }
   | { kind: "bitset"; id: string; title: string; fillIn: FillIn }
@@ -183,6 +184,19 @@ const masks: CardRow[] = [
   fn("sumSubmasksForAllMasks", "sumSubmasksForAllMasks(arr)", "a list of length 2^B (the smallest power of 2 above max(arr)), res[mask] for every mask: the sum of the values of arr that are submasks of mask", "B*2^B+N", MASKS_NOTE),
   fn("countSupermasksForAllMasks", "countSupermasksForAllMasks(arr)", "a list of length 2^B (the smallest power of 2 above max(arr)), res[mask] for every mask: how many values of arr are supermasks of mask (v & mask == mask)", "B*2^B+N", MASKS_NOTE),
   fn("sumSupermasksForAllMasks", "sumSupermasksForAllMasks(arr)", "a list of length 2^B (the smallest power of 2 above max(arr)), res[mask] for every mask: the sum of the values of arr that are supermasks of mask", "B*2^B+N", MASKS_NOTE),
+  ...(["max", "min"] as const).flatMap((kind) =>
+    (["Sub", "Super"] as const).map((rel): CardRow => {
+      const word = kind === "max" ? "largest" : "smallest";
+      const which = `${rel.toLowerCase()}mask of mask (${rel === "Sub" ? "v & mask == v" : "v & mask == mask"})`;
+      const one = `${kind}${rel}maskForAllMasks`;
+      const two = `${kind}Two${rel}masksForAllMasks`;
+      return {
+        ...fn(one, `${one}(arr)`, `a list of length 2^B (the smallest power of 2 above max(arr)), res[mask] for every mask: the ${word} value of arr that is a ${which}, or -1 if none is`, "B*2^B+N", MASKS_NOTE),
+        topTwo: fn(two, `${two}(arr)`, `a list of length 2^B (the smallest power of 2 above max(arr)), res[mask] for every mask: the pair (${word}, second ${word}) of the values of arr that are a ${which}, -1 in a slot with no such value`, "B*2^B+N",
+          `${MASKS_NOTE} Two equal values at different indexes count as two: [5, 5] gives (5, 5). C++ returns vector<pair<T, T>>.`),
+      };
+    }),
+  ),
 ];
 
 const twoGroups: CardRow[] = [

@@ -8,6 +8,14 @@
 #include "../bit-operations/sumSubmasksForAllMasks.cpp"
 #include "../bit-operations/countSupermasksForAllMasks.cpp"
 #include "../bit-operations/sumSupermasksForAllMasks.cpp"
+#include "../bit-operations/maxSubmaskForAllMasks.cpp"
+#include "../bit-operations/maxSupermaskForAllMasks.cpp"
+#include "../bit-operations/minSubmaskForAllMasks.cpp"
+#include "../bit-operations/minSupermaskForAllMasks.cpp"
+#include "../bit-operations/maxTwoSubmasksForAllMasks.cpp"
+#include "../bit-operations/maxTwoSupermasksForAllMasks.cpp"
+#include "../bit-operations/minTwoSubmasksForAllMasks.cpp"
+#include "../bit-operations/minTwoSupermasksForAllMasks.cpp"
 
 #define CHECK(c)                                                    \
     do {                                                            \
@@ -169,6 +177,35 @@ int main() {
             }
         CHECK(countSubmasksForAllMasks(arr) == cs && sumSubmasksForAllMasks(arr) == ss);
         CHECK(countSupermasksForAllMasks(arr) == cp && sumSupermasksForAllMasks(arr) == sp);
+        // the best and the best two (by index: equal values count twice), -1 where there is none
+        using P = pair<long long, long long>;
+        vector<long long> mxs(size), mxp(size), mns(size), mnp(size);
+        vector<P> mxs2(size), mxp2(size), mns2(size), mnp2(size);
+        for (int m = 0; m < size; m++) {
+            vector<long long> sub, sup;
+            for (long long v : arr) {
+                if ((v & m) == v) sub.push_back(v);
+                if ((v & m) == m) sup.push_back(v);
+            }
+            auto top = [](vector<long long> x, bool down) {
+                sort(x.begin(), x.end());
+                if (down) reverse(x.begin(), x.end());
+                x.push_back(-1), x.push_back(-1);
+                return P{x[0], x[1]};
+            };
+            mxs2[m] = top(sub, true), mxp2[m] = top(sup, true), mns2[m] = top(sub, false), mnp2[m] = top(sup, false);
+            mxs[m] = mxs2[m].first, mxp[m] = mxp2[m].first, mns[m] = mns2[m].first, mnp[m] = mnp2[m].first;
+        }
+        CHECK(maxSubmaskForAllMasks(arr) == mxs && maxSupermaskForAllMasks(arr) == mxp);
+        CHECK(minSubmaskForAllMasks(arr) == mns && minSupermaskForAllMasks(arr) == mnp);
+        CHECK(maxTwoSubmasksForAllMasks(arr) == mxs2 && maxTwoSupermasksForAllMasks(arr) == mxp2);
+        CHECK(minTwoSubmasksForAllMasks(arr) == mns2 && minTwoSupermasksForAllMasks(arr) == mnp2);
     }
+    CHECK(maxSubmaskForAllMasks(vector<int>{1, 4, 5}) == (vector<int>{-1, 1, -1, 1, 4, 5, 4, 5}));
+    CHECK(maxTwoSubmasksForAllMasks(vector<int>{5, 5})[5] == make_pair(5, 5));
+    CHECK(minSubmaskForAllMasks(vector<int>{}) == vector<int>{-1});
+    threw = false;
+    try { minTwoSupermasksForAllMasks(vector<int>{1, -1}); } catch (const invalid_argument&) { threw = true; }
+    CHECK(threw);
     printf("XorBasisDeletable, two-group partitions and submask / supermask sums: all agree with brute force\n");
 }
