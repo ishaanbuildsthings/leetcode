@@ -3,15 +3,13 @@
 import { useState } from "react";
 import { trpc } from "../../providers";
 
-const leetcodeSearchUrl = (number: number) =>
-  `https://leetcode.com/problemset/?search=${number}`;
-
 export function CategorizeTab() {
   const { data, isLoading, error, refetch, isFetching } = trpc.problem.missingLeetcodeNumbers.useQuery(
     undefined,
     { refetchOnWindowFocus: false }
   );
   const [copied, setCopied] = useState(false);
+  const [copiedNumber, setCopiedNumber] = useState<number | null>(null);
 
   if (isLoading) return <div className="text-gray-500">Loading…</div>;
   if (error) return <div className="text-red-600">Error: {error.message}</div>;
@@ -23,6 +21,11 @@ export function CategorizeTab() {
     await navigator.clipboard.writeText(missing.join(", "));
     setCopied(true);
     setTimeout(() => setCopied(false), 1200);
+  };
+
+  const copyNumber = async (number: number) => {
+    await navigator.clipboard.writeText(String(number));
+    setCopiedNumber(number);
   };
 
   return (
@@ -45,19 +48,22 @@ export function CategorizeTab() {
         </button>
       </div>
       <div className="text-sm text-gray-500">
-        Every number from 1 to {maxNumber} (your highest in the DB) that has no Leetcode problem. {addedCount} added.
+        Every number from 1 to {maxNumber} (your highest in the DB) that has no Leetcode problem. {addedCount} added. Click a number to copy it.
       </div>
       <div className="bg-white rounded-lg shadow p-4 flex flex-wrap gap-2">
         {missing.map((number) => (
-          <a
+          <button
             key={number}
-            href={leetcodeSearchUrl(number)}
-            target="_blank"
-            rel="noreferrer"
-            className="px-2 py-1 font-mono text-sm bg-gray-100 hover:bg-blue-100 hover:text-blue-700 rounded"
+            onClick={() => copyNumber(number)}
+            title="Copy number"
+            className={`px-2 py-1 font-mono text-sm rounded ${
+              copiedNumber === number
+                ? "bg-green-100 text-green-700"
+                : "bg-gray-100 hover:bg-blue-100 hover:text-blue-700"
+            }`}
           >
             {number}
-          </a>
+          </button>
         ))}
       </div>
     </div>
