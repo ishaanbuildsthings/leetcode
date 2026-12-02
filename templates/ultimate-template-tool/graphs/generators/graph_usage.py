@@ -380,30 +380,45 @@ def minimumSpanningTrees(cpp):
 
 # ---------------------------------------------------------------- bridges / articulation points
 def bridgesUsage(cpp):
-    fn = "bridges"
-    edges = [(1, 2), (2, 3), (3, 1), (3, 4), (4, 5), (4, 5)]
-    got = run(fn, fn, edges)
-    assert got == [[3, 4]]
-    chain = [(1, 2), (2, 3)]
-    assert run(fn, fn, chain) == [[1, 2], [2, 3]]
+    fn = "buildBridges"
+    edges = [(1, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 6), (5, 6)]
+    info = run("bridges", fn, edges)
+    assert info.bridgeEdges == [[3, 4], [4, 5]]
+    assert (info.sides(3), info.sides(4), info.sides(0)) == ((3, 3), (4, 2), (6, 6))
+    assert (info.separates(3, 1, 6), info.separates(3, 1, 2), info.separates(0, 1, 2)) == (True, False, False)
+    b = lambda value: boolWord(value, cpp)
+    pair = lambda t: ("{%d, %d}" if cpp else "(%d, %d)") % t
     return [
-        (f"vector<pair<int, int>> bridgeEdges = {fn}(edges);" if cpp else f"bridgeEdges = {fn}(edges)"),
+        (f"Bridges info = {fn}(edges);" if cpp else f"info = {fn}(edges)"),
+        "  A bridge is an edge that, if removed, splits its connected piece of the graph in two",
         "  edges is a list of undirected edges " + shape(False, False, cpp) + "; repeated edges and",
         "  self-loops are fine",
         "  The nodes are 0..n-1 or 1..n, sized from the largest label, so nothing else has to be passed",
-        "  (a node with no edges can't affect the answer, so how many nodes there are doesn't matter)",
+        "  (a node with no edges can't affect any answer, so how many nodes there are doesn't matter)",
         f"  For example: {fn}({edgeList(edges, cpp)})",
         "",
-        f"bridgeEdges -> every edge that, if removed, splits its component in two, e.g. {edgeList(got, cpp)}",
+        f"info.bridgeEdges -> every bridge, e.g. {edgeList(info.bridgeEdges, cpp)}",
         "  Each edge is written exactly as you gave it, in the order you gave them",
         "",
         "  Here 1, 2, 3 form a triangle, so removing any one of those edges still leaves another way",
-        "  around. Removing 3 - 4 cuts 4 and 5 off. 4 - 5 is listed twice, so neither copy is a bridge:",
-        "  the other copy still connects them",
+        "  around. 5 - 6 is listed twice, so neither copy is a bridge: the other copy still connects them",
         "",
-        f"  {fn}({edgeList(chain, cpp)}) -> {edgeList(run(fn, fn, chain), cpp)}    (in a tree, every edge is a bridge)",
+        f"info.isBridge[i] -> whether edges[i] is a bridge, e.g. {show([b(x) for x in info.isBridge], cpp, '')}",
         "",
-        "O(V + E) time and space, V = number of nodes, E = number of edges",
+        "info.sides(i) -> once edges[i] is removed, how many nodes are left on node1's side and how many",
+        "  on node2's side",
+        f"  info.sides(3) -> {pair(info.sides(3))}    removing 3 - 4 leaves 1, 2, 3 on one side and 4, 5, 6 on the other",
+        f"  info.sides(4) -> {pair(info.sides(4))}    removing 4 - 5 leaves 1, 2, 3, 4 on one side and 5, 6 on the other",
+        f"  info.sides(0) -> {pair(info.sides(0))}    1 - 2 isn't a bridge, so nothing splits: both are the whole piece",
+        "  Only nodes connected to that edge are counted, not the rest of the graph",
+        "",
+        "info.separates(i, a, b) -> whether removing edges[i] cuts a off from b",
+        f"  info.separates(3, 1, 6) -> {b(True)}     1 and 6 are on opposite sides of 3 - 4",
+        f"  info.separates(3, 1, 2) -> {b(False)}    3 - 4 is a bridge, but 1 and 2 are on the same side of it",
+        f"  info.separates(0, 1, 2) -> {b(False)}    1 - 2 isn't a bridge",
+        f"  Also {b(False)} when a and b weren't connected to begin with",
+        "",
+        "O(V + E) time and space to build, V = number of nodes, E = number of edges. Every call after that is O(1)",
     ]
 
 

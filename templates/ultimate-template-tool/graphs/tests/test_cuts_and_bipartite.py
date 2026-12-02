@@ -1,6 +1,9 @@
 """Tests graphs/bridges.*, articulationPoints.* and bipartiteSplit.* on random undirected graphs (repeated edges,
 self-loops, trees, cycles, disconnected pieces), against brute force:
   - an edge is a bridge exactly when its two ends are no longer connected after removing just that edge
+  - sides(i) is how many nodes each end of edge i still reaches after removing just that edge
+  - separates(i, a, b) is true exactly when a reaches b with the edge and not without it (every a, b, including
+    one label past the largest)
   - a node is an articulation point exactly when, after removing it, its neighbors no longer all connect
   - a split exists exactly when some 2-coloring of the nodes (tried in every way) has no edge inside a side; the
     returned split must be such a coloring, with each component's smallest node on side1
@@ -17,15 +20,17 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
+sys.path.insert(0, os.path.dirname(SRC))
+import find_compiler  # noqa: E402  (macOS's own g++ has no bits/stdc++.h)
 
 
-def load(name):
+def load(name, fn=None):
     ns = {}
     exec(open(os.path.join(SRC, name + ".py")).read(), ns)
-    return ns[name]
+    return ns[fn or name]
 
 
-bridges = load("bridges")
+buildBridges = load("bridges", "buildBridges")
 articulationPoints = load("articulationPoints")
 bipartiteSplit = load("bipartiteSplit")
 
@@ -49,6 +54,32 @@ def connected(edges, a, b, skipNode=None):
     return False
 
 
+def pieces(edges, size):
+    """label[node] = an id of its connected piece, and count[id] = how many nodes it has."""
+    label = list(range(size))
+    changed = True
+    while changed:
+        changed = False
+        for a, b in edges:
+            low = min(label[a], label[b])
+            if label[a] != low or label[b] != low:
+                label[a] = label[b] = low
+                changed = True
+    count = [0] * size
+    for x in label:
+        count[x] += 1
+    return label, count
+
+
+def bridgeLine(edges, info, size):
+    """Everything the bridges object answers, as one line (the C++ side prints the same)."""
+    out = [" ".join(f"{a},{b}" for a, b in info.bridgeEdges), "".join("1" if x else "0" for x in info.isBridge)]
+    out.append(" ".join("%d,%d" % info.sides(i) for i in range(len(edges))))
+    out.append("".join("1" if info.separates(i, a, b) else "0"
+                       for i in range(len(edges)) for a in range(size + 1) for b in range(size + 1)))
+    return " ; ".join(out)
+
+
 def randomEdges(rnd, size):
     kind = rnd.randrange(3)
     if kind == 0:
@@ -68,32 +99,55 @@ def randomEdges(rnd, size):
 
 
 def main():
-    for f in (bridges, articulationPoints):
+    for f in (buildBridges, articulationPoints):
         try:
             f([(-1, 0)])
         except ValueError:
             pass
         else:
             sys.exit("FAIL: negative label should raise")
+    one = buildBridges([(0, 1)])
+    for bad, err in ((lambda: one.sides(1), IndexError), (lambda: one.sides(-1), IndexError),
+                     (lambda: one.separates(1, 0, 1), IndexError), (lambda: one.separates(0, -1, 1), ValueError)):
+        try:
+            bad()
+        except err:
+            pass
+        else:
+            sys.exit("FAIL: bridges bad edge index / negative label should raise")
+    assert one.separates(0, 0, 1) and not one.separates(0, 0, 7) and not one.separates(0, 7, 7)
     try:
         bipartiteSplit([(1, 4)], 3, True)
     except ValueError:
         pass
     else:
         sys.exit("FAIL: bipartiteSplit out of range should raise")
-    assert bridges([]) == [] and articulationPoints([]) == [] and bipartiteSplit([], 2, True) == ([1, 2], [])
+    assert buildBridges([]).bridgeEdges == [] and buildBridges([]).isBridge == [] and articulationPoints([]) == [] and bipartiteSplit([], 2, True) == ([1, 2], [])
     assert bipartiteSplit([(2, 2)], 2, True) is None
 
     rnd = random.Random(13)
     cases, outs = [], []
     stats = [0, 0]
+    sepStats = [0, 0]
     for _ in range(2500):
         size = rnd.randint(1, 9)
         edges = randomEdges(rnd, size)
         realSize = max([max(a, b) + 1 for a, b in edges], default=0)
         # bridges
         want = [list(e) for i, e in enumerate(edges) if e[0] != e[1] and not connected(edges[:i] + edges[i + 1:], e[0], e[1])]
-        assert bridges(edges) == want, (edges, bridges(edges), want)
+        info = buildBridges(edges)
+        assert info.bridgeEdges == want, (edges, info.bridgeEdges, want)
+        assert info.isBridge == [list(e) in want and e[0] != e[1] and not connected(edges[:i] + edges[i + 1:], e[0], e[1])
+                                 for i, e in enumerate(edges)]
+        full, _ = pieces(edges, realSize + 1)
+        for i, (node1, node2) in enumerate(edges):
+            cut, count = pieces(edges[:i] + edges[i + 1:], realSize + 1)
+            assert info.sides(i) == (count[cut[node1]], count[cut[node2]]), (edges, i, info.sides(i))
+            for a in range(realSize + 1):
+                for b in range(realSize + 1):
+                    wantSep = full[a] == full[b] and cut[a] != cut[b]
+                    assert info.separates(i, a, b) == wantSep, (edges, i, a, b)
+                    sepStats[wantSep] += 1
         # articulation points
         want = []
         for node in range(realSize):
@@ -119,10 +173,11 @@ def main():
                 if all(not connected(shifted, start, smaller) for smaller in range(first, start)):
                     assert side[start] == 0, (shifted, split, start)
         cases.append((edges, first, numNodes, shifted))
-        outs.append(" ".join(f"{a},{b}" for a, b in bridges(edges)))
+        outs.append(bridgeLine(edges, info, realSize))
         outs.append(" ".join(map(str, articulationPoints(edges))))
         outs.append("x" if split is None else ",".join(map(str, split[0])) + "|" + ",".join(map(str, split[1])))
     assert min(stats) > 500, stats
+    assert min(sepStats) > 5000, sepStats
     print(f"python: {len(cases)} graphs match the brute force ({stats[1]} bipartite, {stats[0]} not)")
 
     src = "\n".join(open(os.path.join(SRC, f + ".cpp")).read().split("using namespace std;", 1)[1]
@@ -135,8 +190,19 @@ int main() {
         vector<pair<int, int>> edges(m), shifted(m);
         for (auto& [a, b] : edges) cin >> a >> b;
         for (auto& [a, b] : shifted) cin >> a >> b;
-        auto br = bridges(edges);
+        Bridges info = buildBridges(edges);
+        auto& br = info.bridgeEdges;
+        int realSize = 0;
+        for (auto [a, b] : edges) realSize = max({realSize, a + 1, b + 1});
         for (int i = 0; i < (int)br.size(); i++) cout << (i ? " " : "") << br[i].first << "," << br[i].second;
+        cout << " ; ";
+        for (int i = 0; i < m; i++) cout << (info.isBridge[i] ? 1 : 0);
+        cout << " ; ";
+        for (int i = 0; i < m; i++) cout << (i ? " " : "") << info.sides(i).first << "," << info.sides(i).second;
+        cout << " ; ";
+        for (int i = 0; i < m; i++)
+            for (int a = 0; a <= realSize; a++)
+                for (int b = 0; b <= realSize; b++) cout << (info.separates(i, a, b) ? 1 : 0);
         cout << "\\n";
         auto ap = articulationPoints(edges);
         for (int i = 0; i < (int)ap.size(); i++) cout << (i ? " " : "") << ap[i];
@@ -155,7 +221,7 @@ int main() {
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, "cuts")
         open(exe + ".cpp", "w").write(src)
-        r = subprocess.run(["g++", "-std=c++17", "-Wall", "-fsanitize=address,undefined", "-o", exe, exe + ".cpp"],
+        r = subprocess.run([find_compiler.cxx(), "-std=c++17", "-Wall", *find_compiler.sanitize_flags(), "-o", exe, exe + ".cpp"],
                            capture_output=True, text=True)
         if r.returncode:
             sys.exit("FAIL cpp compile\n" + r.stderr[:2000])

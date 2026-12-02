@@ -213,11 +213,17 @@ export const MST: FillIn[] = [
 export const CUTS: FillIn[] = [
   {
     label: "Bridges O(V + E)",
-    title: "Undirected [node1, node2] edge list, sized from the largest label. Every edge whose removal splits its component in two (a repeated edge never is)",
+    title: "Undirected [node1, node2] edge list, sized from the largest label. Every edge whose removal splits its connected piece in two (a repeated edge never is), how many nodes land on each side, and whether removing an edge cuts one node off from another",
     folder: "_graphs",
     file: "bridges",
     usage: GRAPH_USAGE["bridges"],
-    ops: [["bridges(edges) -> [[node1, node2], ...] as given, in input order", "V+E"]],
+    ops: [
+      ["info = buildBridges(edges)", "V+E"],
+      ["info.bridgeEdges -> [[node1, node2], ...] as given, in input order", "1"],
+      ["info.isBridge[i] -> whether edges[i] is a bridge", "1"],
+      ["info.sides(i) -> (nodes on node1's side, nodes on node2's side) once edges[i] is removed", "1"],
+      ["info.separates(i, a, b) -> whether removing edges[i] cuts a off from b", "1"],
+    ],
     githubUrl: GITHUB,
   },
   {
