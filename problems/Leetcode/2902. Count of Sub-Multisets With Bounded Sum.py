@@ -2,70 +2,39 @@ MOD = 10**9 + 7
 
 class Solution:
     def countSubMultisets(self, nums, l, r):
-        nums.sort()
-        frqs = Counter(nums)
-        # zeroes just multiply the result later
-        zeroes = frqs.pop(0, 0)
+        c = Counter(nums)
+        nums = [x for x in nums if x] # remove 0s, as looping with them causes issues
+        uniq = sorted(set(nums))
+        
 
-        uniqueList = sorted(frqs)
-        if not uniqueList:
-            return (zeroes + 1) % MOD if l <= 0 <= r else 0
+        dp = [0] * (r + 1) # number of way to make a certain sum
+        dp[0] = 1
 
-        # maps index to frequency
-        cntArr = [frqs[v] for v in uniqueList]
-        U = len(uniqueList)
-        W = r + 1
+        for i, v in enumerate(uniq):
 
-        maxPostfixSumAfterAndIncludingNumber = [0] * (U + 1)
-        for i in range(U - 1, -1, -1):
-            maxPostfixSumAfterAndIncludingNumber[i] = maxPostfixSumAfterAndIncludingNumber[i + 1] + uniqueList[i] * cntArr[i]
+            # strided sum, so stride[i] is dp[i] + dp[i-v] + ... until 0
+            stride = dp[:]
+            for j in range(v, r + 1):
+                stride[j] += stride[j - v]
+                stride[j] %= MOD
 
-        prefMemo = [[-1] * W for _ in range(U + 1)]
-        dpMemo   = [[-1] * W for _ in range(U + 1)]
+            ndp = [0] * (r + 1)
+            ndp[0] = 1
 
-        def pref(idx, accSum):
-            if accSum > r:
-                return 0
-            # prune trick
-            if accSum + maxPostfixSumAfterAndIncludingNumber[idx] < l:
-                return 0
-            if prefMemo[idx][accSum] != -1:
-                return prefMemo[idx][accSum]
-            # base case we run out of numbers
-            if idx == U:
-                result = int(l <= accSum <= r)
-                return result
+            # sum of dp[top] + dp[top-v] + ... + dp[top - copies*v]
+            def sumQuery(top, copies):
+                onRight = stride[top]
+                cut = top - (copies + 1) * v
+                lost = stride[cut] if cut >= 0 else 0
+                return (onRight - lost) % MOD
 
-            ifGoNextNum = dp(idx + 1, accSum)
-            ifTakeNumAndGoUp = pref(idx, accSum + uniqueList[idx]) if accSum + uniqueList[idx] <= r else 0
-            resHere = ifGoNextNum + ifTakeNumAndGoUp
-            resHere %= MOD
-            prefMemo[idx][accSum] = resHere
-            return resHere
+            mxCopies = c[v]
+            for nsum in range(r + 1):
 
-        def dp(idx, accSum):
-            # exceeded sum
-            if accSum > r:
-                return 0
-            # prune trick
-            if accSum + maxPostfixSumAfterAndIncludingNumber[idx] < l:
-                return 0
-            if dpMemo[idx][accSum] != -1:
-                return dpMemo[idx][accSum]
-
-            if idx == U:
-                result = 1 if l <= accSum <= r else 0
-                return result
-
-            val = uniqueList[idx]
-            count = cntArr[idx]
-
-            sumIfWeTakeOneTooMany =  accSum + (count + 1) * val
-            dpIfWeTakeOneTooMany = pref(idx, sumIfWeTakeOneTooMany)
-            dpIfWeStart = pref(idx, accSum)
-            res = (dpIfWeStart - dpIfWeTakeOneTooMany) % MOD
-            dpMemo[idx][accSum] = res
-            return res
-
-        ans = dp(0, 0) * (zeroes + 1) % MOD
-        return ans
+                # we could add 0 copies of v, 1 copy, 2 copies, ...
+                mostCopiesWeCanLose = min(mxCopies, nsum // v)
+                ndp[nsum] = sumQuery(nsum, mostCopiesWeCanLose)
+            
+            dp = ndp
+        
+        return (sum(dp[l:r + 1]) * (c[0] + 1)) % MOD
