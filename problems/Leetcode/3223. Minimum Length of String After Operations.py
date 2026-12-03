@@ -4,8 +4,6 @@ class Solution:
         res = 0
         for key in c:
             amt = c[key]
-            while amt >= 3:
-                amt -= 2
-            res += amt
+            res += 1 if amt % 2 else 2
         return res
                 
