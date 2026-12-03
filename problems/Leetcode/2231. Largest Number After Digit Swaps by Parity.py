@@ -15,4 +15,4 @@ class Solution:
                 c[d] -= 1
                 break
         res2 = [str(digit) for digit in resArr]
-        return int(''.join(res2))
+    return int(''.join(res2))
