@@ -4,31 +4,19 @@ const conn = process.env.POSTGRES_URL_NON_POOLING.replace('?sslmode=require','?s
 const c = new Client({ connectionString: conn });
 await c.connect();
 
-// Notes mentioning both a clock-ish idea AND gcd
-const both = await c.query(`
-  SELECT pl.slug AS platform, p.title, p.notes
+const q = await c.query(`
+  SELECT pl.slug AS platform, p.title, p.drill_type::text AS drill, p.notes
   FROM problems p JOIN platforms pl ON pl.id=p.platform_id
-  WHERE (p.notes ILIKE '%gcd%' OR p.notes ILIKE '%greatest common%')
-    AND (p.notes ~* 'clock')
+  WHERE p.notes ~ '\\mLIS\\M'
+     OR p.notes ILIKE '%increasing subsequence%'
+     OR p.notes ILIKE '%rollbacklis%'
   ORDER BY pl.slug, p.title
 `);
-console.log('BOTH clock & gcd:', both.rowCount);
-for (const r of both.rows) {
-  console.log('========');
-  console.log(`[${r.platform}] ${r.title}`);
+for (const r of q.rows) {
+  const n = r.notes.toLowerCase();
+  const lcs = /\blcs\b|common subsequence|longest common/.test(n);
+  console.log('========================================================');
+  console.log(`[${r.platform}] ${r.title}  | drill=${r.drill||'none'} | ${lcs?'*** MENTIONS LCS ***':''} | len=${r.notes.length}`);
   console.log(r.notes);
-}
-
-// Also surface where the literal word "clock" (not clockwise/block) appears, trimmed context
-const clk = await c.query(`
-  SELECT pl.slug AS platform, p.title, p.notes
-  FROM problems p JOIN platforms pl ON pl.id=p.platform_id
-  WHERE p.notes ~* '\\mclock'
-  ORDER BY pl.slug, p.title
-`);
-console.log('\n\n==== notes with standalone word "clock" ====', clk.rowCount);
-for (const r of clk.rows) {
-  const m = r.notes.match(/.{0,120}clock.{0,120}/i);
-  console.log(`[${r.platform}] ${r.title}: ...${m?m[0]:''}...`);
 }
 await c.end();
