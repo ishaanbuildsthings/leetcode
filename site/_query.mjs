@@ -4,31 +4,31 @@ const conn = process.env.POSTGRES_URL_NON_POOLING.replace('?sslmode=require','?s
 const c = new Client({ connectionString: conn });
 await c.connect();
 
-// The one problem tagged Ternary Masks
-const tagged = await c.query(`
-  SELECT pl.slug AS platform, p.title, p.url, p.notes, pt.role
-  FROM problem_tags pt
-  JOIN problems p ON p.id = pt.problem_id
-  JOIN platforms pl ON pl.id = p.platform_id
-  WHERE pt.tag_id = '7a311bc0-64ea-417d-b084-d18e793998b0'
-`);
-console.log('=== Problem(s) tagged "Ternary Masks" ===');
-for (const r of tagged.rows) {
-  console.log(`[${r.platform}] ${r.title}  (role=${r.role})`);
-  console.log(`  url: ${r.url}`);
-  console.log(`  notes: ${r.notes ? r.notes : '(none)'}`);
-}
-
-// Loose: notes containing the word "ternary" at all
-const loose = await c.query(`
+// Notes mentioning both a clock-ish idea AND gcd
+const both = await c.query(`
   SELECT pl.slug AS platform, p.title, p.notes
   FROM problems p JOIN platforms pl ON pl.id=p.platform_id
-  WHERE p.notes ILIKE '%ternary%'
+  WHERE (p.notes ILIKE '%gcd%' OR p.notes ILIKE '%greatest common%')
+    AND (p.notes ~* 'clock')
   ORDER BY pl.slug, p.title
 `);
-console.log('\n=== Notes mentioning "ternary" (any sense) ===', loose.rowCount);
-for (const r of loose.rows) {
+console.log('BOTH clock & gcd:', both.rowCount);
+for (const r of both.rows) {
+  console.log('========');
   console.log(`[${r.platform}] ${r.title}`);
-  console.log(`  ${r.notes.slice(0,300)}`);
+  console.log(r.notes);
+}
+
+// Also surface where the literal word "clock" (not clockwise/block) appears, trimmed context
+const clk = await c.query(`
+  SELECT pl.slug AS platform, p.title, p.notes
+  FROM problems p JOIN platforms pl ON pl.id=p.platform_id
+  WHERE p.notes ~* '\\mclock'
+  ORDER BY pl.slug, p.title
+`);
+console.log('\n\n==== notes with standalone word "clock" ====', clk.rowCount);
+for (const r of clk.rows) {
+  const m = r.notes.match(/.{0,120}clock.{0,120}/i);
+  console.log(`[${r.platform}] ${r.title}: ...${m?m[0]:''}...`);
 }
 await c.end();
