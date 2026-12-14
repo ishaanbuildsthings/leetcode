@@ -211,7 +211,7 @@ fs.mkdirSync(path.join(publicDir, "_chess"));
 for (const name of ["KnightDistance.py", "KnightDistance.cpp"]) fs.copyFileSync(path.join(chessDir, name), path.join(publicDir, "_chess", name));
 const bisectsDir = path.resolve(siteDir, "../templates/ultimate-template-tool/bisects");
 fs.mkdirSync(path.join(publicDir, "_bisects"));
-for (const name of ["bisects.py", "bisects.cpp"]) fs.copyFileSync(path.join(bisectsDir, name), path.join(publicDir, "_bisects", name));
+for (const name of ["bisects.py", "bisects.cpp", "sortedListBisects.py"]) fs.copyFileSync(path.join(bisectsDir, name), path.join(publicDir, "_bisects", name));
 const stacksDir = path.resolve(siteDir, "../templates/ultimate-template-tool/stacks");
 fs.mkdirSync(path.join(publicDir, "_stacks"));
 for (const name of ["monotonicStack.py", "monotonicStack.cpp"]) fs.copyFileSync(path.join(stacksDir, name), path.join(publicDir, "_stacks", name));
