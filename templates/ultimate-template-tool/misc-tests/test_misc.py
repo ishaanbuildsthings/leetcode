@@ -207,6 +207,64 @@ def test_next_permutation():
     run_cpp("next-permutation/Steps", "next-permutation/NextPermutationSteps.cpp",
             read + "long long s; cin >> s; auto r = nextPermutation(a, s)" + out, "\n".join(in_steps), want_steps)
 
+    # steps back, and the rank (1-indexed) among distinct rearrangements / all N! rearrangements
+    prev_steps_py = load("next-permutation/PrevPermutationSteps.py").prevPermutation
+    rank_py = load("next-permutation/PermutationRank.py").permutationRank
+    rank_dup_py = load("next-permutation/PermutationRank.countDuplicates.py").permutationRank
+    MOD = 10**9 + 7
+    in_rank, want_back, want_rank, want_rank_dup = [], [], [], []
+    for arr in all_arrays():
+        perms = sorted(set(itertools.permutations(arr)))
+        i = perms.index(tuple(arr))
+        for steps in (0, 1, 2, 3, len(perms) - 1, len(perms), len(perms) + 1, 2 * len(perms) + 5, 10**15):
+            expected = list(perms[(i - steps) % len(perms)])
+            same(f"PrevPermutationSteps.py {arr} -{steps}", prev_steps_py(arr, steps), expected)
+            want_back.append(show(expected))
+        dup = sorted(itertools.permutations(arr)).index(tuple(arr)) + 1
+        same(f"PermutationRank.py {arr}", rank_py(arr, None), i + 1)
+        same(f"PermutationRank.py {arr} mod", rank_py(arr, MOD), (i + 1) % MOD)
+        same(f"PermutationRank.countDuplicates.py {arr}", rank_dup_py(arr, None), dup)
+        same(f"PermutationRank.countDuplicates.py {arr} mod 7", rank_dup_py(arr, 7), dup % 7)
+        in_rank.append(f"{len(arr)} {show(arr)}")
+        want_rank.append(str((i + 1) % MOD))
+        want_rank_dup.append(str(dup % MOD))
+    same("PrevPermutationSteps.py string", prev_steps_py("baa", 2), "aab")
+    raises("PrevPermutationSteps.py negative steps", lambda: prev_steps_py([1, 2], -1))
+    same("PermutationRank.py string", rank_py("aabaa", None), 3)
+    same("PermutationRank.countDuplicates.py string", rank_dup_py("aabaa", None), 49)
+    raises("PermutationRank.py mod too small", lambda: rank_py("abc", 3))
+    s = "".join(random.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(3000))
+    same("PermutationRank.py exact vs mod n=3000", rank_py(s, None) % MOD, rank_py(s, MOD))
+    same("PermutationRank.countDuplicates.py exact vs mod n=3000", rank_dup_py(s, None) % MOD, rank_dup_py(s, MOD))
+    run_cpp("next-permutation/PrevSteps", "next-permutation/PrevPermutationSteps.cpp",
+            read + "long long s; cin >> s; auto r = prevPermutation(a, s)" + out, "\n".join(in_steps), want_back)
+    read_rank = "int n; while (cin >> n) { vector<int> a(n); for (int& x : a) cin >> x; "
+    for file, want in (("PermutationRank", want_rank), ("PermutationRank.countDuplicates", want_rank_dup)):
+        run_cpp(f"next-permutation/{file}", f"next-permutation/{file}.cpp",
+                read_rank + "cout << permutationRank(a, 1000000007LL) << '\\n'; }", "\n".join(in_rank), want)
+
+    # the k-th rearrangement: the inverse of the rank, looping around past the count
+    at_py = load("next-permutation/PermutationAtRank.py").permutationAtRank
+    at_dup_py = load("next-permutation/PermutationAtRank.countDuplicates.py").permutationAtRank
+    in_at, want_at, want_at_dup = [], [], []
+    for arr in all_arrays():
+        perms, allp = sorted(set(itertools.permutations(arr))), sorted(itertools.permutations(arr))
+        for k in (1, 2, 3, len(perms), len(perms) + 1, len(allp), len(allp) + 1, 3 * len(allp) + 2, 10**15):
+            e, ed = list(perms[(k - 1) % len(perms)]), list(allp[(k - 1) % len(allp)])
+            same(f"PermutationAtRank.py {arr} k={k}", at_py(arr, k), e)
+            same(f"PermutationAtRank.countDuplicates.py {arr} k={k}", at_dup_py(arr, k), ed)
+            in_at.append(f"{len(arr)} {show(arr)} {k}")
+            want_at.append(show(e))
+            want_at_dup.append(show(ed))
+    same("PermutationAtRank.py string", at_py("aabaa", 3), "aabaa")
+    same("PermutationAtRank.countDuplicates.py string", at_dup_py("aabaa", 72), "aabaa")
+    raises("PermutationAtRank.py k < 1", lambda: at_py([1, 2], 0))
+    same("PermutationAtRank.py inverts the rank n=3000", at_py(s, rank_py(s, None)), s)
+    same("PermutationAtRank.countDuplicates.py inverts the rank n=3000", at_dup_py(s, rank_dup_py(s, None)), s)
+    for file, want in (("PermutationAtRank", want_at), ("PermutationAtRank.countDuplicates", want_at_dup)):
+        run_cpp(f"next-permutation/{file}", f"next-permutation/{file}.cpp",
+                read + "long long k; cin >> k; auto r = permutationAtRank(a, k)" + out, "\n".join(in_at), want)
+
 
 # ---- trees and reroot ----
 

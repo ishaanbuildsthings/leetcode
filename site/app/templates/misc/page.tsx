@@ -9,7 +9,7 @@ import { STACKS } from "@/lib/stacks";
 import { MOS } from "@/lib/mos";
 import { LIS } from "@/lib/lis";
 import { HASH_TABLES } from "@/lib/hash-tables";
-import { NEXT_PERMUTATION } from "@/lib/next-permutation";
+import { NEXT_PERMUTATION, PERMUTATION_RANK } from "@/lib/next-permutation";
 import { AuthProvider } from "@/contexts/AuthContext";
 
 export const metadata = {
@@ -44,6 +44,7 @@ export default async function MiscTemplatesPage() {
             { title: "Mo's", items: MOS },
             { title: "Longest Increasing Subsequence", items: LIS },
             { title: "Next Permutation", items: NEXT_PERMUTATION },
+            { title: "Permutation Rank", items: PERMUTATION_RANK },
             { title: "Bubble Sort", items: BUBBLE_SORT },
             { title: "Chess", items: CHESS },
           ]} publicBase="/range-query-templates" />
