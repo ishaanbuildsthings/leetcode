@@ -17,7 +17,7 @@ export function hashSafetyLines(folder: string, lang: TemplateLang): string[] {
     return [
       "CANNOT BE HACKED if you set neither hashBase nor hashMod: the base is random every run, mod 2^61 - 1",
       "CANNOT BE HACKED if you set only hashMod (the base stays random), but a mod near 10^9 can collide by chance once you store ~10^5 hashes",
-      "CAN BE HACKED if you set hashBase, with or without hashMod: a fixed base can be targeted",
+      "CAN BE HACKED if you set hashBase, with or without hashMod: the default mod is fixed (2^61 - 1), only the default base is random",
     ];
   }
   return [
