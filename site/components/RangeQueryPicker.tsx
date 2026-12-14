@@ -1,6 +1,6 @@
 "use client";
 
-import { hasHashOp, hashSafetyLines, takesHashBaseAndMod } from "@/lib/hash-safety";
+import { evenFrequencyLines, hackingLines, hasHashOp, hashSafetyLines, sharingLines, takesHashBaseAndMod } from "@/lib/hash-safety";
 import { TemplatePicker, type CtorNote, type PickerCatalog } from "@/components/TemplatePicker";
 import {
   OP_GROUPS,
@@ -175,8 +175,8 @@ const RANGE_CATALOG: PickerCatalog<TemplateView> = {
       ? {
           ...CTOR_ARG_NOTES,
           arr: {
-            py: "arr: the initial array (a list of ints, negatives included, or a string / list of single characters), or leave it out to start empty",
-            cpp: "arr: the initial array (a vector of ints, long longs or chars; negatives are fine), or leave it out to start empty",
+            py: "arr: the initial array (a list of ints, negatives included, or a string / list of single characters)",
+            cpp: "arr: the initial array (a vector of ints, long longs or chars; negatives are fine)",
             inCall: true,
           },
         }
@@ -188,8 +188,11 @@ const RANGE_CATALOG: PickerCatalog<TemplateView> = {
         }
       : CTOR_ARG_NOTES,
   ctorCommentsAfterArgs: (t) => takesHashBaseAndMod(t.folder),
+  ctorCommentsExplainType: (t) => takesHashBaseAndMod(t.folder),
   ctorComments: (t, lang) => [
-    ...(hasHashOp(t.operations) ? hashSafetyLines(t.folder, lang) : []),
+    // (the rolling / Fenwick hashes' sections come in rollingHashExamples, in their own order)
+    ...(hasHashOp(t.operations) && !takesHashBaseAndMod(t.folder) ? hashSafetyLines(t.folder, lang) : []),
+    ...(t.operations.includes("doAllElementsAppearEvenFrequency") ? evenFrequencyLines() : []),
     ...(takesHashBaseAndMod(t.folder)
       ? rollingHashExamples(t, lang)
       : t.file !== "sparse"
@@ -229,23 +232,45 @@ function rollingHashExamples(t: TemplateView, lang: TemplateLang): string[] {
     : t.folder === "rolling-hash-two-stacks" ? "RollingHashDeque" : t.folder === "rolling-hash-palindrome" ? "RollingHashPalindrome"
     : "RollingHashPalindromeDeque";
   const elem = t.chars ? "char" : "long long";
-  return lang === "py"
+  // (the plain and palindrome Fenwick hashes are fixed-size: arr is required)
+  const canStartEmpty = t.folder !== "BIT-hash" && t.folder !== "BIT-hash-palindrome";
+  // each section has a blank line before and after it ("" is a blank line)
+  const start = lang === "py"
     ? [
-        "Hashing just works for arrays of negatives, large numbers, chars, using the default random base value",
-        "If we don't set the base or mod ourselves, every hashing structure in the file shares them, so hashes compare",
+        canStartEmpty ? "Start from values or empty:" : "Start from values (arr is required):",
+        `  seg = ${name}(arr)                                    # from arr`,
+        ...(canStartEmpty ? [`  seg = ${name}()                                       # empty: add values later`] : []),
+        "Hashing just works for arrays of negatives, large numbers, chars",
+      ]
+    : [
+        canStartEmpty ? "Start from values or empty:" : "Start from values (arr is required):",
+        `  ${name} seg(arr);                    // the type comes from arr: vector<long long> gives ${name}<long long>`,
+        `  ${name} seg(chars);                  // vector<char> chars(s.begin(), s.end()) gives ${name}<char>`,
+        ...(canStartEmpty
+          ? [
+              `  ${name}<long long> seg;          // empty: write the type yourself, there's no arr to take it from`,
+              `  ${name}<char> seg;               // empty, for characters`,
+            ]
+          : []),
+        "Hashing just works for arrays of negatives, large numbers, chars",
+        "Characters hash by their code, so '1' and 1 hash differently: <char> for strings, <long long> for numbers",
+      ];
+  const own = lang === "py"
+    ? [
         "Set hashBase / hashMod only to match something else:",
         `  seg = ${name}(arr, hashBase=911)                       # your base, mod 2^61 - 1`,
         `  seg = ${name}(arr, hashMod=10**9 + 7)                  # the run's base, your prime mod`,
         `  seg = ${name}(arr, hashBase=911, hashMod=10**9 + 7)    # both`,
+        ...(canStartEmpty ? [`  seg = ${name}(hashBase=911)                            # empty, your base`] : []),
       ]
     : [
-        "Hashing just works for arrays of negatives, large numbers, chars, using the default random base value",
-        "If we don't set the base or mod ourselves, every rolling-hash / FenwickHash structure in the file shares them, so hashes compare",
         "Set hashBase / hashMod only to match something else:",
         `  ${name}<${elem}> seg(arr, 911);                    // your base, mod 2^61 - 1`,
         `  ${name}<${elem}> seg(arr, nullopt, 1000000007);    // the run's base, your prime mod`,
         `  ${name}<${elem}> seg(arr, 911, 1000000007);        // both`,
+        ...(canStartEmpty ? [`  ${name}<${elem}> seg({}, 911);                     // empty, your base`] : []),
       ];
+  return ["", ...hackingLines(t.folder), "", ...sharingLines(t.folder, lang), "", ...start, "", ...own, ""];
 }
 
 export function RangeQueryPicker() {

@@ -3,6 +3,10 @@
 #include <bits/stdc++.h>
 using namespace std;
 
+// CANNOT BE HACKED: every hash is mixed with a random value drawn once per run, so no test can be built against it
+
+// SHARED BETWEEN CALLS IN ONE RUN: every call uses that same random value, so hashes from two different trees compare
+
 uint64_t FIXED = chrono::steady_clock::now().time_since_epoch().count();
 
 uint64_t mix(uint64_t x) {

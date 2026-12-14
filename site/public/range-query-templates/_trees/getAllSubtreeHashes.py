@@ -1,6 +1,11 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/trees/getAllSubtreeHashes.py
 # TEMPLATE BY ISHAANBUILDSTHINGS on github
+
+# CANNOT BE HACKED: every hash is mixed with a random value drawn once per run, so no test can be built against it
+
+# SHARED BETWEEN CALLS IN ONE RUN: every call uses that same random value, so hashes from two different trees compare
+
 import random
 MASK = (1 << 64) - 1
 FIXED = random.getrandbits(64)

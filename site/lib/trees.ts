@@ -48,6 +48,7 @@ export const TREE_HASHING: FillIn[] = [
     folder: "_trees",
     file: "getAllSubtreeHashes",
     ops: [["subtreeHashes(children, root) -> [hash, ...]", "N*log(N)"]],
+    note: "CANNOT BE HACKED (random per run). SHARED BETWEEN CALLS IN ONE RUN: hashes from two different trees compare",
     githubUrl: GITHUB,
   },
 ];

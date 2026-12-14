@@ -327,6 +327,9 @@ export interface PickerCatalog<V extends PickerTemplate> {
   ctorComments?: (t: V, lang: TemplateLang) => string[];
   // true: ctorComments go after the argument notes (for example constructions), not before them
   ctorCommentsAfterArgs?: (t: V) => boolean;
+  // true: ctorComments already show how to write the C++ type (deduced from arr, spelled out when starting empty), so
+  // the generic "T is deduced" / "Starting empty" lines are left out
+  ctorCommentsExplainType?: (t: V) => boolean;
   queryNote?: (t: V, op: string) => string;
   // ops whose result is shown with names in the usage lines, update ops included (cut -> piece; split -> left, right)
   pairResults?: Record<string, string[]>;
@@ -1149,6 +1152,7 @@ function UsagePanel<V extends PickerTemplate>({
     };
     const extraComments = catalog.ctorComments?.(template, lang) ?? [];
     const afterArgs = catalog.ctorCommentsAfterArgs?.(template) ?? false;  // (example constructions read best after the argument notes)
+    const explainsType = catalog.ctorCommentsExplainType?.(template) ?? false;
     const comments = [
       ...(afterArgs ? [] : extraComments),
       ...requiredParams.flatMap((p) =>
@@ -1164,7 +1168,7 @@ function UsagePanel<V extends PickerTemplate>({
           `  Pass it like this: ${callWith(p, notes[p.name]?.example?.[lang] ?? p.name)}`,
         ]),
       ...(afterArgs ? extraComments : []),
-      ...(cpp && !cls.plain
+      ...(cpp && !cls.plain && !explainsType
         ? [
             deducible
               ? `T is deduced from the vector (vector<${elem}> gives T = ${elem}).`
@@ -1183,7 +1187,7 @@ function UsagePanel<V extends PickerTemplate>({
         ];
       })(),
       // the only vectors T comes from are optional: left out, nothing is left to deduce it from, so say how to write it
-      ...(cpp && !cls.plain && deducible &&
+      ...(cpp && !cls.plain && !explainsType && deducible &&
       requiredParams.filter((p) => /vector<.*\bT\b/.test(p.type ?? "")).every(shownOptional)
         ? [`Starting empty, there is nothing to deduce T from, so write it: ${cls.className}<${elem}> ${varOf(k)};`]
         : []),
@@ -1240,7 +1244,7 @@ function UsagePanel<V extends PickerTemplate>({
             {i > 0 && "\n"}
             {b.comments.map((c, j) => (
               <span key={j} className="text-muted-foreground">
-                {`${cm} ${c}\n`}
+                {c === "" ? "\n" : `${cm} ${c}\n`}
               </span>
             ))}
             {`${b.code}\n`}
