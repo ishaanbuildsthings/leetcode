@@ -1,5 +1,6 @@
 "use client";
 
+import { hasHashOp, hashSafetyLines } from "@/lib/hash-safety";
 import { TemplatePicker, type PickerCatalog } from "@/components/TemplatePicker";
 import { GENERIC_SPARSE_TABLES_2D } from "@/lib/generic-seg-trees";
 import { RANGE_2D_MANIFEST } from "@/lib/generated/range-2d-templates";
@@ -83,7 +84,8 @@ const RANGE_2D_CATALOG: PickerCatalog<Range2dTemplate> = {
     h: { py: "h: the window's height (rows)", cpp: "h: the window's height (rows)" },
     w: { py: "w: the window's width (columns)", cpp: "w: the window's width (columns)" },
   }),
-  ctorComments: (t) => [
+  ctorComments: (t, lang) => [
+    ...(hasHashOp(t.operations) ? hashSafetyLines(t.folder, lang) : []),
     ...(t.emptyCells
       ? ["Cells can be empty: queries only see cells that have been set."]
       : t.input === "points"

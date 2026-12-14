@@ -1,5 +1,6 @@
 "use client";
 
+import { hasHashOp, hashSafetyLines } from "@/lib/hash-safety";
 import { TemplatePicker, type PickerCatalog } from "@/components/TemplatePicker";
 import { genericTreeTemplates } from "@/lib/generic-tree-templates";
 import { tierOps } from "@/lib/template-picker";
@@ -87,6 +88,7 @@ const TREE_QUERY_CATALOG: PickerCatalog<TreeQueryTemplate> = {
       cpp: "vals: vals[node] is node's value: length n when 0-indexed, n + 1 when 1-indexed (vals[0] ignored)",
     },
   },
+  ctorComments: (t, lang) => (hasHashOp(t.operations) ? hashSafetyLines(t.folder, lang) : []),
 };
 
 export function TreeQueryPicker() {

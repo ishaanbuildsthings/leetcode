@@ -1,5 +1,6 @@
 "use client";
 
+import { hasHashOp, hashSafetyLines, takesHashBaseAndMod } from "@/lib/hash-safety";
 import { TemplatePicker, type CtorNote, type PickerCatalog } from "@/components/TemplatePicker";
 import {
   OP_GROUPS,
@@ -186,9 +187,10 @@ const RANGE_CATALOG: PickerCatalog<TemplateView> = {
           a: { py: 'a: the initial array, a list of characters, e.g. list(s) for a string s, 0-indexed', cpp: "a: the initial array as vector<char>, e.g. vector<char>(s.begin(), s.end()), 0-indexed" },
         }
       : CTOR_ARG_NOTES,
-  ctorCommentsAfterArgs: (t) => t.dataStructureType === "rolling-hash",
-  ctorComments: (t, lang) =>
-    t.dataStructureType === "rolling-hash"
+  ctorCommentsAfterArgs: (t) => takesHashBaseAndMod(t.folder),
+  ctorComments: (t, lang) => [
+    ...(hasHashOp(t.operations) ? hashSafetyLines(t.folder, lang) : []),
+    ...(takesHashBaseAndMod(t.folder)
       ? rollingHashExamples(t, lang)
       : t.file !== "sparse"
       ? []
@@ -206,7 +208,8 @@ const RANGE_CATALOG: PickerCatalog<TemplateView> = {
               : t.operations.includes("rangeMin")
                 ? "Untouched indices read as 0, e.g. the min of an untouched range is 0, not +inf."
                 : "Untouched indices read as 0.",
-          ],
+          ]),
+  ],
   pairResults: {
     rangeMode: ["value", "freq"],
     longestPalCenteredAtI: ["l", "r"],
@@ -222,13 +225,14 @@ const RANGE_CATALOG: PickerCatalog<TemplateView> = {
 // The rolling-hash constructors take an optional base and mod: shown as the constructions, not as "optional" notes.
 // Left out, every structure of the run shares one random base (so their hashes compare) and the mod 2^61 - 1.
 function rollingHashExamples(t: TemplateView, lang: TemplateLang): string[] {
-  const name = t.folder === "rolling-hash-window" ? "RollingHashWindow" : t.folder === "rolling-hash-two-stacks" ? "RollingHashDeque"
-    : t.folder === "rolling-hash-palindrome" ? "RollingHashPalindrome" : "RollingHashPalindromeDeque";
+  const name = t.folder.startsWith("BIT-hash") ? "FenwickHash" : t.folder === "rolling-hash-window" ? "RollingHashWindow"
+    : t.folder === "rolling-hash-two-stacks" ? "RollingHashDeque" : t.folder === "rolling-hash-palindrome" ? "RollingHashPalindrome"
+    : "RollingHashPalindromeDeque";
   const elem = t.chars ? "char" : "long long";
   return lang === "py"
     ? [
         "Hashing just works for arrays of negatives, large numbers, chars, using the default random base value",
-        "If we don't set the base or mod ourselves, they are shared between structures so we can compare hashes",
+        "If we don't set the base or mod ourselves, every hashing structure in the file shares them, so hashes compare",
         "Set hashBase / hashMod only to match something else:",
         `  seg = ${name}(arr, hashBase=911)                       # your base, mod 2^61 - 1`,
         `  seg = ${name}(arr, hashMod=10**9 + 7)                  # the run's base, your prime mod`,
@@ -236,7 +240,7 @@ function rollingHashExamples(t: TemplateView, lang: TemplateLang): string[] {
       ]
     : [
         "Hashing just works for arrays of negatives, large numbers, chars, using the default random base value",
-        "If we don't set the base or mod ourselves, they are shared between structures so we can compare hashes",
+        "If we don't set the base or mod ourselves, every rolling-hash / FenwickHash structure in the file shares them, so hashes compare",
         "Set hashBase / hashMod only to match something else:",
         `  ${name}<${elem}> seg(arr, 911);                    // your base, mod 2^61 - 1`,
         `  ${name}<${elem}> seg(arr, nullopt, 1000000007);    // the run's base, your prime mod`,
