@@ -231,7 +231,7 @@ for (const name of ["lis.py", "lis.cpp"]) fs.copyFileSync(path.join(lisDir, name
 // the combinatorics templates (the Combinatorics tab)
 const combinatoricsDir = path.resolve(siteDir, "../templates/ultimate-template-tool/combinatorics");
 fs.mkdirSync(path.join(publicDir, "_combinatorics"));
-for (const name of fs.readdirSync(combinatoricsDir).filter((name) => /^(ModCalc|Fibonacci|Stirling)\.(py|cpp)$/.test(name))) fs.copyFileSync(path.join(combinatoricsDir, name), path.join(publicDir, "_combinatorics", name));
+for (const name of fs.readdirSync(combinatoricsDir).filter((name) => /^(ModCalc|Fibonacci|Stirling|ChickenMcNugget)\.(py|cpp)$/.test(name))) fs.copyFileSync(path.join(combinatoricsDir, name), path.join(publicDir, "_combinatorics", name));
 
 const goldenDir = path.resolve(siteDir, "../templates/ultimate-template-tool/golden-references");
 fs.mkdirSync(path.join(publicDir, "_golden-references"));

@@ -328,6 +328,10 @@ const PRETTY_FACTORS: Record<string, string> = {
   "log(mod)": "log mod",
   "log(MOD)": "log MOD",
   "log(x)": "log x",
+  "log(min(a, b))": "log(min(a, b))",
+  "log(clockSize)": "log clockSize",
+  "len(nums)": "len(nums)",
+  "min(nums)": "min(nums)",
   // the bit operation templates: B = number of bits in the largest value
   B: "B",
   "B^2": "B²",

@@ -106,3 +106,41 @@ export const STIRLING_GROUPS: PickerOpGroup[] = [
     })),
   },
 ];
+
+// Which amounts copies of some numbers can add up to (ChickenMcNugget.*): plain functions for two numbers, the
+// FrobeniusCoins class (one table, then lookups) for any amount of them
+const COINS_SETUP = {
+  call: "coins = FrobeniusCoins([6, 10, 15])",
+  returns: "builds the table once (1 or more nums, all nums >= 1)",
+  cost: "len(nums)*min(nums)",
+};
+export const CHICKEN_MCNUGGET_GROUPS: PickerOpGroup[] = [
+  {
+    title: "Two numbers",
+    ops: [
+      { id: "largestInexpressible", call: "largestInexpressible(a, b)", returns: "largest amount you can't make (a, b >= 1)", example: "largestInexpressible(5, 7) -> 23", note: "infinity if a and b share a factor; -1 if every amount can be made (a or b is 1)", cost: "log(min(a, b))" },
+      { id: "countInexpressible", call: "countInexpressible(a, b)", returns: "how many amounts you can't make (a, b >= 1)", example: "countInexpressible(5, 7) -> 12", note: "infinity if a and b share a factor", cost: "log(min(a, b))" },
+      { id: "largestInexpressibleMultipleOfGcd", call: "largestInexpressibleMultipleOfGcd(a, b)", returns: "largest multiple of gcd(a, b) you can't make (a, b >= 1)", example: "largestInexpressibleMultipleOfGcd(6, 10) -> 14 (16, 18, 20, ... can all be made)", note: "never infinite; -1 if every multiple can be made", cost: "log(min(a, b))" },
+      { id: "express", call: "express(a, b, amount)", returns: "up to two ways, as (copies of a, copies of b) (a, b >= 1, amount >= 0)", example: "express(5, 7, 74) -> [(5, 7), (12, 2)], express(5, 7, 39) -> [(5, 2)], express(5, 7, 23) -> []", note: "the way with the fewest a, then the way with the fewest b; just one if they're the same; empty if it can't be made", cost: "log(min(a, b))" },
+    ],
+  },
+  {
+    title: "Clock",
+    ops: [
+      { id: "stepsToReachClockPositionStartingAt0", call: "stepsToReachClockPositionStartingAt0(clockSize, desiredPosition, stepSize)", returns: "fewest steps to land on it (clockSize >= 1, 0 <= desiredPosition < clockSize, any stepSize)", example: "stepsToReachClockPositionStartingAt0(5, 1, 7) -> 3 (0, 2, 4, 1)", note: "None (C++: -1) if it's never reached", cost: "log(clockSize)" },
+      { id: "stepsToReachClockPosition", call: "stepsToReachClockPosition(clockSize, startingPosition, desiredPosition, stepSize)", returns: "fewest steps to land on it from startingPosition (clockSize >= 1, 0 <= startingPosition, desiredPosition < clockSize, any stepSize)", example: "stepsToReachClockPosition(5, 2, 1, 7) -> 2 (2, 4, 1)", note: "None (C++: -1) if it's never reached", cost: "log(clockSize)" },
+    ],
+  },
+  {
+    title: "Any amount of numbers",
+    titleNote: "pass in a list nums",
+    titleCost: "Preprocessing: O(len(nums) · min(nums))",
+    setup: COINS_SETUP,
+    ops: [
+      { id: "coinsCanExpress", call: "canExpress(amount)", returns: "can you reach amount by adding up nums, reusing each as often as you like? (all nums >= 1, amount >= 0)", example: "nums = [6, 10, 15]: canExpress(37) -> True (6 + 6 + 10 + 15), canExpress(29) -> False", cost: "1" },
+      { id: "coinsExpress", call: "express(amount)", returns: "copies of each number, in the order passed in (all nums >= 1, amount >= 0)", example: "express(37) -> [2, 1, 1] (2*6 + 1*10 + 1*15)", note: "None (C++: empty) if it can't be made; gives a way with as many copies of the smallest number as possible", cost: "len(nums)+min(nums)" },
+      { id: "coinsLargestInexpressible", call: "largestInexpressible()", returns: "largest amount you can't make (all nums >= 1)", example: "largestInexpressible() -> 29", note: "infinity if all the numbers share a factor; -1 if every amount can be made", cost: "1" },
+      { id: "coinsCountInexpressible", call: "countInexpressible()", returns: "how many amounts you can't make (all nums >= 1)", example: "countInexpressible() -> 15", note: "infinity if all the numbers share a factor", cost: "1" },
+    ],
+  },
+];

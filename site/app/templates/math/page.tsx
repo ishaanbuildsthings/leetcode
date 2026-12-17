@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Nav } from "@/components/Nav";
 import { MiscTemplates } from "@/components/TemplatePicker";
 import { OpPicker } from "@/components/OpPicker";
-import { FIBONACCI_GROUPS, MATH_GITHUB, MODCALC_GROUPS, STIRLING_GROUPS } from "@/lib/math-pickers";
+import { CHICKEN_MCNUGGET_GROUPS, FIBONACCI_GROUPS, MATH_GITHUB, MODCALC_GROUPS, STIRLING_GROUPS } from "@/lib/math-pickers";
 import { AuthProvider } from "@/contexts/AuthContext";
 
 export const metadata = {
@@ -75,6 +75,22 @@ export default async function MathTemplatesPage() {
                   file="Fibonacci"
                   githubUrl={MATH_GITHUB}
                   groups={FIBONACCI_GROUPS}
+                  publicBase="/range-query-templates"
+                />
+              ),
+            },
+            {
+              title: "Mod Clock Stuff / Chicken McNugget",
+              items: [],
+              custom: (
+                <OpPicker
+                  key="chicken-mcnugget"
+                  title="Mod Clock Stuff / Chicken McNugget"
+                  folder="_combinatorics"
+                  file="ChickenMcNugget"
+                  githubUrl={MATH_GITHUB}
+                  groups={CHICKEN_MCNUGGET_GROUPS}
+                  note="Which amounts can you make by adding up copies of some positive numbers? 0 copies is fine, so 0 can always be made."
                   publicBase="/range-query-templates"
                 />
               ),

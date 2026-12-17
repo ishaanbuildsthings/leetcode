@@ -1,0 +1,175 @@
+"""Tests combinatorics/ChickenMcNugget.{py,cpp} the way the Math tab serves it: for each single op and for all of them,
+the file is trimmed to the ticked ops (string-tests/eertree_strip.py), then checked against brute force on small inputs.
+The C++ trims, built with sanitizers, must print the same; the two-number ops are also compared on huge inputs.
+
+    python3 test_chicken_mcnugget.py
+"""
+import os
+import random
+import subprocess
+import sys
+from math import gcd, inf
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "string-tests"))
+from eertree_strip import strip  # noqa: E402
+
+SRC = os.path.join(os.path.dirname(HERE), "combinatorics")
+TWO = ["largestInexpressible", "countInexpressible", "largestInexpressibleMultipleOfGcd"]
+STEPS = "stepsToReachClockPositionStartingAt0"
+STEPS_FROM = "stepsToReachClockPosition"
+COINS = {"coinsCanExpress": "canExpress", "coinsExpress": "express", "coinsLargestInexpressible": "largestInexpressible", "coinsCountInexpressible": "countInexpressible"}
+OPS = TWO + [STEPS, STEPS_FROM, "express"] + list(COINS)
+PRINT = """
+void show(ll x) { if (x == LLONG_MAX) cout << "inf\\n"; else cout << x << "\\n"; }
+void show(const vector<ll>& a) { for (ll x : a) cout << x << " "; cout << "\\n"; }
+void show(const vector<pair<ll, ll>>& a) { for (auto [x, y] : a) cout << x << "," << y << " "; cout << "\\n"; }
+"""
+
+
+def text(x):
+    if x is None:
+        return None
+    if isinstance(x, bool):
+        return str(int(x))
+    if isinstance(x, list):
+        return "".join((f"{y[0]},{y[1]}" if isinstance(y, tuple) else str(y)) + " " for y in x)
+    return str(x)
+
+
+def reachable(nums, limit):
+    can = [True] + [False] * limit
+    for amount in range(1, limit + 1):
+        can[amount] = any(num <= amount and can[amount - num] for num in nums)
+    return can
+
+
+def main():
+    py = open(os.path.join(SRC, "ChickenMcNugget.py")).read()
+    cpp = open(os.path.join(SRC, "ChickenMcNugget.cpp")).read()
+    rnd = random.Random(5)
+    total = 0
+    os.makedirs("/tmp/mcnugget-test", exist_ok=True)
+    for chosen in [[op] for op in OPS] + [OPS]:
+        ns = {}
+        exec(strip(py, set(chosen)), ns)
+        body, want = [], []
+
+        def record(call, got, missing="-1"):
+            nonlocal total
+            body.append(f"    show({call});")
+            want.append(missing if got is None else text(got))
+            total += 1
+
+        for op in chosen:
+            if op in TWO:
+                for a in range(1, 14):
+                    for b in range(1, 14):
+                        g = gcd(a, b)
+                        can = reachable([a, b], 400)
+                        bad = [x for x in range(401) if not can[x]]
+                        if op == "largestInexpressibleMultipleOfGcd":
+                            exact = max([x for x in bad if x % g == 0], default=-1)
+                        elif g > 1:
+                            exact = inf
+                        else:
+                            exact = max(bad, default=-1) if op == "largestInexpressible" else len(bad)
+                        got = ns[op](a, b)
+                        assert got == exact, (op, a, b, got, exact)
+                        record(f"{op}({a}, {b})", got)
+                for _ in range(50):
+                    a, b = rnd.randint(1, 3 * 10**9), rnd.randint(1, 3 * 10**9)
+                    record(f"{op}({a}, {b})", ns[op](a, b))
+            elif op == STEPS:
+                for clock in range(1, 16):
+                    for step in range(-20, 31):
+                        for want_pos in range(clock):
+                            exact = next((k for k in range(clock) if k * step % clock == want_pos), None)
+                            got = ns[op](clock, want_pos, step)
+                            assert got == exact, (clock, want_pos, step, got, exact)
+                        record(f"{op}({clock}, {want_pos}, {step})", got)
+                for _ in range(100):
+                    clock, step = rnd.randint(1, 2**63 - 1), rnd.randint(-2**63 + 1, 2**63 - 1)
+                    k = rnd.randrange(clock)
+                    pos = k * step % clock
+                    got = ns[op](clock, pos, step)
+                    assert got <= k and got * step % clock == pos
+                    record(f"{op}({clock}LL, {pos}LL, {step}LL)", got)
+            elif op == STEPS_FROM:
+                for clock in range(1, 12):
+                    for step in range(-15, 25):
+                        for start in range(clock):
+                            for want_pos in range(clock):
+                                exact = next((k for k in range(clock) if (start + k * step) % clock == want_pos), None)
+                                got = ns[op](clock, start, want_pos, step)
+                                assert got == exact, (clock, start, want_pos, step, got, exact)
+                                if rnd.random() < 0.05:
+                                    record(f"{op}({clock}, {start}, {want_pos}, {step})", got)
+                for _ in range(100):
+                    clock, step = rnd.randint(1, 2**63 - 1), rnd.randint(-2**63 + 1, 2**63 - 1)
+                    start, k = rnd.randrange(clock), rnd.randrange(clock)
+                    pos = (start + k * step) % clock
+                    got = ns[op](clock, start, pos, step)
+                    assert got <= k and (start + got * step) % clock == pos
+                    record(f"{op}({clock}LL, {start}LL, {pos}LL, {step}LL)", got)
+            elif op == "express":
+                for a in range(1, 11):
+                    for b in range(1, 11):
+                        for amount in range(-2, 70):
+                            ways = [(x, (amount - x * a) // b) for x in range(amount // a + 1) if (amount - x * a) % b == 0]
+                            exact = [ways[0], ways[-1]][:min(2, len(ways))] if ways else []
+                            got = ns[op](a, b, amount)
+                            assert got == exact, (a, b, amount, got, exact)
+                            if rnd.random() < 0.1:
+                                record(f"express({a}, {b}, {amount})", got)
+                for _ in range(200):
+                    top = 10 ** rnd.randint(1, 18)
+                    a, b, amount = rnd.randint(1, top), rnd.randint(1, top), rnd.randint(0, 2**63 - 1)
+                    got = ns[op](a, b, amount)
+                    assert all(x >= 0 and y >= 0 and x * a + y * b == amount for x, y in got)
+                    record(f"express({a}LL, {b}LL, {amount}LL)", got)
+        coinOps = [op for op in chosen if op in COINS]
+        if coinOps:
+            for _ in range(150):
+                factor = rnd.choice([1, 1, 1, 2, 3])
+                nums = [factor * rnd.randint(1, 20) for _ in range(rnd.randint(1, 5))]
+                limit = 4000 if factor == 1 else 500
+                can = reachable(nums, limit)
+                bad = [x for x in range(limit + 1) if not can[x]]
+                infinite = gcd(*nums) > 1
+                coins = ns["FrobeniusCoins"](nums)
+                body.append(f"    {{ FrobeniusCoins coins({{{', '.join(map(str, nums))}}});")
+                for op in coinOps:
+                    method = COINS[op]
+                    if op in ("coinsLargestInexpressible", "coinsCountInexpressible"):
+                        exact = inf if infinite else max(bad, default=-1) if op == "coinsLargestInexpressible" else len(bad)
+                        got = getattr(coins, method)()
+                        assert got == exact, (op, nums, got, exact)
+                        record(f"coins.{method}()", got)
+                        continue
+                    for amount in list(range(-2, 120)) + [rnd.randint(0, limit) for _ in range(20)]:
+                        got = getattr(coins, method)(amount)
+                        ok = amount >= 0 and can[amount]
+                        if op == "coinsCanExpress":
+                            assert got == ok, (nums, amount)
+                        else:
+                            assert (got is not None) == ok, (nums, amount)
+                            if ok:
+                                assert min(got) >= 0 and sum(x * y for x, y in zip(got, nums)) == amount, (nums, amount, got)
+                        if rnd.random() < 0.1:
+                            record(f"coins.{method}({amount})", got, missing="")
+                body.append("    }")
+        name = chosen[0] if len(chosen) == 1 else "all"
+        path = f"/tmp/mcnugget-test/{name}"
+        open(path + ".cpp", "w").write(strip(cpp, set(chosen)) + PRINT + "\nint main() {\n" + "\n".join(body) + "\n}\n")
+        r = subprocess.run(["g++", "-std=c++17", "-Wall", "-Wno-unused-function", "-fsanitize=address,undefined", "-o", path, path + ".cpp"], capture_output=True, text=True)
+        if r.returncode or "warning" in r.stderr:
+            sys.exit(f"FAIL cpp {name}: compile\n{r.stderr[:1500]}")
+        run = subprocess.run([path], capture_output=True, text=True, timeout=120)
+        if run.returncode or run.stdout.split("\n")[:-1] != want:
+            sys.exit(f"FAIL cpp {name}: output differs from python\n{run.stderr[:800]}")
+    print(f"python + cpp: every McNugget op agrees with brute force, every trim ({total} C++ calls compared)")
+
+
+if __name__ == "__main__":
+    main()

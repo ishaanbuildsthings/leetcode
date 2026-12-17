@@ -11,7 +11,9 @@ import { keepTickedOps } from "@/lib/eertree-picker";
 // "lazily grows when called with bigger n"
 export type PickerOp = { id: string; call: string; returns: string; example?: string; note?: string; cost: string; grows?: string };
 // setup: the constructor the group's ops need, listed first in the drawer whenever one of them is shown
-export type PickerOpGroup = { title: string; ops: PickerOp[]; setup?: { call: string; returns: string; cost: string } };
+// titleNote: (optional) a few words beside the group's title on the card, then titleCost in darker text, e.g. what
+// its preprocessing costs
+export type PickerOpGroup = { title: string; titleNote?: string; titleCost?: string; ops: PickerOp[]; setup?: { call: string; returns: string; cost: string } };
 
 // the trimmed file without the blank lines the removed blocks leave behind
 const tidy = (code: string) => code.replace(/\n{3,}/g, "\n\n").replace(/\n\n(\s*\};)/g, "\n$1").replace(/\s+$/, "\n");
@@ -128,7 +130,13 @@ export function OpPicker({
         {intro && <div className="mb-2 max-w-3xl text-[11px] leading-snug text-muted-foreground">{intro}</div>}
         {groups.map((g) => (
           <div key={g.title} className="mt-2 first:mt-0">
-            {g.title && <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{g.title}</div>}
+            {g.title && (
+              <div className="mb-1 text-[11px] text-muted-foreground">
+                <span className="font-semibold uppercase tracking-wide">{g.title}</span>
+                {g.titleNote && <span className="ml-2">{g.titleNote}</span>}
+                {g.titleCost && <span className="ml-2 text-xs text-foreground">{g.titleCost}</span>}
+              </div>
+            )}
             <div className="flex flex-col">{g.ops.map(row)}</div>
           </div>
         ))}
