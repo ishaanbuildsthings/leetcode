@@ -1,0 +1,33 @@
+class Solution:
+    def executeInstructions(self, n: int, startPos: List[int], s: str) -> List[int]:
+        
+        leftmostVert = {0: len(s)} # maps vertical offset to leftmost suffix i...
+        leftmostHoriz = {0: len(s)}
+        vert = horiz = 0
+
+        never = len(s) + 1 # we never exit the grid
+        res = [0] * len(s)
+
+        for i in range(len(s) - 1, -1, -1):
+            move = s[i]
+            if move == 'R':
+                horiz += 1
+            elif move == 'L':
+                horiz -= 1
+            elif move == 'U':
+                vert -= 1
+            else:
+                vert += 1
+            
+            cut = min(
+                leftmostVert.get(vert - (n - startPos[0]), never), # off the bottom
+                leftmostVert.get(vert + startPos[0] + 1, never), # off the top
+                leftmostHoriz.get(horiz - (n - startPos[1]), never), # off the right
+                leftmostHoriz.get(horiz + startPos[1] + 1, never) # off the left
+            )
+            res[i] = cut - i - 1
+
+            leftmostVert[vert] = i
+            leftmostHoriz[horiz] = i
+
+        return res
