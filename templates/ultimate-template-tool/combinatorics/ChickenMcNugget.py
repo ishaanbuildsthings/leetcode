@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/combinatorics/ChickenMcNugget.py
 # Which amounts can be made by adding up copies of some positive numbers (0 copies is fine, so 0 can always be made)?
-from math import gcd
+from math import gcd, isqrt
 
 # @if largestInexpressible
 # largest amount that can't be made from copies of a and b
@@ -73,6 +73,117 @@ def stepsToReachClockPosition(clockSize, startingPosition, desiredPosition, step
         raise ValueError(f"stepsToReachClockPosition: needs both positions in 0 to clockSize - 1, got {startingPosition}, {desiredPosition} and clockSize {clockSize}")
     # only the distance ahead matters, so turn the clock until the start is at 0
     return stepsToReachClockPositionStartingAt0(clockSize, (desiredPosition - startingPosition) % clockSize, stepSize)
+# @endif
+
+# @if stepsUntilBackAt0
+# fewest steps of size stepSize (at least 1) to get back to position 0 on a clock with positions 0 to clockSize - 1
+# stepsUntilBackAt0(5, 7) -> 5      every position is visited first
+# stepsUntilBackAt0(12, 10) -> 6    only the 6 even positions are visited
+# O(log(clockSize))
+def stepsUntilBackAt0(clockSize, stepSize):
+    if clockSize < 1:
+        raise ValueError(f"stepsUntilBackAt0: needs clockSize >= 1, got {clockSize}")
+    return clockSize // gcd(stepSize % clockSize, clockSize)
+# @endif
+
+# @if stepsToReachClockPositionByMultiplyingStartingAt1 stepsUntilBackAt1ByMultiplying
+# the hand starts at position 1 of a clock with positions 0 to clockSize - 1, and each step multiplies its position
+# by multiplier (wrapping around the clock); fewest steps to land on desiredPosition, or None if it's never reached
+# stepsToReachClockPositionByMultiplyingStartingAt1(7, 6, 3) -> 3       1 -> 3 -> 2 -> 6
+# stepsToReachClockPositionByMultiplyingStartingAt1(7, 1, 3) -> 0       already there
+# stepsToReachClockPositionByMultiplyingStartingAt1(8, 3, 2) -> None    1 -> 2 -> 4 -> 0 -> 0 -> ...
+# O(sqrt(clockSize)) time and space
+def stepsToReachClockPositionByMultiplyingStartingAt1(clockSize, desiredPosition, multiplier):
+    if not 0 <= desiredPosition < clockSize:
+        raise ValueError(f"stepsToReachClockPositionByMultiplyingStartingAt1: needs 0 <= desiredPosition < clockSize, got {desiredPosition} and {clockSize}")
+    mod, target = clockSize, desiredPosition
+    multiplier %= mod
+    if 1 % mod == target:
+        return 0
+    # while multiplier shares a factor with the clock, take single steps and shrink the clock by that factor
+    coefficient, steps = 1 % mod, 0
+    g = gcd(multiplier, mod)
+    while g != 1:
+        if target % g:
+            return None
+        target //= g
+        mod //= g
+        steps += 1
+        coefficient = coefficient * (multiplier // g) % mod
+        multiplier %= mod
+        if coefficient == target:
+            return steps
+        g = gcd(multiplier, mod)
+    # now find the fewest x >= 1 with coefficient * multiplier^x landing on target: jumps of size jump, then small steps
+    jump = isqrt(mod) + 1
+    smallSteps = {}
+    value = target
+    for j in range(jump):
+        smallSteps[value] = j  # later (bigger) j wins, which gives the smaller answer
+        value = value * multiplier % mod
+    jumpMultiplier = pow(multiplier, jump, mod)
+    value = coefficient
+    for i in range(1, jump + 1):
+        value = value * jumpMultiplier % mod
+        if value in smallSteps:
+            return steps + i * jump - smallSteps[value]
+    return None
+# @endif
+
+# @if stepsUntilBackAt1ByMultiplying
+# fewest steps (at least 1) of multiplying by multiplier to get the hand back to position 1, or None if it never comes
+# back (when multiplier shares a factor with clockSize)
+# stepsUntilBackAt1ByMultiplying(7, 3) -> 6     1 -> 3 -> 2 -> 6 -> 4 -> 5 -> 1
+# stepsUntilBackAt1ByMultiplying(7, 2) -> 3     1 -> 2 -> 4 -> 1
+# stepsUntilBackAt1ByMultiplying(8, 2) -> None
+# O(sqrt(clockSize)) time and space
+def stepsUntilBackAt1ByMultiplying(clockSize, multiplier):
+    if clockSize < 1:
+        raise ValueError(f"stepsUntilBackAt1ByMultiplying: needs clockSize >= 1, got {clockSize}")
+    if clockSize == 1:
+        return 1
+    multiplier %= clockSize
+    if gcd(multiplier, clockSize) != 1:
+        return None
+    # one step short of 1 is the position that multiplier takes to 1
+    oneStepShort = pow(multiplier, -1, clockSize)
+    return 1 + stepsToReachClockPositionByMultiplyingStartingAt1(clockSize, oneStepShort, multiplier)
+# @endif
+
+# @if positionAfterMultiplyingPowerTimes
+# where the hand ends up, starting at position 1 and multiplying by multiplier base^exponent times (0^0 = 1)
+# for any clock, any multiplier (not just ones that share no factor with clockSize)
+# positionAfterMultiplyingPowerTimes(1000000007, 2, 3, 4) -> 2^81 % 1000000007
+# positionAfterMultiplyingPowerTimes(12, 2, 10, 18) -> 4    2^(10^18) % 12
+# positionAfterMultiplyingPowerTimes(7, 3, 5, 1) -> 5       plain multiplying 5 times: 3^5 % 7
+# O(sqrt(clockSize) + log(exponent))
+def positionAfterMultiplyingPowerTimes(clockSize, multiplier, base, exponent):
+    if clockSize < 1 or base < 0 or exponent < 0:
+        raise ValueError(f"positionAfterMultiplyingPowerTimes: needs clockSize >= 1, base >= 0, exponent >= 0")
+    # the number of steps exactly, if it's below 64
+    steps = 1
+    for _ in range(exponent):
+        steps *= base
+        if steps >= 64 or steps == 0:
+            break
+    if steps < 64:
+        return pow(multiplier, steps, clockSize)
+
+    # past the first 63 steps the hand is on its loop, and the loop length divides cycleLength, so drop full loops
+    def cycleLengthOf(mod):
+        result, rest, p = mod, mod, 2
+        while p * p <= rest:
+            if rest % p == 0:
+                while rest % p == 0:
+                    rest //= p
+                result -= result // p
+            p += 1
+        if rest > 1:
+            result -= result // rest
+        return result
+
+    cycleLength = cycleLengthOf(clockSize)
+    return pow(multiplier, pow(base, exponent, cycleLength) + cycleLength, clockSize)
 # @endif
 
 # @if express

@@ -18,8 +18,12 @@ SRC = os.path.join(os.path.dirname(HERE), "combinatorics")
 TWO = ["largestInexpressible", "countInexpressible", "largestInexpressibleMultipleOfGcd"]
 STEPS = "stepsToReachClockPositionStartingAt0"
 STEPS_FROM = "stepsToReachClockPosition"
+BACK0 = "stepsUntilBackAt0"
+MULSTEPS = "stepsToReachClockPositionByMultiplyingStartingAt1"
+BACK1 = "stepsUntilBackAt1ByMultiplying"
+POWER = "positionAfterMultiplyingPowerTimes"
 COINS = {"coinsCanExpress": "canExpress", "coinsExpress": "express", "coinsLargestInexpressible": "largestInexpressible", "coinsCountInexpressible": "countInexpressible"}
-OPS = TWO + [STEPS, STEPS_FROM, "express"] + list(COINS)
+OPS = TWO + [STEPS, STEPS_FROM, BACK0, MULSTEPS, BACK1, POWER, "express"] + list(COINS)
 PRINT = """
 void show(ll x) { if (x == LLONG_MAX) cout << "inf\\n"; else cout << x << "\\n"; }
 void show(const vector<ll>& a) { for (ll x : a) cout << x << " "; cout << "\\n"; }
@@ -112,6 +116,84 @@ def main():
                     got = ns[op](clock, start, pos, step)
                     assert got <= k and (start + got * step) % clock == pos
                     record(f"{op}({clock}LL, {start}LL, {pos}LL, {step}LL)", got)
+            elif op == BACK0:
+                for clock in range(1, 30):
+                    for step in range(-40, 41):
+                        exact = next(k for k in range(1, clock + 1) if k * step % clock == 0)
+                        got = ns[op](clock, step)
+                        assert got == exact, (op, clock, step, got)
+                        if rnd.random() < 0.1:
+                            record(f"{op}({clock}, {step})", got)
+                for _ in range(50):
+                    clock, step = rnd.randint(1, 2**62), rnd.randint(-2**62, 2**62)
+                    record(f"{op}({clock}LL, {step}LL)", ns[op](clock, step))
+            elif op == MULSTEPS:
+                for clock in range(1, 45):
+                    for mult in range(-5, 50):
+                        seen, pos, first = set(), 1 % clock, {}
+                        k = 0
+                        while pos not in seen:
+                            seen.add(pos)
+                            first.setdefault(pos, k)
+                            pos = pos * mult % clock
+                            k += 1
+                        for want_pos in range(clock):
+                            got = ns[op](clock, want_pos, mult)
+                            assert got == first.get(want_pos), (op, clock, want_pos, mult, got, first.get(want_pos))
+                            if rnd.random() < 0.02:
+                                record(f"{op}({clock}, {want_pos}, {mult})", got)
+                for _ in range(150):
+                    clock = rnd.choice([rnd.randint(2, 10**12), rnd.randint(2, 10**6) * rnd.choice([2, 4, 8, 6, 12, 1024])])
+                    mult = rnd.randint(0, clock - 1)
+                    k = rnd.randint(0, 10**6)
+                    pos = pow(mult, k, clock)
+                    got = ns[op](clock, pos, mult)
+                    assert got is not None and got <= k and pow(mult, got, clock) == pos, (clock, mult, k, got)
+                    record(f"{op}({clock}LL, {pos}LL, {mult}LL)", got)
+                    other = rnd.randrange(clock)
+                    record(f"{op}({clock}LL, {other}LL, {mult}LL)", ns[op](clock, other, mult))
+            elif op == BACK1:
+                for clock in range(1, 60):
+                    for mult in range(-5, 70):
+                        exact, pos = None, 1 % clock
+                        for k in range(1, clock + 2):
+                            pos = pos * mult % clock
+                            if pos == 1 % clock:
+                                exact = k
+                                break
+                        got = ns[op](clock, mult)
+                        assert got == exact, (op, clock, mult, got, exact)
+                        if rnd.random() < 0.05:
+                            record(f"{op}({clock}, {mult})", got)
+                for _ in range(60):
+                    clock = rnd.randint(2, 10**12)
+                    mult = rnd.randint(0, clock - 1)
+                    got = ns[op](clock, mult)
+                    if got is not None:
+                        assert pow(mult, got, clock) == 1
+                    record(f"{op}({clock}LL, {mult}LL)", got)
+            elif op == POWER:
+                for clock in range(1, 40):
+                    for mult in range(-3, 40):
+                        for base in range(0, 6):
+                            for exponent in range(0, 5):
+                                exact = pow(mult, base ** exponent, clock)
+                                got = ns[op](clock, mult, base, exponent)
+                                assert got == exact, (op, clock, mult, base, exponent, got, exact)
+                                if rnd.random() < 0.005:
+                                    record(f"{op}({clock}, {mult}, {base}, {exponent})", got)
+                for _ in range(300):
+                    clock = rnd.choice([rnd.randint(1, 10**12), 2 ** rnd.randint(1, 40) * rnd.randint(1, 50), 10**9 + 7])
+                    mult = rnd.randint(-10**12, 10**12)
+                    base, exponent = rnd.randint(0, 60), rnd.randint(0, 4)
+                    exact = pow(mult, base ** exponent, clock)
+                    got = ns[op](clock, mult, base, exponent)
+                    assert got == exact, (op, clock, mult, base, exponent, got, exact)
+                    record(f"{op}({clock}LL, {mult}LL, {base}LL, {exponent}LL)", got)
+                for _ in range(100):
+                    clock, mult = rnd.randint(1, 10**12), rnd.randint(0, 10**12)
+                    base, exponent = rnd.randint(0, 10**18), rnd.randint(0, 10**18)
+                    record(f"{op}({clock}LL, {mult}LL, {base}LL, {exponent}LL)", ns[op](clock, mult, base, exponent))
             elif op == "express":
                 for a in range(1, 11):
                     for b in range(1, 11):

@@ -4,6 +4,7 @@
 #include <bits/stdc++.h>
 using namespace std;
 using ll = long long;
+using ull = unsigned long long;
 
 // @if largestInexpressible countInexpressible coinsCanExpress coinsExpress coinsLargestInexpressible coinsCountInexpressible
 const ll INF = LLONG_MAX;  // "infinite" answers equal this; don't add to it
@@ -54,7 +55,7 @@ ll largestInexpressibleMultipleOfGcd(ll a, ll b) {
 }
 // @endif
 
-// @if stepsToReachClockPositionStartingAt0 stepsToReachClockPosition express
+// @if stepsToReachClockPositionStartingAt0 stepsToReachClockPosition express stepsUntilBackAt1ByMultiplying
 // fewest steps of size stepSize, starting at position 0 of a clock with positions 0 to clockSize - 1, to land on
 // desiredPosition, or -1 if it's never reached
 // stepsToReachClockPositionStartingAt0(5, 1, 7) -> 3     0 -> 2 -> 4 -> 1
@@ -107,6 +108,164 @@ ll stepsToReachClockPosition(ll clockSize, ll startingPosition, ll desiredPositi
         distance += clockSize;
     }
     return stepsToReachClockPositionStartingAt0(clockSize, distance, stepSize);
+}
+// @endif
+
+// @if stepsUntilBackAt0
+// fewest steps of size stepSize (at least 1) to get back to position 0 on a clock with positions 0 to clockSize - 1
+// stepsUntilBackAt0(5, 7) -> 5      every position is visited first
+// stepsUntilBackAt0(12, 10) -> 6    only the 6 even positions are visited
+// O(log(clockSize))
+ll stepsUntilBackAt0(ll clockSize, ll stepSize) {
+    if (clockSize < 1) throw invalid_argument("stepsUntilBackAt0: needs clockSize >= 1");
+    stepSize %= clockSize;
+    if (stepSize < 0) {
+        stepSize += clockSize;
+    }
+    return clockSize / gcd(stepSize, clockSize);
+}
+// @endif
+
+// @if stepsToReachClockPositionByMultiplyingStartingAt1 stepsUntilBackAt1ByMultiplying positionAfterMultiplyingPowerTimes
+ll powModForClock(ll base, ll exponent, ll mod) {
+    ll result = 1 % mod;
+    base %= mod;
+    if (base < 0) {
+        base += mod;
+    }
+    for (; exponent > 0; exponent >>= 1, base = (__int128)base * base % mod) {
+        if (exponent & 1) result = (__int128)result * base % mod;
+    }
+    return result;
+}
+// @endif
+
+// @if stepsToReachClockPositionByMultiplyingStartingAt1 stepsUntilBackAt1ByMultiplying
+// hashes for the small-step table: seeded at random, so inputs can't be built to make them collide
+struct SplitMixHashForClock {
+    size_t operator()(ull x) const {
+        static const ull seed = chrono::steady_clock::now().time_since_epoch().count();
+        x += seed + 0x9e3779b97f4a7c15ULL;
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+        return x ^ (x >> 31);
+    }
+};
+
+// the hand starts at position 1 of a clock with positions 0 to clockSize - 1, and each step multiplies its position
+// by multiplier (wrapping around the clock); fewest steps to land on desiredPosition, or -1 if it's never reached
+// stepsToReachClockPositionByMultiplyingStartingAt1(7, 6, 3) -> 3      1 -> 3 -> 2 -> 6
+// stepsToReachClockPositionByMultiplyingStartingAt1(7, 1, 3) -> 0      already there
+// stepsToReachClockPositionByMultiplyingStartingAt1(8, 3, 2) -> -1     1 -> 2 -> 4 -> 0 -> 0 -> ...
+// O(sqrt(clockSize)) time and space
+ll stepsToReachClockPositionByMultiplyingStartingAt1(ll clockSize, ll desiredPosition, ll multiplier) {
+    if (desiredPosition < 0 || desiredPosition >= clockSize) {
+        throw invalid_argument("stepsToReachClockPositionByMultiplyingStartingAt1: needs 0 <= desiredPosition < clockSize");
+    }
+    ll mod = clockSize, target = desiredPosition;
+    multiplier %= mod;
+    if (multiplier < 0) {
+        multiplier += mod;
+    }
+    if (1 % mod == target) {
+        return 0;
+    }
+    // while multiplier shares a factor with the clock, take single steps and shrink the clock by that factor
+    ll coefficient = 1 % mod, steps = 0;
+    for (ll g = gcd(multiplier, mod); g != 1; g = gcd(multiplier, mod)) {
+        if (target % g) {
+            return -1;
+        }
+        target /= g;
+        mod /= g;
+        steps++;
+        coefficient = (__int128)coefficient * (multiplier / g) % mod;
+        multiplier %= mod;
+        if (coefficient == target) {
+            return steps;
+        }
+    }
+    // now find the fewest x >= 1 with coefficient * multiplier^x landing on target: jumps of size jump, then small steps
+    ll jump = (ll)sqrtl((long double)mod) + 1;
+    unordered_map<ull, ll, SplitMixHashForClock> smallSteps;
+    smallSteps.reserve(2 * jump);
+    ll value = target;
+    for (ll j = 0; j < jump; j++) {
+        smallSteps[value] = j;  // later (bigger) j wins, which gives the smaller answer
+        value = (__int128)value * multiplier % mod;
+    }
+    ll jumpMultiplier = powModForClock(multiplier, jump, mod);
+    value = coefficient;
+    for (ll i = 1; i <= jump; i++) {
+        value = (__int128)value * jumpMultiplier % mod;
+        auto it = smallSteps.find(value);
+        if (it != smallSteps.end()) {
+            return steps + i * jump - it->second;
+        }
+    }
+    return -1;
+}
+// @endif
+
+// @if stepsUntilBackAt1ByMultiplying
+// fewest steps (at least 1) of multiplying by multiplier to get the hand back to position 1, or -1 if it never comes
+// back (when multiplier shares a factor with clockSize)
+// stepsUntilBackAt1ByMultiplying(7, 3) -> 6     1 -> 3 -> 2 -> 6 -> 4 -> 5 -> 1
+// stepsUntilBackAt1ByMultiplying(7, 2) -> 3     1 -> 2 -> 4 -> 1
+// stepsUntilBackAt1ByMultiplying(8, 2) -> -1
+// O(sqrt(clockSize)) time and space
+ll stepsUntilBackAt1ByMultiplying(ll clockSize, ll multiplier) {
+    if (clockSize < 1) throw invalid_argument("stepsUntilBackAt1ByMultiplying: needs clockSize >= 1");
+    if (clockSize == 1) {
+        return 1;
+    }
+    multiplier %= clockSize;
+    if (multiplier < 0) {
+        multiplier += clockSize;
+    }
+    if (gcd(multiplier, clockSize) != 1) {
+        return -1;
+    }
+    // one step short of 1 is the position that multiplier takes to 1: the steps of size multiplier that land on 1
+    ll oneStepShort = stepsToReachClockPositionStartingAt0(clockSize, 1, multiplier);
+    return 1 + stepsToReachClockPositionByMultiplyingStartingAt1(clockSize, oneStepShort, multiplier);
+}
+// @endif
+
+// @if positionAfterMultiplyingPowerTimes
+// where the hand ends up, starting at position 1 and multiplying by multiplier base^exponent times (0^0 = 1)
+// for any clock, any multiplier (not just ones that share no factor with clockSize); needs clockSize < 2^62
+// positionAfterMultiplyingPowerTimes(1000000007, 2, 3, 4) -> 2^81 % 1000000007
+// positionAfterMultiplyingPowerTimes(12, 2, 10, 18) -> 4    2^(10^18) % 12
+// positionAfterMultiplyingPowerTimes(7, 3, 5, 1) -> 5       plain multiplying 5 times: 3^5 % 7
+// O(sqrt(clockSize) + log(exponent))
+ll positionAfterMultiplyingPowerTimes(ll clockSize, ll multiplier, ll base, ll exponent) {
+    if (clockSize < 1 || base < 0 || exponent < 0) {
+        throw invalid_argument("positionAfterMultiplyingPowerTimes: needs clockSize >= 1, base >= 0, exponent >= 0");
+    }
+    // the number of steps exactly, if it's below 64
+    __int128 steps = 1;
+    for (ll i = 0; i < exponent; i++) {
+        steps *= base;
+        if (steps >= 64 || steps == 0) break;
+    }
+    if (steps < 64) {
+        return powModForClock(multiplier, (ll)steps, clockSize);
+    }
+    // past the first 63 steps the hand is on its loop, and the loop length divides cycleLength, so drop full loops
+    ll cycleLength = clockSize, rest = clockSize;
+    for (ll p = 2; (__int128)p * p <= rest; p++) {
+        if (rest % p == 0) {
+            while (rest % p == 0) {
+                rest /= p;
+            }
+            cycleLength -= cycleLength / p;
+        }
+    }
+    if (rest > 1) {
+        cycleLength -= cycleLength / rest;
+    }
+    return powModForClock(multiplier, powModForClock(base, exponent, cycleLength) + cycleLength, clockSize);
 }
 // @endif
 
