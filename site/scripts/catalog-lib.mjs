@@ -16,7 +16,7 @@ const ENTRY_RE = /^\s*(?:#|\/\/)\s+([A-Za-z]\w*):\s*(.+?)\s*$/;
 // D/64 = D 64-bit words, D = how many distinct values there are (a bitset with a bit per distinct value).
 // U^(1/4) = Pollard rho's expected steps on a value too big for the sieve.
 // R, C = a grid's rows and columns; X, Y, Z = a 3D grid's sides (the 2D / 3D range query templates).
-const FACTORS = new Set(["1", "α(N)", "K", "N", "log(N)", "log^2(N)", "log^3(N)", "sqrt(N)", "sqrt(NlogN)", "sqrt(N/logN)", "U", "U/64", "D/64", "log(U)", "log64(U)", "log(log(U))", "U^(1/4)",
+const FACTORS = new Set(["1", "α(N)", "K", "N", "log(N)", "log^2(N)", "log^3(N)", "sqrt(N)", "sqrt(NlogN)", "sqrt(N/logN)", "U", "U/64", "D/64", "log(U)", "log64(U)", "log64(N)", "log(log(U))", "U^(1/4)",
   "R", "C", "log(R)", "log(C)", "log(min(R,C))", "X", "Y", "Z", "log(X)", "log(Y)", "log(Z)", "log^2(U)"]);
 
 // A cost is terms joined by "+", each term factors joined by "*" (a factor may be a positive integer

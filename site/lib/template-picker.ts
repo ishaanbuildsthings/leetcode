@@ -159,6 +159,7 @@ const FACTOR_VALUES: Record<string, number> = {
   "D/64": 16,
   "log(U)": Math.log2(SIZES.U),
   "log64(U)": Math.log2(SIZES.U) / 6,
+  "log64(N)": Math.log2(SIZES.N) / 6,
   "log(log(U))": Math.log2(Math.log2(SIZES.U)),
   // Pollard rho on a value too big for the sieve: about U^(1/4) steps expected
   "U^(1/4)": SIZES.U ** 0.25,
@@ -297,6 +298,7 @@ const PRETTY_FACTORS: Record<string, string> = {
   "L/64": "L/64",
   "log(U)": "logU",
   "log64(U)": "log₆₄U",
+  "log64(N)": "log₆₄N",
   "log(log(U))": "loglogU",
   "U^(1/4)": "U¹ᐟ⁴",
   // the matrix templates: shapes A[x, y] @ B[y, z], square M[k, k], power p, recurrence order d, sequence length L

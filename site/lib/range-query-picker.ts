@@ -56,6 +56,8 @@ export type OpId =
   | "countDistinct"
   | "allDistinct"
   | "rangeMode"
+  | "rangeInversions"
+  | "isSorted"
   | "countInValRange"
   | "sumInValRange"
   | "kthSmallest"
@@ -335,6 +337,8 @@ export const OP_GROUPS: OpGroup[] = [
           { id: "countDistinct", signature: "countDistinct(l, r)", description: "# of distinct values in l..r" },
           { id: "allDistinct", signature: "allDistinct(l, r)", description: "Are all values in l..r distinct?" },
           { id: "rangeMode", signature: "rangeMode(l, r)", description: "(mode, frequency) of l..r" },
+          { id: "rangeInversions", signature: "rangeInversions(l, r)", description: "# of inversions in l..r: pairs i < j with a[i] > a[j]" },
+          { id: "isSorted", signature: "isSorted(l, r)", description: "Is l..r non-decreasing?" },
           { id: "costMonoIncreasing", signature: "costMonoIncreasing(l, r)", description: "Min +1 ops to make l..r non-decreasing" },
           { id: "costMonoDecreasing", signature: "costMonoDecreasing(l, r)", description: "Min +1 ops to make l..r non-increasing" },
           { id: "costStrictIncreasing", signature: "costStrictIncreasing(l, r)", description: "Min +1 ops to make l..r strictly increasing" },
@@ -702,6 +706,7 @@ export const DATA_STRUCTURE_TYPES = [
   "interval-map",
   "sparse-table",
   "BIT",
+  "fastset",
   "seg-tree",
   "lazy-seg-tree",
   "beats",
@@ -741,6 +746,7 @@ export const DATA_STRUCTURE_TYPE_LABELS: Record<DataStructureType, string> = {
   "interval-map": "Interval map (runs of equal values)",
   "sparse-table": "Sparse table",
   BIT: "BIT",
+  fastset: "64-ary bitset tree",
   "seg-tree": "Seg tree",
   "lazy-seg-tree": "Lazy seg tree",
   "merge-sort-tree": "Merge sort tree",
@@ -857,7 +863,7 @@ export const CHAR_SAFE_OPS: ReadonlySet<string> = new Set([
   "pointGet", "pointAssign", "pointChmax", "pointChmin", "rangeAssign", "rangeChmax", "rangeChmin", "rangeSortAsc",
   "rangeSortDesc", "getAll", "append", "appendLeft", "insertAt", "insertCopiesAt",
   "rangeReverse", "rangeRotateLeft", "rangeRotateRight", "cut", "paste", "split", "trisect", "merge",
-  "copy", "rangeTwinSpin", "rangeMin", "rangeMax", "countDistinct", "allDistinct", "rangeMode", "countOccurrences",
+  "copy", "rangeTwinSpin", "rangeMin", "rangeMax", "countDistinct", "allDistinct", "rangeMode", "rangeInversions", "isSorted", "countOccurrences",
   "leftmostIndexOf", "rightmostIndexOf", "leftmostIndexOfInRange", "rightmostIndexOfInRange",
   "longestEqualRun", "rangeLIS", "rangeLNDS", "rangeLDS", "rangeLNIS", "isRBS", "rangeFlip", "rangeReplace", "isPalindrome",
   "rangeHash", "rangeHashReversed", "rangesEqual", "longestCommonPrefix", "isLexicographicallyGreater",

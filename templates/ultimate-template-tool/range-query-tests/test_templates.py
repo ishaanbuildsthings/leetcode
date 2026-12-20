@@ -74,7 +74,7 @@ CHAR_SAFE = {
     "pointGet", "pointAssign", "pointChmax", "pointChmin", "rangeAssign", "rangeChmax", "rangeChmin", "rangeSortAsc",
     "rangeSortDesc", "getAll", "size", "append", "appendLeft", "insertAt", "insertCopiesAt", "pop", "popLeft", "eraseRange",
     "rangeReverse", "rangeRotateLeft", "rangeRotateRight", "moveRange", "cut", "paste", "split", "trisect", "merge",
-    "copyRange", "copy", "rangeTwinSpin", "rangeMin", "rangeMax", "minAll", "maxAll", "countDistinct", "allDistinct", "rangeMode", "countOccurrences",
+    "copyRange", "copy", "rangeTwinSpin", "rangeMin", "rangeMax", "minAll", "maxAll", "countDistinct", "allDistinct", "rangeMode", "rangeInversions", "isSorted", "countOccurrences",
     "leftmostIndexOf", "rightmostIndexOf", "leftmostIndexOfInRange", "rightmostIndexOfInRange", "longestEqualRun", "rangeLIS", "rangeLNDS", "rangeLDS", "rangeLNIS", "isRBS", "rangeFlip", "isPalindrome", "rangeHash",
     "rangeHashReversed", "rangesEqual", "hashAll", "hashAllReversed", "longestPalCenteredAtI", "longestPalCenteredAtIPlusOne", "longestCommonPrefix", "isLexicographicallyGreater", "doAllElementsAppearEvenFrequency", "kthSmallest", "kthLargest", "medianLow",
     "medianHigh", "countLtX", "countLteX", "countGtX", "countGteX", "countInValRange", "smallestGtX", "smallestGteX",
@@ -380,6 +380,8 @@ BRUTE_QUERIES = {
     "rightmostIndexOfInRange": ("lrx", lambda a, l, r, x, c: _first(a, range(r, l - 1, -1), lambda v: v == x)),
     "countDistinct": ("lr", lambda a, l, r, c: len(set(a[l:r + 1]))),
     "allDistinct": ("lr", lambda a, l, r, c: len(set(a[l:r + 1])) == r - l + 1),
+    "rangeInversions": ("lr", lambda a, l, r, c: sum(a[i] > a[j] for i in range(l, r) for j in range(i + 1, r + 1))),
+    "isSorted": ("lr", lambda a, l, r, c: all(a[i] <= a[i + 1] for i in range(l, r))),
     "rangeMode": ("lr", None),  # ties may return any mode: checked by _check_mode
     "rangeLIS": ("lr", lambda a, l, r, c: _lis(a[l:r + 1])),
     "isRBS": ("lr", lambda a, l, r, c: _rbs(a[l:r + 1])),
@@ -597,6 +599,10 @@ def domain(folder, ops):
         return (lambda r: r.randint(-3, 6)), small, ([-3, 6] if takes_range else []), ctx
     if {"countDistinct", "allDistinct", "rangeMode", "doAllElementsAppearEvenFrequency", "countOccurrences", "leftmostIndexOf"} & set(ops):
         return (lambda r: r.randint(0, 6)), nonneg_small, [], ctx
+    if "rangeInversions" in ops:  # with updates: every value that will ever be assigned
+        return (lambda r: r.randint(-5, 9)), small, ([list(range(-5, 10))] if "pointAssign" in ops else []), ctx
+    if "isSorted" in ops:  # few values, so many ranges are sorted
+        return (lambda r: r.randint(-1, 2)), (lambda r: r.randint(-1, 1)), [], ctx
     if "longestEqualRun" in ops:
         return (lambda r: r.randint(0, 2)), (lambda r: r.randint(-1, 1)), [], ctx
     if "costMonoIncreasing" in ops:
