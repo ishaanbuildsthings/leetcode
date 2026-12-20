@@ -14,6 +14,7 @@ given values. Each file embeds the dense class unchanged and wraps it:
 import os
 
 from note_lang import strip_attribution, write_template
+from val_range_search import MERGE_SORT, add_to
 import re
 
 DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "range-queries")
@@ -46,11 +47,14 @@ def dense_body(folder, ext):
 
 
 def write(folder, dtype, comp, mem, note, py, cpp):
-    ops = folder.split("-")
+    ops = [op for op in folder.split("-") if op in comp]  # (add_to below adds the value-range searches)
     path = os.path.join(DIR, folder)
     assert os.path.isdir(path), folder
     write_template(os.path.join(path, "sparse.py"), header("#", ops, dtype, comp, mem, note) + py)
     write_template(os.path.join(path, "sparse.cpp"), header("//", ops, dtype, comp, mem, note) + cpp)
+    if folder in MERGE_SORT:
+        for ext in ("py", "cpp"):
+            add_to(os.path.join(path, f"sparse.{ext}"))  # leftmost / rightmost / kthInValRange
     print("wrote", folder)
 
 
@@ -321,7 +325,7 @@ COUNT_CPP = '''
 
 # merge sort tree: count / k-th
 kpy, kcpp = kth_methods()
-folder = "countInValRange-kthGtX-kthGteX-kthLtX-kthLteX-pointGet"
+folder = "countInValRange-kthGtX-kthGteX-kthInValRange-kthLtX-kthLteX-leftmostInValRange-pointGet-rightmostInValRange"
 WHAT = ("Count values in a value range / k-th index whose value passes a test, over any index range [lo, hi], built\n"
         "{c} from given values (index, value pairs); every other index is 0. The merge sort tree runs on the given values alone; the zeros\n"
         "{c} of [l, r] are its length minus the given values inside, and they count wherever 0 passes the test.")
@@ -348,7 +352,7 @@ struct SparseStaticMergeSortTree {{
 ''' + CPP_POINTS_INIT.format(name="SparseStaticMergeSortTree", inits=", inner(split(values))") + COUNT_CPP + kcpp + CPP_POINT_GET + "};\n")
 
 # merge sort tree + count distinct
-folder = "countDistinct-countInValRange-kthGtX-kthGteX-kthLtX-kthLteX-pointGet"
+folder = "countDistinct-countInValRange-kthGtX-kthGteX-kthInValRange-kthLtX-kthLteX-leftmostInValRange-pointGet-rightmostInValRange"
 write(folder, "merge-sort-tree",
       {"countDistinct": "log(N)", "countInValRange": "log(N)", "kthGtX": "log^2(N)", "kthGteX": "log^2(N)",
        "kthLtX": "log^2(N)", "kthLteX": "log^2(N)", "pointGet": "log(N)", "build": "N*log(N)"},

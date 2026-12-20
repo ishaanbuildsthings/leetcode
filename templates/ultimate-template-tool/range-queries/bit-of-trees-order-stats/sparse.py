@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/bit-of-trees-order-stats/sparse.py
-# @operations: countGtX countGteX countInValRange countLtX countLteX countOccurrences kthSmallest largestLtX largestLteX maxAll minAll pointAdd pointAssign pointChmax pointChmin pointGet rangeMax rangeMin smallestGtX smallestGteX
+# @operations: countGtX countGteX countInValRange countLtX countLteX countOccurrences kthInValRange kthSmallest largestLtX largestLteX leftmostInValRange maxAll minAll pointAdd pointAssign pointChmax pointChmin pointGet rangeMax rangeMin rightmostInValRange smallestGtX smallestGteX
 # @data-structure-type: bit-of-trees
 # @complexities:
 #   countGtX: log(U)*log(U)
@@ -9,9 +9,11 @@
 #   countLtX: log(U)*log(U)
 #   countLteX: log(U)*log(U)
 #   countOccurrences: log(U)*log(U)
+#   kthInValRange: log(U)*log(U)
 #   kthSmallest: log(U)*log(U)
 #   largestLtX: log(U)*log(U)
 #   largestLteX: log(U)*log(U)
+#   leftmostInValRange: log(U)*log(U)
 #   pointAdd: log(U)*log(U)
 #   pointAssign: log(U)*log(U)
 #   pointChmax: log(U)*log(U)
@@ -19,6 +21,7 @@
 #   pointGet: 1
 #   rangeMax: log(U)*log(U)
 #   rangeMin: log(U)*log(U)
+#   rightmostInValRange: log(U)*log(U)
 #   smallestGtX: log(U)*log(U)
 #   smallestGteX: log(U)*log(U)
 #   minAll: log(U)*log(U)
@@ -199,6 +202,44 @@ class SparseDynamicOrderStats:
     def maxAll(self):
         return self.rangeMax(self.lo, self.hi)
 
+    # O(logU * logU) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal, or lo -
+    # 1; never-updated indices count as 0; needs lo <= l <= r <= hi, else IndexError
+    def kthInValRange(self, l, r, k, lowVal, highVal):
+        if not self.lo <= l <= r <= self.hi:
+            raise IndexError(f"kthInValRange: needs lo <= l <= r <= hi, got l = {l}, r = {r}")
+        if highVal < lowVal or k < 1:
+            return self.lo - 1
+        if l > self.lo:
+            k += self.countInValRange(self.lo, l - 1, lowVal, highVal)  # now the k-th of the whole array
+        zeroOk = lowVal <= 0 <= highVal
+        size = self.hi - self.lo + 1
+        i, step = 0, 1 << size.bit_length() >> 1
+        while step:  # walk down the BIT: the first i indices always have fewer than k of them
+            if i + step <= size:
+                t = self.root.get((i + step) ^ SALT, 0)
+                c = self._treeBelow(t, highVal + 1) - self._treeBelow(t, lowVal)
+                if zeroOk:
+                    c += step - self.C[t]  # this BIT node covers step indices; the ones not stored are 0
+                if c < k:
+                    k -= c
+                    i += step
+            step >>= 1
+        return self.lo + i if i <= r - self.lo else self.lo - 1
+
+    # O(logU * logU) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal, or lo - 1; never-updated indices
+    # count as 0; needs lo <= l <= r <= hi, else IndexError
+    def leftmostInValRange(self, l, r, lowVal, highVal):
+        if not self.lo <= l <= r <= self.hi:
+            raise IndexError(f"leftmostInValRange: needs lo <= l <= r <= hi, got l = {l}, r = {r}")
+        return self.kthInValRange(l, r, 1, lowVal, highVal)
+
+    # O(logU * logU) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal, or lo - 1; never-updated indices
+    # count as 0; needs lo <= l <= r <= hi, else IndexError
+    def rightmostInValRange(self, l, r, lowVal, highVal):
+        if not self.lo <= l <= r <= self.hi:
+            raise IndexError(f"rightmostInValRange: needs lo <= l <= r <= hi, got l = {l}, r = {r}")
+        return self.kthInValRange(l, r, self.countInValRange(l, r, lowVal, highVal), lowVal, highVal)
+
     # ---- internals ----
 
     # a[i] = v gains d copies in every BIT node covering i
@@ -245,6 +286,23 @@ class SparseDynamicOrderStats:
         return self._storedBelow(pos, neg, x) + (zeros if 0 < x else 0)
 
     # ---- internals: walks over the value trees in pos (added) and neg (subtracted) ----
+
+    # # of values < x in one value tree
+    def _treeBelow(self, t, x):
+        L, R, C = self.L, self.R, self.C
+        if x <= self.vlo:
+            return 0
+        if x > self.vhi:
+            return C[t]
+        nl, nh, cnt = self.vlo, self.vhi, 0
+        while t and nl != nh:
+            mid = (nl + nh) >> 1
+            if x <= mid:
+                t, nh = L[t], mid
+            else:
+                cnt += C[L[t]]
+                t, nl = R[t], mid + 1
+        return cnt
 
     def _newNode(self):
         self.L.append(0), self.R.append(0), self.C.append(0)

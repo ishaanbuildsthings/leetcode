@@ -152,6 +152,9 @@ export type OpId =
   | "rightmostSuffixSumLteX"
   | "rightmostSuffixSumLtX"
   | "kthGteX"
+  | "leftmostInValRange"
+  | "rightmostInValRange"
+  | "kthInValRange"
   | "kthGtX"
   | "kthLteX"
   | "kthLtX"
@@ -297,6 +300,8 @@ export const OP_GROUPS: OpGroup[] = [
           { id: "leftmostLtX", signature: "leftmostLtX(l, r, x)", description: "First i in [l, r] with a[i] < x" },
           { id: "rightmostLteX", signature: "rightmostLteX(l, r, x)", description: "Last i in [l, r] with a[i] ≤ x" },
           { id: "rightmostLtX", signature: "rightmostLtX(l, r, x)", description: "Last i in [l, r] with a[i] < x" },
+          { id: "leftmostInValRange", signature: "leftmostInValRange(l, r, lo, hi)", description: "First i in [l, r] with lo ≤ a[i] ≤ hi" },
+          { id: "rightmostInValRange", signature: "rightmostInValRange(l, r, lo, hi)", description: "Last i in [l, r] with lo ≤ a[i] ≤ hi" },
         ],
       },
       {
@@ -306,6 +311,7 @@ export const OP_GROUPS: OpGroup[] = [
           { id: "kthGtX", signature: "kthGtX(l, r, k, x)", description: "Index of the k-th i in [l, r] with a[i] > x" },
           { id: "kthLteX", signature: "kthLteX(l, r, k, x)", description: "Index of the k-th i in [l, r] with a[i] ≤ x" },
           { id: "kthLtX", signature: "kthLtX(l, r, k, x)", description: "Index of the k-th i in [l, r] with a[i] < x" },
+          { id: "kthInValRange", signature: "kthInValRange(l, r, k, lo, hi)", description: "Index of the k-th i in [l, r] with lo ≤ a[i] ≤ hi" },
         ],
       },
     ],
@@ -870,6 +876,7 @@ export const CHAR_SAFE_OPS: ReadonlySet<string> = new Set([
   "doAllElementsAppearEvenFrequency", "kthSmallest",
   "countLtX", "countLteX", "countGtX", "countGteX", "countInValRange", "smallestGtX", "smallestGteX",
   "largestLtX", "largestLteX", "kthLtX", "kthLteX", "kthGtX", "kthGteX",
+  "leftmostInValRange", "rightmostInValRange", "kthInValRange",
   ...["leftmost", "rightmost"].flatMap((side) => ["Gt", "Gte", "Lt", "Lte"].map((c) => `${side}${c}X`)),
 ]);
 

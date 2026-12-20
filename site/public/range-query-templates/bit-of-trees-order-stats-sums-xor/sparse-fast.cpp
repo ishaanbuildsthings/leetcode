@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: countGtX countGteX countInValRange countLtX countLteX countOccurrences kthSmallest largestLtX largestLteX maxAll minAll pointAdd pointAssign pointChmax pointChmin pointGet rangeMax rangeMin rangeSum smallestGtX smallestGteX sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK xorGtX xorGteX xorInValRange xorLtX xorLteX
+// @operations: countGtX countGteX countInValRange countLtX countLteX countOccurrences kthInValRange kthSmallest largestLtX largestLteX leftmostInValRange maxAll minAll pointAdd pointAssign pointChmax pointChmin pointGet rangeMax rangeMin rangeSum rightmostInValRange smallestGtX smallestGteX sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK xorGtX xorGteX xorInValRange xorLtX xorLteX
 // @data-structure-type: bit-of-trees
 // @complexities:
 //   countGtX: log(U)*log(U)
@@ -13,9 +13,11 @@ using ll = long long;
 //   countLtX: log(U)*log(U)
 //   countLteX: log(U)*log(U)
 //   countOccurrences: log(U)*log(U)
+//   kthInValRange: log(U)*log(U)
 //   kthSmallest: log(U)*log(U)
 //   largestLtX: log(U)*log(U)
 //   largestLteX: log(U)*log(U)
+//   leftmostInValRange: log(U)*log(U)
 //   pointAdd: log(U)*log(U)
 //   pointAssign: log(U)*log(U)
 //   pointChmax: log(U)*log(U)
@@ -24,6 +26,7 @@ using ll = long long;
 //   rangeMax: log(U)*log(U)
 //   rangeMin: log(U)*log(U)
 //   rangeSum: log(U)*log(U)
+//   rightmostInValRange: log(U)*log(U)
 //   smallestGtX: log(U)*log(U)
 //   smallestGteX: log(U)*log(U)
 //   sumAbsDiffToX: log(U)*log(U)
@@ -357,6 +360,40 @@ struct SparseDynamicOrderStats {
     // O(log(U)*log(U)) -- max of the whole array a[lo..hi] (rangeMax(lo, hi)); never-updated indices count as 0
     LEETCODE_NO_SANITIZE auto maxAll() { return rangeMax(lo, hi); }
 
+    // O(logU * logU) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal, or lo
+    // - 1; never-updated indices count as 0; needs lo <= l <= r <= hi, else throws out_of_range
+    LEETCODE_NO_SANITIZE long long kthInValRange(long long l, long long r, long long k, T lowVal, T highVal) const {
+        if (l < lo || l > r || r > hi) throw out_of_range("kthInValRange: needs lo <= l <= r <= hi");
+        if (highVal < lowVal || k < 1) return lo - 1;
+        if (l > lo) k += countInValRange(lo, l - 1, lowVal, highVal);  // now the k-th of the whole array
+        bool zeroOk = lowVal <= T(0) && T(0) <= highVal;
+        long long i = 0, size = hi - lo + 1, step = 1;
+        while (step <= size / 2) step *= 2;
+        for (; step; step >>= 1) {  // walk down the BIT: the first i indices always have fewer than k of them
+            if (step > size - i) continue;
+            auto it = root.find(i + step);
+            int t = it == root.end() ? 0 : it->second;
+            long long c = treeBelow(t, ub(highVal)) - treeBelow(t, lb(lowVal));
+            if (zeroOk) c += step - nd[t].C;  // this BIT node covers step indices; the ones not stored are 0
+            if (c < k) k -= c, i += step;
+        }
+        return i <= r - lo ? lo + i : lo - 1;
+    }
+
+    // O(logU * logU) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal, or lo - 1; never-updated indices
+    // count as 0; needs lo <= l <= r <= hi, else throws out_of_range
+    LEETCODE_NO_SANITIZE long long leftmostInValRange(long long l, long long r, T lowVal, T highVal) const {
+        if (l < lo || l > r || r > hi) throw out_of_range("leftmostInValRange: needs lo <= l <= r <= hi");
+        return kthInValRange(l, r, 1, lowVal, highVal);
+    }
+
+    // O(logU * logU) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal, or lo - 1; never-updated indices
+    // count as 0; needs lo <= l <= r <= hi, else throws out_of_range
+    LEETCODE_NO_SANITIZE long long rightmostInValRange(long long l, long long r, T lowVal, T highVal) const {
+        if (l < lo || l > r || r > hi) throw out_of_range("rightmostInValRange: needs lo <= l <= r <= hi");
+        return kthInValRange(l, r, countInValRange(l, r, lowVal, highVal), lowVal, highVal);
+    }
+
     // ---- internals ----
 
     // a[i] = v gains d copies in every BIT node covering i
@@ -476,6 +513,19 @@ struct SparseDynamicOrderStats {
     }
 
     // ---- internals: walks over the value trees in pos (added) and neg (subtracted) ----
+
+    // # of values < x in one value tree
+    LEETCODE_NO_SANITIZE long long treeBelow(int t, long long x) const {
+        if (x <= vlo) return 0;
+        if (x > vhi) return nd[t].C;
+        long long nl = vlo, nh = vhi, cnt = 0;
+        while (t && nl != nh) {
+            long long mid = nl + (nh - nl) / 2;
+            if (x <= mid) t = nd[t].L, nh = mid;
+            else cnt += nd[nd[t].L].C, t = nd[t].R, nl = mid + 1;
+        }
+        return cnt;
+    }
 
     // a value threshold as "values < this": lb(x) = x, ub(x) = x + 1 (integers)
     LEETCODE_NO_SANITIZE static long long lb(T x) { return (long long)x; }

@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/merge-sort-tree-updates-offline-sums-xor/template.py
-# @operations: countGtX countGteX countInValRange countLtX countLteX getAll largestLtX largestLteX pointAssign pointGet smallestGtX smallestGteX sumAbsDiffToX sumGtX sumGteX sumInValRange sumLtX sumLteX xorGtX xorGteX xorInValRange xorLtX xorLteX
+# @operations: countGtX countGteX countInValRange countLtX countLteX getAll kthInValRange largestLtX largestLteX leftmostInValRange pointAssign pointGet rightmostInValRange smallestGtX smallestGteX sumAbsDiffToX sumGtX sumGteX sumInValRange sumLtX sumLteX xorGtX xorGteX xorInValRange xorLtX xorLteX
 # @data-structure-type: merge-sort-tree
 # @fractional-cascading: no
 # @values: offline
@@ -11,10 +11,13 @@
 #   countLtX: log^2(N)
 #   countLteX: log^2(N)
 #   getAll: N
+#   kthInValRange: log^2(N)
 #   largestLtX: log^2(N)
 #   largestLteX: log^2(N)
+#   leftmostInValRange: log^2(N)
 #   pointAssign: log^2(N)
 #   pointGet: 1
+#   rightmostInValRange: log^2(N)
 #   smallestGtX: log^2(N)
 #   smallestGteX: log^2(N)
 #   sumAbsDiffToX: log^2(N)
@@ -200,6 +203,52 @@ class MergeSortTreeOffline:
             raise IndexError(f"largestLtX: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
         return self._lastBelow(l, r, x, True)
 
+    # O(log^2(N)) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal; -1 if
+    # there is none; needs 0 <= l <= r < n, else raises IndexError
+    def kthInValRange(self, l, r, k, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"kthInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        if lowVal > highVal or k < 1:
+            return -1
+        n = self.n
+        x, y, nodes, right = l + n, r + n + 1, [], []  # the nodes that cover a[l..r], left to right
+        while x < y:
+            if x & 1:
+                nodes.append(x)
+                x += 1
+            if y & 1:
+                y -= 1
+                right.append(y)
+            x >>= 1
+            y >>= 1
+        for p in nodes + right[::-1]:
+            c = self._countIn(p, lowVal, highVal)
+            if k > c:
+                k -= c
+                continue
+            while p < n:  # it is in this node: go down to its position
+                p *= 2
+                c = self._countIn(p, lowVal, highVal)
+                if k > c:
+                    k -= c
+                    p += 1
+            return p - n
+        return -1
+
+    # O(log^2(N)) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal; -1 if there is none; needs 0 <= l <=
+    # r < n, else raises IndexError
+    def leftmostInValRange(self, l, r, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"leftmostInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        return self.kthInValRange(l, r, 1, lowVal, highVal)
+
+    # O(log^2(N)) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal; -1 if there is none; needs 0 <= l <=
+    # r < n, else raises IndexError
+    def rightmostInValRange(self, l, r, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"rightmostInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        return self.kthInValRange(l, r, self.countInValRange(l, r, lowVal, highVal), lowVal, highVal)
+
     # O(log^2(N)) -- sum of a[i] < x in [l, r]; needs 0 <= l <= r < n, else raises IndexError
     def sumLtX(self, l, r, x):
         if l < 0 or l > r or r >= self.n:
@@ -301,6 +350,11 @@ class MergeSortTreeOffline:
             else:
                 res += self._countBelow(p, x, strict)
         return res
+
+    def _countIn(self, p, lowVal, highVal):  # number of node p's values in [lowVal, highVal]
+        if p >= self.n:
+            return 1 if lowVal <= self.A[p - self.n] <= highVal else 0
+        return self._countBelow(p, highVal, False) - self._countBelow(p, lowVal, True)
 
     def _firstAtLeast(self, l, r, x, strict):  # smallest value > x (strict) or >= x
         n, A, best = self.n, self.A, None

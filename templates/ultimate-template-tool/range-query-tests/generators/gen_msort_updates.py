@@ -24,6 +24,7 @@ URL = "https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultima
 FAM_OPS = {
     "count": ["countGtX", "countGteX", "countInValRange", "countLtX", "countLteX"],
     "near": ["largestLtX", "largestLteX", "smallestGtX", "smallestGteX"],
+    "index": ["kthInValRange", "leftmostInValRange", "rightmostInValRange"],
     "sums": ["sumAbsDiffToX", "sumGtX", "sumGteX", "sumInValRange", "sumLtX", "sumLteX"],
     "xor": ["xorGtX", "xorGteX", "xorInValRange", "xorLtX", "xorLteX"],
 }
@@ -43,6 +44,9 @@ QUERY_DOC = {
     "countInValRange": "# of i in [l, r] with lowVal <= a[i] <= highVal (0 if lowVal > highVal)",
     "smallestGteX": "smallest a[i] >= x in [l, r]", "smallestGtX": "smallest a[i] > x in [l, r]",
     "largestLteX": "largest a[i] <= x in [l, r]", "largestLtX": "largest a[i] < x in [l, r]",
+    "kthInValRange": "index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal",
+    "leftmostInValRange": "index of the first i in [l, r] with lowVal <= a[i] <= highVal",
+    "rightmostInValRange": "index of the last i in [l, r] with lowVal <= a[i] <= highVal",
     "sumLtX": "sum of a[i] < x in [l, r]", "sumLteX": "sum of a[i] <= x in [l, r]",
     "sumGtX": "sum of a[i] > x in [l, r]", "sumGteX": "sum of a[i] >= x in [l, r]",
     "sumInValRange": "sum of a[i] with lowVal <= a[i] <= highVal in [l, r] (0 if lowVal > highVal)",
@@ -53,12 +57,61 @@ QUERY_DOC = {
 }
 
 
+# the k-th index with a value in range: the covering nodes left to right, then down into the one where the count reaches k
+KTH_INDEX_CPP = """if (lowVal > highVal || k < 1) return -1;
+int nodes[64], right[32], count = 0, fromRight = 0;  // the nodes that cover a[l..r], left to right
+for (int x = l + n, y = r + n + 1; x < y; x >>= 1, y >>= 1) {
+    if (x & 1) nodes[count++] = x++;
+    if (y & 1) right[fromRight++] = --y;
+}
+while (fromRight) nodes[count++] = right[--fromRight];
+for (int i = 0; i < count; i++) {
+    int p = nodes[i];
+    long long c = countIn(p, lowVal, highVal);
+    if (k > c) { k -= c; continue; }
+    while (p < n) {  // it is in this node: go down to its position
+        p *= 2;
+        c = countIn(p, lowVal, highVal);
+        if (k > c) k -= c, p++;
+    }
+    return p - n;
+}
+return -1;""".split("\n")
+
+KTH_INDEX_PY = """if lowVal > highVal or k < 1:
+    return -1
+n = self.n
+x, y, nodes, right = l + n, r + n + 1, [], []  # the nodes that cover a[l..r], left to right
+while x < y:
+    if x & 1:
+        nodes.append(x)
+        x += 1
+    if y & 1:
+        y -= 1
+        right.append(y)
+    x >>= 1
+    y >>= 1
+for p in nodes + right[::-1]:
+    c = self._countIn(p, lowVal, highVal)
+    if k > c:
+        k -= c
+        continue
+    while p < n:  # it is in this node: go down to its position
+        p *= 2
+        c = self._countIn(p, lowVal, highVal)
+        if k > c:
+            k -= c
+            p += 1
+    return p - n
+return -1""".split("\n")
+
+
 def cpp_query_ops(fams, cost):
     s = ""
 
     def op(name, ret, params, body, note=""):
         nonlocal s
-        args = ", ".join(f"T {p}" for p in params)
+        args = ", ".join(f"long long {p}" if p == "k" else f"T {p}" for p in params)
         s += f"    // O({cost}) -- {QUERY_DOC[name]}{note}; {RULE}, else throws out_of_range\n"
         s += f"    {ret} {name}(int l, int r, {args}) const {{\n"
         s += f'        if (l < 0 || l > r || r >= n) throw out_of_range("{name}: {RULE}");\n'
@@ -75,6 +128,11 @@ def cpp_query_ops(fams, cost):
     op("smallestGtX", "optional<T>", ["x"], ["return firstAtLeast(l, r, x, true);"], none)
     op("largestLteX", "optional<T>", ["x"], ["return lastBelow(l, r, x, false);"], none)
     op("largestLtX", "optional<T>", ["x"], ["return lastBelow(l, r, x, true);"], none)
+    missing = "; -1 if there is none"
+    op("kthInValRange", "int", ["k", "lowVal", "highVal"], KTH_INDEX_CPP, missing)
+    op("leftmostInValRange", "int", ["lowVal", "highVal"], ["return kthInValRange(l, r, 1, lowVal, highVal);"], missing)
+    op("rightmostInValRange", "int", ["lowVal", "highVal"],
+       ["return kthInValRange(l, r, countInValRange(l, r, lowVal, highVal), lowVal, highVal);"], missing)
     if "sums" in fams:
         op("sumLtX", "S", ["x"], ["return sumLess(l, r, x, true);"])
         op("sumLteX", "S", ["x"], ["return sumLess(l, r, x, false);"])
@@ -112,6 +170,11 @@ def cpp_range_helpers(fams):
             else res += countBelow(p, x, strict);
         });
         return res;
+    }
+
+    long long countIn(int p, T lowVal, T highVal) const {  // # of node p's values in [lowVal, highVal]
+        if (p >= n) return !(A[p - n] < lowVal) && !(highVal < A[p - n]);
+        return countBelow(p, highVal, false) - countBelow(p, lowVal, true);
     }
 
     optional<T> firstAtLeast(int l, int r, T x, bool strict) const {  // smallest value > x (strict) or >= x
@@ -208,6 +271,11 @@ def py_query_ops(fams, cost):
     op("smallestGtX", ["x"], ["return self._firstAtLeast(l, r, x, True)"], none)
     op("largestLteX", ["x"], ["return self._lastBelow(l, r, x, False)"], none)
     op("largestLtX", ["x"], ["return self._lastBelow(l, r, x, True)"], none)
+    missing = "; -1 if there is none"
+    op("kthInValRange", ["k", "lowVal", "highVal"], KTH_INDEX_PY, missing)
+    op("leftmostInValRange", ["lowVal", "highVal"], ["return self.kthInValRange(l, r, 1, lowVal, highVal)"], missing)
+    op("rightmostInValRange", ["lowVal", "highVal"],
+       ["return self.kthInValRange(l, r, self.countInValRange(l, r, lowVal, highVal), lowVal, highVal)"], missing)
     if "sums" in fams:
         op("sumLtX", ["x"], ["return self._sumLess(l, r, x, True)"])
         op("sumLteX", ["x"], ["return self._sumLess(l, r, x, False)"])
@@ -255,6 +323,11 @@ def py_range_helpers(fams):
             else:
                 res += self._countBelow(p, x, strict)
         return res
+
+    def _countIn(self, p, lowVal, highVal):  # number of node p's values in [lowVal, highVal]
+        if p >= self.n:
+            return 1 if lowVal <= self.A[p - self.n] <= highVal else 0
+        return self._countBelow(p, highVal, False) - self._countBelow(p, lowVal, True)
 
     def _firstAtLeast(self, l, r, x, strict):  # smallest value > x (strict) or >= x
         n, A, best = self.n, self.A, None
@@ -1304,7 +1377,7 @@ INNER_TEXT = {"sortedlist": "sorted buckets of 256 to 512 values, with a Fenwick
 
 
 def build(inner, fams):
-    all_fams = ("count", "near") + fams
+    all_fams = ("count", "near", "index") + fams
     folder = "merge-sort-tree-updates-" + inner + "".join(f"-{f}" for f in fams)
     offline, ranged = inner == "offline", inner == "hashfenwick"
     points = OFFLINE_POINT if offline else ONLINE_POINT
@@ -1396,7 +1469,7 @@ def cpp_file(inner, fams, query, update):
         s += "        }\n        A[i] = v;\n    }\n\n"
     else:
         s += cpp_online_points(update, inner == "hashfenwick")
-    s += cpp_query_ops(("count", "near") + fams, query)
+    s += cpp_query_ops(("count", "near", "index") + fams, query)
     s += "    // ---- internals ----\n\n" + cpp_totals(fams) + cpp_range_helpers(fams)
     if inner != "offline":
         s += cpp_write(fams, inner == "hashfenwick")
@@ -1464,7 +1537,7 @@ def py_file(inner, fams, query, update):
         s += "            p >>= 1\n        self.A[i] = v\n\n"
     else:
         s += py_online_points(update, False)
-    s += py_query_ops(("count", "near") + fams, query)
+    s += py_query_ops(("count", "near", "index") + fams, query)
     s += "    # ---- internals ----\n\n" + py_range_helpers(fams)
     if inner != "offline":
         s += py_write(fams)

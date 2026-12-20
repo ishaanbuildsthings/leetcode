@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: countGtX countGteX countInValRange countLtX countLteX getAll largestLtX largestLteX pointAdd pointAssign pointChmax pointChmin pointGet smallestGtX smallestGteX sumAbsDiffToX sumGtX sumGteX sumInValRange sumLtX sumLteX xorGtX xorGteX xorInValRange xorLtX xorLteX
+// @operations: countGtX countGteX countInValRange countLtX countLteX getAll kthInValRange largestLtX largestLteX leftmostInValRange pointAdd pointAssign pointChmax pointChmin pointGet rightmostInValRange smallestGtX smallestGteX sumAbsDiffToX sumGtX sumGteX sumInValRange sumLtX sumLteX xorGtX xorGteX xorInValRange xorLtX xorLteX
 // @data-structure-type: merge-sort-tree
 // @fractional-cascading: no
 // @complexities:
@@ -14,13 +14,16 @@ using ll = long long;
 //   countLtX: log^2(N) expected
 //   countLteX: log^2(N) expected
 //   getAll: N
+//   kthInValRange: log^2(N) expected
 //   largestLtX: log^2(N) expected
 //   largestLteX: log^2(N) expected
+//   leftmostInValRange: log^2(N) expected
 //   pointAdd: log^2(N) expected
 //   pointAssign: log^2(N) expected
 //   pointChmax: log^2(N) expected
 //   pointChmin: log^2(N) expected
 //   pointGet: 1
+//   rightmostInValRange: log^2(N) expected
 //   smallestGtX: log^2(N) expected
 //   smallestGteX: log^2(N) expected
 //   sumAbsDiffToX: log^2(N) expected
@@ -183,6 +186,45 @@ struct MergeSortTreeUpdates {
         return lastBelow(l, r, x, true);
     }
 
+    // O(log^2(N) expected) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal;
+    // -1 if there is none; needs 0 <= l <= r < n, else throws out_of_range
+    int kthInValRange(int l, int r, long long k, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("kthInValRange: needs 0 <= l <= r < n");
+        if (lowVal > highVal || k < 1) return -1;
+        int nodes[64], right[32], count = 0, fromRight = 0;  // the nodes that cover a[l..r], left to right
+        for (int x = l + n, y = r + n + 1; x < y; x >>= 1, y >>= 1) {
+            if (x & 1) nodes[count++] = x++;
+            if (y & 1) right[fromRight++] = --y;
+        }
+        while (fromRight) nodes[count++] = right[--fromRight];
+        for (int i = 0; i < count; i++) {
+            int p = nodes[i];
+            long long c = countIn(p, lowVal, highVal);
+            if (k > c) { k -= c; continue; }
+            while (p < n) {  // it is in this node: go down to its position
+                p *= 2;
+                c = countIn(p, lowVal, highVal);
+                if (k > c) k -= c, p++;
+            }
+            return p - n;
+        }
+        return -1;
+    }
+
+    // O(log^2(N) expected) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal; -1 if there is none; needs
+    // 0 <= l <= r < n, else throws out_of_range
+    int leftmostInValRange(int l, int r, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("leftmostInValRange: needs 0 <= l <= r < n");
+        return kthInValRange(l, r, 1, lowVal, highVal);
+    }
+
+    // O(log^2(N) expected) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal; -1 if there is none; needs
+    // 0 <= l <= r < n, else throws out_of_range
+    int rightmostInValRange(int l, int r, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("rightmostInValRange: needs 0 <= l <= r < n");
+        return kthInValRange(l, r, countInValRange(l, r, lowVal, highVal), lowVal, highVal);
+    }
+
     // O(log^2(N) expected) -- sum of a[i] < x in [l, r]; needs 0 <= l <= r < n, else throws out_of_range
     S sumLtX(int l, int r, T x) const {
         if (l < 0 || l > r || r >= n) throw out_of_range("sumLtX: needs 0 <= l <= r < n");
@@ -281,6 +323,11 @@ struct MergeSortTreeUpdates {
             else res += countBelow(p, x, strict);
         });
         return res;
+    }
+
+    long long countIn(int p, T lowVal, T highVal) const {  // # of node p's values in [lowVal, highVal]
+        if (p >= n) return !(A[p - n] < lowVal) && !(highVal < A[p - n]);
+        return countBelow(p, highVal, false) - countBelow(p, lowVal, true);
     }
 
     optional<T> firstAtLeast(int l, int r, T x, bool strict) const {  // smallest value > x (strict) or >= x

@@ -14,6 +14,7 @@ import re
 from gen_wavelet import BASE, BIT_SUFFIXES, CPP_OPS, ORDER, PY_OPS, SUMS
 from aos import aosify_value_trees
 from note_lang import add_get_all, write_template
+from val_range_search import add_to
 
 DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "range-queries")
 POINT_UPD = ["pointAdd", "pointAssign", "pointChmax", "pointChmin"]
@@ -727,6 +728,8 @@ def main():
             write_template(os.path.join(path, "template.cpp"), header("//", dense, sums, False, xr) + "\n" + add_get_all(aosify_value_trees(cpp_dense(ops, sums, xr)), "cpp"))
             write_template(os.path.join(path, "sparse.py"), header("#", ops, sums, True, xr) + "\n" + py_sparse(ops, sums, xr))
             write_template(os.path.join(path, "sparse.cpp"), header("//", ops, sums, True, xr) + "\n" + aosify_value_trees(cpp_sparse(ops, sums, xr)))
+            for name in ("template.py", "template.cpp", "sparse.py", "sparse.cpp"):
+                add_to(os.path.join(path, name))  # leftmost / rightmost / kthInValRange
             print("wrote", folder)
 
 

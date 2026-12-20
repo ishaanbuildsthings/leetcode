@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: countGtX countGteX countInValRange countLtX countLteX countOccurrences getAll kthSmallest largestLtX largestLteX maxAll minAll pointAdd pointAssign pointChmax pointChmin pointGet rangeMax rangeMin smallestGtX smallestGteX
+// @operations: countGtX countGteX countInValRange countLtX countLteX countOccurrences getAll kthInValRange kthSmallest largestLtX largestLteX leftmostInValRange maxAll minAll pointAdd pointAssign pointChmax pointChmin pointGet rangeMax rangeMin rightmostInValRange smallestGtX smallestGteX
 // @data-structure-type: bit-of-trees
 // @complexities:
 //   countGtX: log(N)*log(U)
@@ -14,9 +14,11 @@ using ll = long long;
 //   countLteX: log(N)*log(U)
 //   countOccurrences: log(N)*log(U)
 //   getAll: N
+//   kthInValRange: log(N)*log(U)
 //   kthSmallest: log(N)*log(U)
 //   largestLtX: log(N)*log(U)
 //   largestLteX: log(N)*log(U)
+//   leftmostInValRange: log(N)*log(U)
 //   pointAdd: log(N)*log(U)
 //   pointAssign: log(N)*log(U)
 //   pointChmax: log(N)*log(U)
@@ -24,6 +26,7 @@ using ll = long long;
 //   pointGet: 1
 //   rangeMax: log(N)*log(U)
 //   rangeMin: log(N)*log(U)
+//   rightmostInValRange: log(N)*log(U)
 //   smallestGtX: log(N)*log(U)
 //   smallestGteX: log(N)*log(U)
 //   minAll: log(N)*log(U)
@@ -233,6 +236,36 @@ struct DynamicOrderStats {
         return rangeMax(0, n - 1);
     }
 
+    // O(logN * logU) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal, or -1;
+    // needs 0 <= l <= r < n, else throws out_of_range
+    LEETCODE_NO_SANITIZE long long kthInValRange(long long l, long long r, long long k, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("kthInValRange: needs 0 <= l <= r < n");
+        if (highVal < lowVal || k < 1) return -1;
+        if (l) k += countInValRange(0, l - 1, lowVal, highVal);  // now the k-th of the whole array
+        long long i = 0, step = 1;
+        while (step * 2 <= n) step *= 2;
+        for (; step; step >>= 1) {  // walk down the BIT: a[0..i-1] always has fewer than k of them
+            if (i + step > n) continue;
+            long long c = treeBelow(root[i + step], ub(highVal)) - treeBelow(root[i + step], lb(lowVal));
+            if (c < k) k -= c, i += step;
+        }
+        return i <= r ? i : -1;
+    }
+
+    // O(logN * logU) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal, or -1; needs 0 <= l <= r < n,
+    // else throws out_of_range
+    LEETCODE_NO_SANITIZE long long leftmostInValRange(long long l, long long r, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("leftmostInValRange: needs 0 <= l <= r < n");
+        return kthInValRange(l, r, 1, lowVal, highVal);
+    }
+
+    // O(logN * logU) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal, or -1; needs 0 <= l <= r < n,
+    // else throws out_of_range
+    LEETCODE_NO_SANITIZE long long rightmostInValRange(long long l, long long r, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("rightmostInValRange: needs 0 <= l <= r < n");
+        return kthInValRange(l, r, countInValRange(l, r, lowVal, highVal), lowVal, highVal);
+    }
+
     // ---- internals ----
 
     // a[i] = v gains d copies in every BIT node covering i
@@ -263,6 +296,19 @@ struct DynamicOrderStats {
     }
 
     // ---- internals: walks over the value trees in pos (added) and neg (subtracted) ----
+
+    // # of values < x in one value tree
+    LEETCODE_NO_SANITIZE long long treeBelow(int t, long long x) const {
+        if (x <= vlo) return 0;
+        if (x > vhi) return nd[t].C;
+        long long nl = vlo, nh = vhi, cnt = 0;
+        while (t && nl != nh) {
+            long long mid = nl + (nh - nl) / 2;
+            if (x <= mid) t = nd[t].L, nh = mid;
+            else cnt += nd[nd[t].L].C, t = nd[t].R, nl = mid + 1;
+        }
+        return cnt;
+    }
 
     // a value threshold as "values < this": lb(x) = x, ub(x) = x + 1 (integers)
     LEETCODE_NO_SANITIZE static long long lb(T x) { return (long long)x; }

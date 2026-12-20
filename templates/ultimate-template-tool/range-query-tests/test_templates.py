@@ -79,6 +79,7 @@ CHAR_SAFE = {
     "rangeHashReversed", "rangesEqual", "hashAll", "hashAllReversed", "longestPalCenteredAtI", "longestPalCenteredAtIPlusOne", "longestCommonPrefix", "isLexicographicallyGreater", "doAllElementsAppearEvenFrequency", "kthSmallest", "kthLargest", "medianLow",
     "medianHigh", "countLtX", "countLteX", "countGtX", "countGteX", "countInValRange", "smallestGtX", "smallestGteX",
     "largestLtX", "largestLteX", "kthLtX", "kthLteX", "kthGtX", "kthGteX", "rangeReplace",
+    "leftmostInValRange", "rightmostInValRange", "kthInValRange",
 } | {f"{side}{c}X" for side in ("leftmost", "rightmost") for c in ("Gt", "Gte", "Lt", "Lte")}
 
 
@@ -396,6 +397,9 @@ BRUTE_QUERIES = {
     "maxAltSubseqSum": ("lr", lambda a, l, r, c: _max_alt(a[l:r + 1])),
     "doAllElementsAppearEvenFrequency": ("lr", lambda a, l, r, c: all(v % 2 == 0 for v in Counter(a[l:r + 1]).values())),
     "countInValRange": ("lrlohi", lambda a, l, r, lo, hi, c: sum(lo <= v <= hi for v in a[l:r + 1])),
+    "leftmostInValRange": ("lrlohi", lambda a, l, r, lo, hi, c: _first(a, range(l, r + 1), lambda v: lo <= v <= hi)),
+    "rightmostInValRange": ("lrlohi", lambda a, l, r, lo, hi, c: _first(a, range(r, l - 1, -1), lambda v: lo <= v <= hi)),
+    "kthInValRange": ("lrklohi", lambda a, l, r, k, lo, hi, c: _kth(a, l, r, k, lambda v: lo <= v <= hi)),
     "sumInValRange": ("lrlohi", lambda a, l, r, lo, hi, c: sum(v for v in a[l:r + 1] if lo <= v <= hi)),
     "leftmostPrefixSumGteX": ("lrx", lambda a, l, r, x, c: _prefix_search(a, l, r, x, False)),
     "leftmostPrefixSumGtX": ("lrx", lambda a, l, r, x, c: _prefix_search(a, l, r, x, True)),
@@ -796,6 +800,8 @@ def make_trials(folder, ops, trials, letters=False):
                     args = [l, r, *sorted((rng.randint(1, r - l + 1), rng.randint(1, r - l + 1)))]
                 elif kind == "lrlohi":
                     args = [l, r, *sorted((gen(rng), gen(rng)))]
+                elif kind == "lrklohi":
+                    args = [l, r, rng.randint(1, 5), *sorted((gen(rng), gen(rng)))]
                 elif kind == "lrxk":  # (k / m anywhere around the value range, past both ends too)
                     args = [l, r, gen(rng), rng.randint(-2, (1 << XOR_BITS) + 2)]
                 elif kind == "lrxi":  # (a 0-indexed rank in a[l..r])
@@ -1044,6 +1050,10 @@ def sparse_query(op, R, args, ctx):
     if op == "rangeLIS": return _lis(vals)
     if op == "rangeLDS": return _lis(vals[::-1])
     if op == "countInValRange": return sum(n_of(x) for x in runs if xs[0] <= x[2] <= xs[1])
+    if op in ("leftmostInValRange", "rightmostInValRange"):  # not found: lo - 1
+        hits = [x for x in runs if xs[0] <= x[2] <= xs[1]]
+        return R.lo - 1 if not hits else hits[0][0] if op.startswith("left") else hits[-1][1]
+    if op == "kthInValRange": return _runs_kth(runs, xs[0], lambda v: xs[1] <= v <= xs[2], R.lo)
     if op == "sumInValRange": return sum(n_of(x) * x[2] for x in runs if xs[0] <= x[2] <= xs[1])
     if op in ORDER_OPS:
         tot = Counter()
@@ -1230,6 +1240,8 @@ def make_sparse_trials(folder, ops, trials):
                             args = [l, r, *sorted((pick(), pick()))]
                     elif kind == "lrlohi":
                         args = [l, r, *sorted((gen(rng), gen(rng)))]
+                    elif kind == "lrklohi":
+                        args = [l, r, k, *sorted((gen(rng), gen(rng)))]
                     elif kind == "lr2":  # a second range, mostly of the same length (equal when both are all zeros)
                         l2 = rng.choice(pool)
                         r2 = l2 + (r - l) if l2 + (r - l) <= hi and rng.random() < 0.9 else max(l2, rng.choice(pool))
@@ -1493,6 +1505,8 @@ def cpp_driver(folder, ops, structs, ctor_extra, stem="template", chars=False):
                 body = f"long long l, r, k; cin >> l >> r >> k; out({s}.{op}(l, r, k));"
             elif kind == "lrij":
                 body = f"long long l, r, i, j; cin >> l >> r >> i >> j; out({s}.{op}(l, r, i, j));"
+            elif kind == "lrklohi":
+                body = f"long long l, r, k, lo, hi; cin >> l >> r >> k >> lo >> hi; out({s}.{op}(l, r, k, lo, hi));"
             elif kind in ("lrxk", "lrxi"):
                 body = f"long long l, r, x, k; cin >> l >> r >> x >> k; out({s}.{op}(l, r, x, k));"
             elif kind == "lrxlohi":

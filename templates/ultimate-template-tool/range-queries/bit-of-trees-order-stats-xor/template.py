@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/bit-of-trees-order-stats-xor/template.py
-# @operations: countGtX countGteX countInValRange countLtX countLteX countOccurrences getAll kthSmallest largestLtX largestLteX maxAll minAll pointAdd pointAssign pointChmax pointChmin pointGet rangeMax rangeMin smallestGtX smallestGteX xorGtX xorGteX xorInValRange xorLtX xorLteX
+# @operations: countGtX countGteX countInValRange countLtX countLteX countOccurrences getAll kthInValRange kthSmallest largestLtX largestLteX leftmostInValRange maxAll minAll pointAdd pointAssign pointChmax pointChmin pointGet rangeMax rangeMin rightmostInValRange smallestGtX smallestGteX xorGtX xorGteX xorInValRange xorLtX xorLteX
 # @data-structure-type: bit-of-trees
 # @complexities:
 #   countGtX: log(N)*log(U)
@@ -10,9 +10,11 @@
 #   countLteX: log(N)*log(U)
 #   countOccurrences: log(N)*log(U)
 #   getAll: N
+#   kthInValRange: log(N)*log(U)
 #   kthSmallest: log(N)*log(U)
 #   largestLtX: log(N)*log(U)
 #   largestLteX: log(N)*log(U)
+#   leftmostInValRange: log(N)*log(U)
 #   pointAdd: log(N)*log(U)
 #   pointAssign: log(N)*log(U)
 #   pointChmax: log(N)*log(U)
@@ -20,6 +22,7 @@
 #   pointGet: 1
 #   rangeMax: log(N)*log(U)
 #   rangeMin: log(N)*log(U)
+#   rightmostInValRange: log(N)*log(U)
 #   smallestGtX: log(N)*log(U)
 #   smallestGteX: log(N)*log(U)
 #   xorGtX: log(N)*log(U)
@@ -196,6 +199,39 @@ class DynamicOrderStats:
             raise IndexError("maxAll: needs n >= 1")
         return self.rangeMax(0, self.n - 1)
 
+    # O(logN * logU) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal, or -1;
+    # needs 0 <= l <= r < n, else IndexError
+    def kthInValRange(self, l, r, k, lowVal, highVal):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"kthInValRange: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        if highVal < lowVal or k < 1:
+            return -1
+        if l:
+            k += self.countInValRange(0, l - 1, lowVal, highVal)  # now the k-th of the whole array
+        root, i, step = self.root, 0, 1 << self.n.bit_length() >> 1
+        while step:  # walk down the BIT: a[0..i-1] always has fewer than k of them
+            if i + step <= self.n:
+                c = self._treeBelow(root[i + step], highVal + 1) - self._treeBelow(root[i + step], lowVal)
+                if c < k:
+                    k -= c
+                    i += step
+            step >>= 1
+        return i if i <= r else -1
+
+    # O(logN * logU) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal, or -1; needs 0 <= l <= r < n,
+    # else IndexError
+    def leftmostInValRange(self, l, r, lowVal, highVal):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"leftmostInValRange: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self.kthInValRange(l, r, 1, lowVal, highVal)
+
+    # O(logN * logU) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal, or -1; needs 0 <= l <= r < n, else
+    # IndexError
+    def rightmostInValRange(self, l, r, lowVal, highVal):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rightmostInValRange: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self.kthInValRange(l, r, self.countInValRange(l, r, lowVal, highVal), lowVal, highVal)
+
     # ---- internals ----
 
     # a[i] = v gains d copies in every BIT node covering i
@@ -289,6 +325,23 @@ class DynamicOrderStats:
         return res
 
     # ---- internals: walks over the value trees in pos (added) and neg (subtracted) ----
+
+    # # of values < x in one value tree
+    def _treeBelow(self, t, x):
+        L, R, C = self.L, self.R, self.C
+        if x <= self.vlo:
+            return 0
+        if x > self.vhi:
+            return C[t]
+        nl, nh, cnt = self.vlo, self.vhi, 0
+        while t and nl != nh:
+            mid = (nl + nh) >> 1
+            if x <= mid:
+                t, nh = L[t], mid
+            else:
+                cnt += C[L[t]]
+                t, nl = R[t], mid + 1
+        return cnt
 
     def _newNode(self):
         self.L.append(0), self.R.append(0), self.C.append(0), self.X.append(0)
