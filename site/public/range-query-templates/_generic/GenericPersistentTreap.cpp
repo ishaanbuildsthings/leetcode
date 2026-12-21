@@ -34,6 +34,18 @@ Node reverse(Node node) {
     // return node;
 }
 
+// ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+// What you pass to firstFailRight / firstFailLeft as x (e.g. long long, pair, struct, ...).
+using OkArg = long long;
+
+// The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+// firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a
+// bound, a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+bool ok(const Node& node, const OkArg& x) {
+    // return node.tot <= x;  // (the sum so far: with every a[i] >= 0 it only grows)
+}
+// ---- end of walks ----
+
 // Every op copies the nodes it changes instead of changing them, so a copy and its original never affect each other.
 // copy(l, r) is O(log N) however long a[l..r] is, so lengths can get huge: they are long long.
 struct PersistentTreap {
@@ -311,4 +323,103 @@ struct PersistentTreap {
         root = 0;
         return {wrap(a), wrap(b), wrap(c)};
     }
+
+    // ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    // Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    // O(log N) expected calls to ok and combine; makes no copies.
+    //
+    // Both return an index, never a Node or a value:
+    //   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or size() if there's none
+    //   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or -1 if there's none
+    // You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    // or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    //
+    // There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    // while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    // count already is seen plus the next piece, and ok is just:
+    //     return node.cnt < x;  (cnt: whatever field of your Node counts them, x: the k)
+    //
+    // With the example ok above:
+    //   j = tr.firstFailRight(l, x) - 1  the longest a[l..j] with sum <= x (j = l - 1: a[l] alone is over)
+    //   j = tr.firstFailLeft(r, x) + 1   the longest a[j..r] with sum <= x (j = r + 1: a[r] alone is over)
+    // Other oks for the example Node:
+    //   return node.pre <= x;  (the best prefix sum so far never drops, negatives allowed (right walks only))
+    //     tr.firstFailRight(l, x)  the first i >= l with a[l] + ... + a[i] > x (size() if none)
+    //   return node.suf <= x;  (the best suffix sum, for left walks)
+    //     tr.firstFailLeft(r, x)  the first i <= r, going left, with a[i] + ... + a[r] > x (-1 if none)
+    //
+    // the first i >= l where ok(rangeQuery(l, i), x) is false, or size(); needs 0 <= l < size(), else out_of_range
+    long long firstFailRight(long long l, const OkArg& x) {
+        if (l < 0 || l >= size()) throw out_of_range("firstFailRight: needs 0 <= l < size()");
+        Node acc;  // the Node of everything absorbed so far, a[l..] (got: there is some yet)
+        bool got = false;
+        return walkRight(root, l, false, x, acc, got);
+    }
+
+    // the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < size(), else out_of_range
+    long long firstFailLeft(long long r, const OkArg& x) {
+        if (r < 0 || r >= size()) throw out_of_range("firstFailLeft: needs 0 <= r < size()");
+        Node acc;  // the Node of everything absorbed so far, a[..r] (got: there is some yet)
+        bool got = false;
+        return walkLeft(root, r, false, x, acc, got);
+    }
+
+    // the first fail among t's items from its item s on (s <= 0: all of them), counted inside t; t's size if none.
+    // t is read with a flip pending from above, like rq (makes no copies)
+    static long long walkRight(int t, long long s, bool flipped, const OkArg& x, Node& acc, bool& got) {
+        const Item& it = nd[t];
+        if (!t || s >= it.sz) return it.sz;  // empty, or all of it before l
+        if (s <= 0) {  // all of it in range: absorb it whole if ok still holds
+            Node whole = flipped ? reverse(it.agg) : it.agg;
+            Node cand = got ? combine(acc, whole) : whole;
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return it.sz;
+            }
+        }
+        bool f = flipped ^ it.rev;
+        int A = flipped ? it.R : it.L, B = flipped ? it.L : it.R;
+        long long ls = nd[A].sz;
+        if (s < ls) {  // the left part first
+            long long i = walkRight(A, s, f, x, acc, got);
+            if (i < ls) return i;
+        }
+        if (s <= ls) {  // then t's own item
+        const Node& me = it.self;
+            Node cand = got ? combine(acc, me) : me;
+            if (!ok(cand, x)) return ls;
+            acc = cand, got = true;
+        }
+        return ls + 1 + walkRight(B, s - ls - 1, f, x, acc, got);
+    }
+
+    // the first fail going left among t's items from its item e down (e >= size - 1: all of them); -1 if none.
+    // t is read with a flip pending from above, like rq (makes no copies)
+    static long long walkLeft(int t, long long e, bool flipped, const OkArg& x, Node& acc, bool& got) {
+        const Item& it = nd[t];
+        if (!t || e < 0) return -1;  // empty, or all of it past r
+        if (e >= it.sz - 1) {  // all of it in range: absorb it whole if ok still holds
+            Node whole = flipped ? reverse(it.agg) : it.agg;
+            Node cand = got ? combine(whole, acc) : whole;
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return -1;
+            }
+        }
+        bool f = flipped ^ it.rev;
+        int A = flipped ? it.R : it.L, B = flipped ? it.L : it.R;
+        long long ls = nd[A].sz;
+        if (e > ls) {  // the right part first
+            long long i = walkLeft(B, e - ls - 1, f, x, acc, got);
+            if (i >= 0) return ls + 1 + i;
+        }
+        if (e >= ls) {  // then t's own item
+        const Node& me = it.self;
+            Node cand = got ? combine(me, acc) : me;
+            if (!ok(cand, x)) return ls;
+            acc = cand, got = true;
+        }
+        return walkLeft(A, e, f, x, acc, got);
+    }
+    // ---- end of walks ----
 };

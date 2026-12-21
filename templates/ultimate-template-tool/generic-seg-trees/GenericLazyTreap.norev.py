@@ -39,6 +39,15 @@ def compose(old: Tag, newer: Tag) -> Tag:
     # return old + newer
     pass
 
+# ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+# The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+# firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a bound,
+# a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+def ok(node: Node, x) -> bool:
+    # return node[1] >= x  # (every a[i] so far is >= x: the walks stop at the first a[i] < x)
+    pass
+# ---- end of walks ----
+
 
 class LazyTreap:
     _NO_TAG = object()  # a pending-tag slot with nothing pending (so any tag value works, None too)
@@ -308,3 +317,94 @@ class LazyTreap:
         if not 0 <= l <= r < self.size():
             raise IndexError("rangeRotateRight: needs 0 <= l <= r < size()")
         self.rangeRotateLeft(l, r, -k)
+
+    # ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    # Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    # O(log N) expected calls to ok and combine.
+    #
+    # Both return an index, never a Node or a value:
+    #   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or size() if there's none
+    #   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or -1 if there's none
+    # You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    # or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    #
+    # There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    # while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    # count already is seen plus the next piece, and ok is just:
+    #     return node.cnt < x  (cnt: whatever field of your Node counts them, x: the k)
+    #
+    # With the example ok above:
+    #   tr.firstFailRight(l, x)  the first i >= l with a[i] < x (size() if none)
+    #   tr.firstFailLeft(r, x)   the last i <= r with a[i] < x (-1 if none)
+    # Other oks for the example Node:
+    #   return node[0] <= x  (the sum so far: with every a[i] >= 0 it only grows)
+    #     j = tr.firstFailRight(l, x) - 1  the longest a[l..j] with sum <= x (j = l - 1: a[l] alone is over)
+    #     j = tr.firstFailLeft(r, x) + 1   the longest a[j..r] with sum <= x (j = r + 1: a[r] alone is over)
+    #
+    # the first i >= l where ok(rangeQuery(l, i), x) is false, or size(); needs 0 <= l < size(), else IndexError
+    def firstFailRight(self, l, x):
+        if not 0 <= l < self.size():
+            raise IndexError("firstFailRight: needs 0 <= l < size()")
+        P, combine = LazyTreap, self.combine
+        acc = None  # the Node of everything absorbed so far, a[l..]; None until the first piece
+
+        # the first fail among t's items from its item s on (s <= 0: all of them), counted inside t; t's size if none
+        def walk(t, s):
+            nonlocal acc
+            sz = P._sz[t]
+            if not t or s >= sz:  # empty, or all of it before l
+                return sz
+            if s <= 0:  # all of it in range: absorb it whole if ok still holds
+                cand = P._agg[t] if acc is None else combine(acc, P._agg[t])
+                if ok(cand, x):
+                    acc = cand
+                    return sz
+            self._push(t)
+            A, B = P._L[t], P._R[t]
+            ls = P._sz[A]
+            if s < ls:  # the left subtree first
+                i = walk(A, s)
+                if i < ls:
+                    return i
+            if s <= ls:  # then t's own item
+                cand = P._self[t] if acc is None else combine(acc, P._self[t])
+                if not ok(cand, x):
+                    return ls
+                acc = cand
+            return ls + 1 + walk(B, s - ls - 1)
+
+        return walk(self.root, l)
+
+    # the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < size(), else IndexError
+    def firstFailLeft(self, r, x):
+        if not 0 <= r < self.size():
+            raise IndexError("firstFailLeft: needs 0 <= r < size()")
+        P, combine = LazyTreap, self.combine
+        acc = None  # the Node of everything absorbed so far, a[..r]; None until the first piece
+
+        # the first fail going left among t's items from its item e down (e >= size - 1: all of them); -1 if none
+        def walk(t, e):
+            nonlocal acc
+            if not t or e < 0:  # empty, or all of it past r
+                return -1
+            if e >= P._sz[t] - 1:  # all of it in range: absorb it whole if ok still holds
+                cand = P._agg[t] if acc is None else combine(P._agg[t], acc)
+                if ok(cand, x):
+                    acc = cand
+                    return -1
+            self._push(t)
+            A, B = P._L[t], P._R[t]
+            ls = P._sz[A]
+            if e > ls:  # the right subtree first
+                i = walk(B, e - ls - 1)
+                if i >= 0:
+                    return ls + 1 + i
+            if e >= ls:  # then t's own item
+                cand = P._self[t] if acc is None else combine(P._self[t], acc)
+                if not ok(cand, x):
+                    return ls
+                acc = cand
+            return walk(A, e)
+
+        return walk(self.root, r)
+    # ---- end of walks ----

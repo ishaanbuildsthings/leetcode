@@ -44,6 +44,18 @@ LEETCODE_NO_SANITIZE Node combine(const Node& left, const Node& right) {
     // return res;
 }
 
+// ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+// What you pass to firstFailRight / firstFailLeft as x (e.g. long long, pair, struct, ...).
+using OkArg = char;  // (the letter)
+
+// The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+// firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a
+// bound, a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+bool ok(const Node& node, const OkArg& x) {
+    // return !node.seen[x - 'a'];  // (no x so far: the walks stop at the first x)
+}
+// ---- end of walks ----
+
 // A static array (no updates): O(N log N) build, O(1) rangeQuery (one combine call), O(N log N) Nodes of memory
 // A vector whose [] and size() always inline, even with sanitizers skipped (libstdc++ only; elsewhere a plain vector)
 template <typename U>
@@ -97,4 +109,57 @@ struct SparseTable {
         if (n == 0) throw out_of_range("rangeQueryAll: needs n >= 1");
         return rangeQuery(0, n - 1);
     }
+
+    // ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    // Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    // O(log N) calls to ok and combine; any combine works here, not just idempotent ones (the pieces it combines never
+    // overlap).
+    //
+    // Both return an index, never a Node or a value:
+    //   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or n if there's none
+    //   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or -1 if there's none
+    // You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    // or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    //
+    // There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    // while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    // count already is seen plus the next piece, and ok is just:
+    //     return node.cnt < x;  (cnt: whatever field of your Node counts them, x: the k)
+    //
+    // With the example ok above:
+    //   st.firstFailRight(l, 'e')  the first 'e' at or after l (n if none)
+    //   st.firstFailLeft(r, 'e')   the last 'e' at or before r (-1 if none)
+    // Other oks for the example Node:
+    //   for (int c = 0; c < 26; c++) if (!node.seen[c]) return true; return false;  (a letter is still missing)
+    //     st.firstFailRight(l, x)  the first i >= l where a[l..i] holds every letter, x unused (n if none)
+    //
+    // the first i >= l where ok(rangeQuery(l, i), x) is false, or n; needs 0 <= l < n, else out_of_range
+    LEETCODE_NO_SANITIZE int firstFailRight(int l, const OkArg& x) {
+        if (l < 0 || l >= n) throw out_of_range("firstFailRight: needs 0 <= l < n");
+        Node acc;  // the Node of a[l..i-1], everything absorbed so far (got: there is some yet)
+        bool got = false;
+        int i = l;
+        for (int j = levels - 1; j >= 0; j--) {  // blocks of 2^j, the biggest first: each size is taken at most once
+            if (i + (1 << j) > n) continue;
+            Node cand = got ? combine(acc, t[j * n + i]) : t[j * n + i];
+            if (ok(cand, x)) acc = cand, got = true, i += 1 << j;
+        }
+        return i;
+    }
+
+    // the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < n, else out_of_range
+    LEETCODE_NO_SANITIZE int firstFailLeft(int r, const OkArg& x) {
+        if (r < 0 || r >= n) throw out_of_range("firstFailLeft: needs 0 <= r < n");
+        Node acc;  // the Node of a[i+1..r], everything absorbed so far (got: there is some yet)
+        bool got = false;
+        int i = r;
+        for (int j = levels - 1; j >= 0; j--) {  // blocks of 2^j, the biggest first: each size is taken at most once
+            if (i - (1 << j) + 1 < 0) continue;
+            const Node& block = t[j * n + i - (1 << j) + 1];
+            Node cand = got ? combine(block, acc) : block;
+            if (ok(cand, x)) acc = cand, got = true, i -= 1 << j;
+        }
+        return i;
+    }
+    // ---- end of walks ----
 };

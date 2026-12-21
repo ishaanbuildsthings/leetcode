@@ -23,6 +23,18 @@ Node blank(long long lo, long long hi) {
     // return 0;  // (the max of elements that are all 0)
 }
 
+// ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+// What you pass to firstFailRight / firstFailLeft as x (e.g. long long, pair, struct, ...).
+using OkArg = long long;
+
+// The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+// firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a
+// bound, a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+bool ok(const Node& node, const OkArg& x) {
+    // return node < x;  // (every a[i] so far is < x: the walks stop at the first a[i] >= x)
+}
+// ---- end of walks ----
+
 struct DynamicSeg {
     long long lo, hi;
     vector<Node> t;
@@ -87,4 +99,73 @@ struct DynamicSeg {
 
     // the Node of the whole array
     Node rangeQueryAll() { return t[root]; }
+
+    // ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    // Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    // O(log U) calls to ok, combine and blank.
+    //
+    // Both return an index, never a Node or a value:
+    //   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or hi + 1 if there's none
+    //   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or lo - 1 if there's none
+    // You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    // or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    //
+    // There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    // while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    // count already is seen plus the next piece, and ok is just:
+    //     return node.cnt < x;  (cnt: whatever field of your Node counts them, x: the k)
+    //
+    // With the example ok above:
+    //   seg.firstFailRight(l, x)  the first i >= l with a[i] >= x (hi + 1 if none)
+    //   seg.firstFailLeft(r, x)   the last i <= r with a[i] >= x (lo - 1 if none)
+    //
+    // the first i >= l where ok(rangeQuery(l, i), x) is false, or hi + 1; needs lo <= l <= hi, else out_of_range
+    long long firstFailRight(long long l, const OkArg& x) {
+        if (l < lo || l > hi) throw out_of_range("firstFailRight: needs lo <= l <= hi");
+        Node acc;  // the Node of everything absorbed so far, a[l..] (got: there is some yet)
+        bool got = false;
+        return walkRight(root, lo, hi, l, x, acc, got);
+    }
+
+    // the last i <= r where ok(rangeQuery(i, r), x) is false, or lo - 1; needs lo <= r <= hi, else out_of_range
+    long long firstFailLeft(long long r, const OkArg& x) {
+        if (r < lo || r > hi) throw out_of_range("firstFailLeft: needs lo <= r <= hi");
+        Node acc;  // the Node of everything absorbed so far, a[..r] (got: there is some yet)
+        bool got = false;
+        return walkLeft(root, lo, hi, r, x, acc, got);
+    }
+
+    // node k covers nl..nr (k = 0: never touched, every element there still blank)
+    long long walkRight(int k, long long nl, long long nr, long long l, const OkArg& x, Node& acc, bool& got) {
+        if (nr < l) return hi + 1;  // all of it before l
+        if (l <= nl) {  // all of it in range: absorb it whole if ok still holds
+            Node node = at(k, nl, nr);
+            Node cand = got ? combine(acc, node) : node;
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return hi + 1;
+            }
+            if (nl == nr) return nl;  // a single element, and ok fails on it
+        }
+        long long m = mid(nl, nr);  // cut by l, or ok fails somewhere inside: the left half first
+        long long i = walkRight(L[k], nl, m, l, x, acc, got);
+        return i <= hi ? i : walkRight(R[k], m + 1, nr, l, x, acc, got);
+    }
+
+    long long walkLeft(int k, long long nl, long long nr, long long r, const OkArg& x, Node& acc, bool& got) {
+        if (nl > r) return lo - 1;  // all of it past r
+        if (nr <= r) {  // all of it in range: absorb it whole if ok still holds
+            Node node = at(k, nl, nr);
+            Node cand = got ? combine(node, acc) : node;
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return lo - 1;
+            }
+            if (nl == nr) return nl;  // a single element, and ok fails on it
+        }
+        long long m = mid(nl, nr);  // cut by r, or ok fails somewhere inside: the right half first
+        long long i = walkLeft(R[k], m + 1, nr, r, x, acc, got);
+        return i >= lo ? i : walkLeft(L[k], nl, m, r, x, acc, got);
+    }
+    // ---- end of walks ----
 };

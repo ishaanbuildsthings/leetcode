@@ -527,7 +527,8 @@ STR_STUBS = {
     "": ('    // return "tot=" + to_string(node.tot) + " mn=" + to_string(node.mn);\n    return "?";\n',
          '    // return "add=" + to_string(tag.add);\n    return "?";\n'),
     "complex": ('    // string res = "len=" + to_string(node.len) + " letters:";\n'
-                '    // for (int c = 0; c < 26; c++) if (node.cnt[c]) res += " " + string(1, char(\'a\' + c)) + "=" + to_string(node.cnt[c]);\n'
+                '    // for (int c = 0; c < 26; c++) if (node.cnt[c])\n'
+                '    //     res += " " + string(1, char(\'a\' + c)) + "=" + to_string(node.cnt[c]);\n'
                 '    // return res;\n    return "?";\n',
                 '    // return "assign=" + to_string(tag.assign) + " letter=" + string(1, tag.letter) + " shift=" + to_string(tag.shift);\n    return "?";\n'),
 }
@@ -543,28 +544,188 @@ def str_stubs(level, lazy):
     return out
 
 
+# ---- the walks (firstFailRight / firstFailLeft), when the normal file has them: its doc, then the recursive code
+
+
+def walk_doc(text, lang):
+    """the normal file's walks doc (start marker through the examples), or None when it has no walks"""
+    mark = "#" if lang == "py" else "//"
+    start = f"    {mark} ---- walks"
+    if start not in text:
+        return None
+    a = text.index(start)
+    b = text.index(f"    {mark} the first i >= l where ok(rangeQuery(l, i), x) is false", a)
+    return text[a:b]
+
+
+PY_WALKS = """    # the first i >= l where ok(rangeQuery(l, i), x) is false, or n; needs 0 <= l < n, else IndexError
+    def firstFailRight(self, l, x):
+        if not 0 <= l < self.n:
+            raise IndexError("firstFailRight: needs 0 <= l < n")
+        self._acc = None  # the Node of everything absorbed so far, a[l..]; None until the first piece
+        res = self._firstFailRight(1, 0, self.n - 1, l, x)
+        self._show(f"firstFailRight({l}) -> {res}")
+        return res
+
+    # the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < n, else IndexError
+    def firstFailLeft(self, r, x):
+        if not 0 <= r < self.n:
+            raise IndexError("firstFailLeft: needs 0 <= r < n")
+        self._acc = None  # the Node of everything absorbed so far, a[..r]; None until the first piece
+        res = self._firstFailLeft(1, 0, self.n - 1, r, x)
+        self._show(f"firstFailLeft({r}) -> {res}")
+        return res
+
+    def _firstFailRight(self, nodeI, tl, tr, l, x):
+        if tr < l:
+            self._trace(nodeI, tl, tr, "all of it before l: skip")
+            return self.n
+        if l <= tl:
+            node = self.tree[nodeI]
+            cand = node if self._acc is None else self.combine(self._acc, node)
+            if ok(cand, x):
+                self._acc = cand
+                self._trace(nodeI, tl, tr, f"ok holds on {nodeStr(cand)}: absorb all of it")
+                return self.n
+            if tl == tr:
+                self._trace(nodeI, tl, tr, f"ok fails on {nodeStr(cand)}: the answer is {tl}")
+                return tl
+            self._trace(nodeI, tl, tr, f"ok fails on {nodeStr(cand)}: look inside, the left half first")
+        else:
+            self._trace(nodeI, tl, tr, "cut by l: look inside, the left half first")
+PUSH        tm = (tl + tr) // 2
+        i = self._firstFailRight(2 * nodeI, tl, tm, l, x)
+        return i if i < self.n else self._firstFailRight(2 * nodeI + 1, tm + 1, tr, l, x)
+
+    def _firstFailLeft(self, nodeI, tl, tr, r, x):
+        if tl > r:
+            self._trace(nodeI, tl, tr, "all of it past r: skip")
+            return -1
+        if tr <= r:
+            node = self.tree[nodeI]
+            cand = node if self._acc is None else self.combine(node, self._acc)
+            if ok(cand, x):
+                self._acc = cand
+                self._trace(nodeI, tl, tr, f"ok holds on {nodeStr(cand)}: absorb all of it")
+                return -1
+            if tl == tr:
+                self._trace(nodeI, tl, tr, f"ok fails on {nodeStr(cand)}: the answer is {tl}")
+                return tl
+            self._trace(nodeI, tl, tr, f"ok fails on {nodeStr(cand)}: look inside, the right half first")
+        else:
+            self._trace(nodeI, tl, tr, "cut by r: look inside, the right half first")
+PUSH        tm = (tl + tr) // 2
+        i = self._firstFailLeft(2 * nodeI + 1, tm + 1, tr, r, x)
+        return i if i >= 0 else self._firstFailLeft(2 * nodeI, tl, tm, r, x)
+"""
+
+CPP_WALKS = """    // the first i >= l where ok(rangeQuery(l, i), x) is false, or n; needs 0 <= l < n, else out_of_range
+    int firstFailRight(int l, const OkArg& x) {
+        if (l < 0 || l >= n) throw out_of_range("firstFailRight: needs 0 <= l < n");
+        Node acc;  // the Node of everything absorbed so far, a[l..] (got: there is some yet)
+        bool got = false;
+        int res = _firstFailRight(1, 0, n - 1, l, x, acc, got);
+        _show("firstFailRight(" + to_string(l) + ") -> " + to_string(res));
+        return res;
+    }
+
+    // the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < n, else out_of_range
+    int firstFailLeft(int r, const OkArg& x) {
+        if (r < 0 || r >= n) throw out_of_range("firstFailLeft: needs 0 <= r < n");
+        Node acc;  // the Node of everything absorbed so far, a[..r] (got: there is some yet)
+        bool got = false;
+        int res = _firstFailLeft(1, 0, n - 1, r, x, acc, got);
+        _show("firstFailLeft(" + to_string(r) + ") -> " + to_string(res));
+        return res;
+    }
+
+    int _firstFailRight(int nodeI, int tl, int tr, int l, const OkArg& x, Node& acc, bool& got) {
+        if (tr < l) {
+            _trace(nodeI, tl, tr, "all of it before l: skip");
+            return n;
+        }
+        if (l <= tl) {
+            Node cand = got ? combine(acc, tree[nodeI]) : tree[nodeI];
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                _trace(nodeI, tl, tr, "ok holds on " + nodeStr(cand) + ": absorb all of it");
+                return n;
+            }
+            if (tl == tr) {
+                _trace(nodeI, tl, tr, "ok fails on " + nodeStr(cand) + ": the answer is " + to_string(tl));
+                return tl;
+            }
+            _trace(nodeI, tl, tr, "ok fails on " + nodeStr(cand) + ": look inside, the left half first");
+        } else {
+            _trace(nodeI, tl, tr, "cut by l: look inside, the left half first");
+        }
+PUSH        int tm = (tl + tr) / 2;
+        int i = _firstFailRight(2 * nodeI, tl, tm, l, x, acc, got);
+        return i < n ? i : _firstFailRight(2 * nodeI + 1, tm + 1, tr, l, x, acc, got);
+    }
+
+    int _firstFailLeft(int nodeI, int tl, int tr, int r, const OkArg& x, Node& acc, bool& got) {
+        if (tl > r) {
+            _trace(nodeI, tl, tr, "all of it past r: skip");
+            return -1;
+        }
+        if (tr <= r) {
+            Node cand = got ? combine(tree[nodeI], acc) : tree[nodeI];
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                _trace(nodeI, tl, tr, "ok holds on " + nodeStr(cand) + ": absorb all of it");
+                return -1;
+            }
+            if (tl == tr) {
+                _trace(nodeI, tl, tr, "ok fails on " + nodeStr(cand) + ": the answer is " + to_string(tl));
+                return tl;
+            }
+            _trace(nodeI, tl, tr, "ok fails on " + nodeStr(cand) + ": look inside, the right half first");
+        } else {
+            _trace(nodeI, tl, tr, "cut by r: look inside, the right half first");
+        }
+PUSH        int tm = (tl + tr) / 2;
+        int i = _firstFailLeft(2 * nodeI + 1, tm + 1, tr, r, x, acc, got);
+        return i >= 0 ? i : _firstFailLeft(2 * nodeI, tl, tm, r, x, acc, got);
+    }
+"""
+
+
+def with_walks(tree, source, lang, lazy):
+    """the debug tree with the walks added at its end (between the same markers as the normal file's), if it has them"""
+    doc = walk_doc(source, lang)
+    if doc is None:
+        return tree
+    if lang == "py":
+        code = PY_WALKS.replace("PUSH", "        self._pushDown(nodeI, tl, tr)\n" if lazy else "")
+        return tree.rstrip("\n") + "\n\n" + doc + code + "    # ---- end of walks ----\n"
+    code = CPP_WALKS.replace("PUSH", "        _pushDown(nodeI, tl, tr);\n" if lazy else "")
+    end = tree.rindex("};")
+    return tree[:end] + "\n" + doc + code + "    // ---- end of walks ----\n" + tree[end:]
+
+
 def main():
     n = 0
     for stem, marker in (("GenericSeg", "Seg"), ("GenericLazySeg", "LazySeg")):
         lazy = "Lazy" in stem
         text = open(os.path.join(DIR, stem + ".py")).read()
         a = text.index(f"class {marker}:")
-        head = text[:a].replace(f"generic/{stem}.py", f"generic/{stem}.debug.py")
+        head = text[:a].replace(f"generic-seg-trees/{stem}.py", f"generic-seg-trees/{stem}.debug.py")
         top = head.index("# e.g.")
         first = head.index("def leaf(")
         strs = ('# how a node prints in the debug output\ndef nodeStr(node: Node) -> str:\n    # return f"tot={node[0]} mn={node[1]}"\n    return str(node)\n\n\n' +
                 ('# how a tag prints in the debug output\ndef tagStr(tag: Tag) -> str:\n    # return f"add={tag}"\n    return str(tag)\n\n\n' if lazy else ""))
         head = head[:first] + strs + head[first:]
-        open(os.path.join(DIR, stem + ".debug.py"), "w").write(head[:top] + PY_HEAD.rstrip("\n") + "\n\n" + head[top:] + (PY_LAZY if lazy else PY_SEG))
+        open(os.path.join(DIR, stem + ".debug.py"), "w").write(head[:top] + PY_HEAD.rstrip("\n") + "\n\n" + head[top:] + with_walks(PY_LAZY if lazy else PY_SEG, text, "py", lazy))
         n += 1
         for level, dot in (("", ""), ("simple", ".simple"), ("complex", ".complex")):
             text = open(os.path.join(DIR, f"{stem}{dot}.cpp")).read()
             a = text.index(f"struct {marker} {{")
-            head = text[:a].replace(f"generic/{stem}{dot}.cpp", f"generic/{stem}{dot}.debug.cpp")
+            head = text[:a].replace(f"generic-seg-trees/{stem}{dot}.cpp", f"generic-seg-trees/{stem}{dot}.debug.cpp")
             last = "using ll = long long;\n"
             top = head.index(last) + len(last)
             first = head.index("Node leaf(")
-            full = head[:top] + "\n" + CPP_HEAD.rstrip("\n") + "\n" + head[top:first] + str_stubs(level, lazy) + head[first:] + cpp_tree(lazy)
+            full = head[:top] + "\n" + CPP_HEAD.rstrip("\n") + "\n" + head[top:first] + str_stubs(level, lazy) + head[first:] + with_walks(cpp_tree(lazy), text, "cpp", lazy)
             open(os.path.join(DIR, f"{stem}{dot}.debug.cpp"), "w").write(full)
             n += 1
     print("wrote", n, "files")

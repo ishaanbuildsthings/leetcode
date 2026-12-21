@@ -52,6 +52,15 @@ def compose(old: Tag, newer: Tag) -> Tag:
     # return old + newer
     pass
 
+# ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+# The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+# firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a bound,
+# a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+def ok(node: Node, x) -> bool:
+    # return node[1] >= x  # (every a[i] so far is >= x: the walks stop at the first a[i] < x)
+    pass
+# ---- end of walks ----
+
 
 class LazySeg:
     _NO_TAG = object()  # a pending-tag slot with nothing pending (so any tag value works, None too)
@@ -227,3 +236,89 @@ class LazySeg:
             raise IndexError("rangeUpdate: needs 0 <= l <= r < n")
         self._rangeUpdate(1, 0, self.n - 1, l, r, tag)
         self._show(f"rangeUpdate({l}, {r}, {tagStr(tag)})")
+
+    # ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    # Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    # O(log N) calls to ok and combine.
+    #
+    # Both return an index, never a Node or a value:
+    #   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or n if there's none
+    #   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or -1 if there's none
+    # You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    # or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    #
+    # There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    # while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    # count already is seen plus the next piece, and ok is just:
+    #     return node.cnt < x  (cnt: whatever field of your Node counts them, x: the k)
+    #
+    # With the example ok above:
+    #   seg.firstFailRight(l, x)  the first i >= l with a[i] < x (n if none)
+    #   seg.firstFailLeft(r, x)   the last i <= r with a[i] < x (-1 if none)
+    # Other oks for the example Node:
+    #   return node[0] <= x  (the sum so far: with every a[i] >= 0 it only grows)
+    #     j = seg.firstFailRight(l, x) - 1  the longest a[l..j] with sum <= x (j = l - 1: a[l] alone is over)
+    #     j = seg.firstFailLeft(r, x) + 1   the longest a[j..r] with sum <= x (j = r + 1: a[r] alone is over)
+    #
+    # the first i >= l where ok(rangeQuery(l, i), x) is false, or n; needs 0 <= l < n, else IndexError
+    def firstFailRight(self, l, x):
+        if not 0 <= l < self.n:
+            raise IndexError("firstFailRight: needs 0 <= l < n")
+        self._acc = None  # the Node of everything absorbed so far, a[l..]; None until the first piece
+        res = self._firstFailRight(1, 0, self.n - 1, l, x)
+        self._show(f"firstFailRight({l}) -> {res}")
+        return res
+
+    # the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < n, else IndexError
+    def firstFailLeft(self, r, x):
+        if not 0 <= r < self.n:
+            raise IndexError("firstFailLeft: needs 0 <= r < n")
+        self._acc = None  # the Node of everything absorbed so far, a[..r]; None until the first piece
+        res = self._firstFailLeft(1, 0, self.n - 1, r, x)
+        self._show(f"firstFailLeft({r}) -> {res}")
+        return res
+
+    def _firstFailRight(self, nodeI, tl, tr, l, x):
+        if tr < l:
+            self._trace(nodeI, tl, tr, "all of it before l: skip")
+            return self.n
+        if l <= tl:
+            node = self.tree[nodeI]
+            cand = node if self._acc is None else self.combine(self._acc, node)
+            if ok(cand, x):
+                self._acc = cand
+                self._trace(nodeI, tl, tr, f"ok holds on {nodeStr(cand)}: absorb all of it")
+                return self.n
+            if tl == tr:
+                self._trace(nodeI, tl, tr, f"ok fails on {nodeStr(cand)}: the answer is {tl}")
+                return tl
+            self._trace(nodeI, tl, tr, f"ok fails on {nodeStr(cand)}: look inside, the left half first")
+        else:
+            self._trace(nodeI, tl, tr, "cut by l: look inside, the left half first")
+        self._pushDown(nodeI, tl, tr)
+        tm = (tl + tr) // 2
+        i = self._firstFailRight(2 * nodeI, tl, tm, l, x)
+        return i if i < self.n else self._firstFailRight(2 * nodeI + 1, tm + 1, tr, l, x)
+
+    def _firstFailLeft(self, nodeI, tl, tr, r, x):
+        if tl > r:
+            self._trace(nodeI, tl, tr, "all of it past r: skip")
+            return -1
+        if tr <= r:
+            node = self.tree[nodeI]
+            cand = node if self._acc is None else self.combine(node, self._acc)
+            if ok(cand, x):
+                self._acc = cand
+                self._trace(nodeI, tl, tr, f"ok holds on {nodeStr(cand)}: absorb all of it")
+                return -1
+            if tl == tr:
+                self._trace(nodeI, tl, tr, f"ok fails on {nodeStr(cand)}: the answer is {tl}")
+                return tl
+            self._trace(nodeI, tl, tr, f"ok fails on {nodeStr(cand)}: look inside, the right half first")
+        else:
+            self._trace(nodeI, tl, tr, "cut by r: look inside, the right half first")
+        self._pushDown(nodeI, tl, tr)
+        tm = (tl + tr) // 2
+        i = self._firstFailLeft(2 * nodeI + 1, tm + 1, tr, r, x)
+        return i if i >= 0 else self._firstFailLeft(2 * nodeI, tl, tm, r, x)
+    # ---- end of walks ----

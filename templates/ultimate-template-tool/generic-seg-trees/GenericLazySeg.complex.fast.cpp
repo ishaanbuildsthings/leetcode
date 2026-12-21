@@ -77,6 +77,20 @@ LEETCODE_NO_SANITIZE Tag compose(Tag old, const Tag& newer) {
     // return old;
 }
 
+// ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+// What you pass to firstFailRight / firstFailLeft as x (e.g. long long, pair, struct, ...).
+using OkArg = pair<char, int>;  // (the letter, k)
+
+// The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+// firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a
+// bound, a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+// node.cnt[c] counts letter c over the whole range from l, so it already is the seen counter a walk written by
+// hand keeps (seen += cnt for each whole node it skips): nothing to carry.
+bool ok(const Node& node, const OkArg& x) {
+    // return node.cnt[x.first - 'a'] < x.second;  // (fewer than k so far: the walks stop at the k-th)
+}
+// ---- end of walks ----
+
 // A vector whose [] and size() always inline, even with sanitizers skipped (libstdc++ only; elsewhere a plain vector)
 template <typename U>
 struct HotVector : vector<U> {
@@ -198,4 +212,76 @@ struct LazySeg {
             if (((r >> i) << i) != r) pull((r - 1) >> i);
         }
     }
+
+    // ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    // Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    // O(log N) calls to ok and combine.
+    //
+    // Both return an index, never a Node or a value:
+    //   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or n if there's none
+    //   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or -1 if there's none
+    // You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    // or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    //
+    // There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    // while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    // count already is seen plus the next piece, and ok is just:
+    //     return node.cnt < x;  (cnt: whatever field of your Node counts them, x: the k)
+    //
+    // With the example ok above:
+    //   seg.firstFailRight(l, {'e', k})  the k-th 'e' at or after l (n if none)
+    //   seg.firstFailLeft(r, {'e', k})   the k-th 'e' at or before r, counting leftward (-1 if none)
+    // Other oks for the example Node:
+    //   for (int c = 0; c < 26; c++) if (!node.cnt[c]) return true; return false;  (a letter is still missing)
+    //     seg.firstFailRight(l, x)  the first i >= l where a[l..i] holds every letter, x unused (n if none)
+    //
+    // the first i >= l where ok(rangeQuery(l, i), x) is false, or n; needs 0 <= l < n, else out_of_range
+    LEETCODE_NO_SANITIZE int firstFailRight(int l, const OkArg& x) {
+        if (l < 0 || l >= n) throw out_of_range("firstFailRight: needs 0 <= l < n");
+        Node acc;  // the Node of everything absorbed so far, a[l..] (got: there is some yet)
+        bool got = false;
+        return walkRight(1, 0, cap - 1, l, x, acc, got);
+    }
+
+    // the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < n, else out_of_range
+    LEETCODE_NO_SANITIZE int firstFailLeft(int r, const OkArg& x) {
+        if (r < 0 || r >= n) throw out_of_range("firstFailLeft: needs 0 <= r < n");
+        Node acc;  // the Node of everything absorbed so far, a[..r] (got: there is some yet)
+        bool got = false;
+        return walkLeft(1, 0, cap - 1, r, x, acc, got);
+    }
+
+    // node k covers nl..nr
+    LEETCODE_NO_SANITIZE int walkRight(int k, int nl, int nr, int l, const OkArg& x, Node& acc, bool& got) {
+        if (nr < l || !has[k]) return n;  // all of it before l, or all of it padding past n
+        if (l <= nl) {  // all of it in range: absorb it whole if ok still holds
+            Node cand = got ? combine(acc, t[k]) : t[k];
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return n;
+            }
+            if (nl == nr) return nl;  // a single element, and ok fails on it
+        }
+        push(k);
+        int m = (nl + nr) / 2;  // cut by l, or ok fails somewhere inside: the left half first
+        int i = walkRight(2 * k, nl, m, l, x, acc, got);
+        return i < n ? i : walkRight(2 * k + 1, m + 1, nr, l, x, acc, got);
+    }
+
+    LEETCODE_NO_SANITIZE int walkLeft(int k, int nl, int nr, int r, const OkArg& x, Node& acc, bool& got) {
+        if (nl > r) return -1;  // all of it past r (the padding too)
+        if (nr <= r) {  // all of it in range: absorb it whole if ok still holds
+            Node cand = got ? combine(t[k], acc) : t[k];
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return -1;
+            }
+            if (nl == nr) return nl;  // a single element, and ok fails on it
+        }
+        push(k);
+        int m = (nl + nr) / 2;  // cut by r, or ok fails somewhere inside: the right half first
+        int i = walkLeft(2 * k + 1, m + 1, nr, r, x, acc, got);
+        return i >= 0 ? i : walkLeft(2 * k, nl, m, r, x, acc, got);
+    }
+    // ---- end of walks ----
 };

@@ -11,11 +11,10 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATES = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))  # (templates/: the generic seg trees stay beside the hand-written ones)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "set-tests", "generators"))
 from gen_sets import FAST_POOL_NOTE, FAST_VECTOR_PRELUDE, check_finished, must_replace  # noqa: E402
 
-DIR = os.environ.get("GENERIC_DIR") or os.path.join(TEMPLATES, "segment-trees", "generic")
+DIR = os.environ.get("GENERIC_DIR") or os.path.join(os.path.dirname(os.path.dirname(HERE)), "generic-seg-trees")
 TREES = ("LazyDynamicSeg", "DynamicSeg", "LazySeg", "Seg", "SparseTable", "PersistentLazyTreap", "PersistentTreap", "LazyTreap", "Treap")
 
 MACRO, HOT = FAST_VECTOR_PRELUDE.split("// A vector whose")

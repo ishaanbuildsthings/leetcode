@@ -169,6 +169,10 @@ export type FillIn = {
   reverseKey?: string;
   // there's a recursive version that prints the tree after every operation (file[.level].debug.*): a version option
   debugToggle?: boolean;
+  // every version of the file has walks in two blocks between marker lines (the generic seg trees: the ok stub you
+  // fill in, and firstFailRight / firstFailLeft at the tree's end). A checkbox, off by default and remembered, keeps
+  // them and lists these ops; unticked, both blocks are cut from the code shown and copied
+  walks?: [string, string][];
   // there's a C++ fast version (file[.level][.norev].fast.cpp): a version option, and what its panel says
   fast?: FastInfo;
   // another version behind a checkbox, on the card and by the ops in its drawer (off on every page load, not
@@ -211,6 +215,13 @@ function useStoredFlag(key: string): [boolean, (on: boolean) => void] {
 const withVariant = (f: FillIn, on: boolean): FillIn => (on && f.variant ? { ...f, ...f.variant.on } : f);
 
 const REVERSE_STORAGE_KEY = "templatePicker.withReverse";
+const WALKS_STORAGE_KEY = "templatePicker.withWalks";
+
+// a walks block (FillIn.walks): its start marker line through its end marker line, with the blank line before it
+const WALKS_BLOCK = /\n\n?[ \t]*(?:#|\/\/) ---- walks: [\s\S]*?(?:#|\/\/) ---- end of walks ----\n/g;
+const WALKS_MARKER = /^[ \t]*(?:#|\/\/) ---- (?:walks: .*|end of walks) ----\n/gm;
+// the file with its walks (just the marker lines gone), or without them (both blocks gone)
+const keepOrCutWalks = (code: string, keep: boolean) => (keep ? code.replace(WALKS_MARKER, "") : code.replace(WALKS_BLOCK, "\n"));
 
 // the C++ example levels of a fill-in template, and the file each one is (basic is the plain file)
 const CPP_LEVELS = [
@@ -854,6 +865,7 @@ export function FillInDrawer({
   const lang = langs.includes(preferred) ? preferred : langs[0];
   const [level, setLevel] = useState<CppLevel>("basic");
   const [withReverse, chooseReverse] = useStoredFlag(base.reverseKey ?? REVERSE_STORAGE_KEY);
+  const [withWalks, chooseWalks] = useStoredFlag(WALKS_STORAGE_KEY);
   const [version, setVersion] = useState<GenericVersion>("default");
   const [variantOn, chooseVariant] = usePageFlag(base.variant?.storageKey ?? "");
   const fillIn = withVariant(base, variantOn);
@@ -869,12 +881,16 @@ export function FillInDrawer({
   const activeVersion = versions.some((v) => v.id === version) ? version : "default";
   const versionSuffix = activeVersion === "default" ? "" : `.${activeVersion}`;
   const fileName = `${fillIn.file}${suffix}${noRev}${versionSuffix}.${lang}`;
-  const ops = noRev ? fillIn.ops.filter(([op]) => !op.startsWith("rangeReverse")) : fillIn.ops;
+  const ops = [
+    ...(noRev ? fillIn.ops.filter(([op]) => !op.startsWith("rangeReverse")) : fillIn.ops),
+    ...(fillIn.walks && withWalks ? fillIn.walks : []),
+  ];
   const url = codeUrl(catalog, fillIn.folder, fileName);
   const [loaded, setLoaded] = useState<{ url: string; code: string | null } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const raw = loaded?.url === url ? loaded.code : undefined;
-  const code = raw && fillIn.transform ? fillIn.transform(raw) : raw;
+  const shaped = raw && fillIn.walks ? keepOrCutWalks(raw, withWalks) : raw;
+  const code = shaped && fillIn.transform ? fillIn.transform(shaped) : shaped;
   // how to construct it, read from the code on show (so every example level and version gets its own line)
   const construct = code ? fillInConstruct(code, lang, fillIn.ops) : null;
   const [reference, setReference] = useState<FillIn | null>(null);
@@ -980,7 +996,7 @@ export function FillInDrawer({
         <div className="min-h-0 flex-1 overflow-y-auto">
           {activeVersion === "fast" && <FastPanel info={fillIn.fast!} />}
           {/* every op is there whatever you need, so all of them are highlighted (nothing to list: no box at all) */}
-          {(ops.length > 0 || fillIn.reverseToggle || fillIn.variant || fillIn.note || (lang === "cpp" && fillIn.cppNote)) && (
+          {(ops.length > 0 || fillIn.reverseToggle || fillIn.walks || fillIn.variant || fillIn.note || (lang === "cpp" && fillIn.cppNote)) && (
           <div className="border-b border-border px-4 py-3 text-xs">
             <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
               {ops.map(([op, cost], i) =>
@@ -1000,7 +1016,7 @@ export function FillInDrawer({
                 ),
               )}
             </div>
-            {(fillIn.reverseToggle || fillIn.variant) && (
+            {(fillIn.reverseToggle || fillIn.walks || fillIn.variant) && (
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 {fillIn.reverseToggle && (
                   <label
@@ -1009,6 +1025,15 @@ export function FillInDrawer({
                   >
                     <input type="checkbox" checked={withReverse} onChange={(e) => chooseReverse(e.target.checked)} className="accent-primary" />
                     {fillIn.reverseLabel ? <span>{fillIn.reverseLabel}</span> : <span className="font-mono">rangeReverse</span>}
+                  </label>
+                )}
+                {fillIn.walks && (
+                  <label
+                    title="Walks: firstFailRight(l, x) / firstFailLeft(r, x), the first index where ok(the combined Node of the range so far, x) turns false. You fill in ok at the top, like combine"
+                    className="flex w-fit cursor-pointer items-center gap-1.5 text-foreground"
+                  >
+                    <input type="checkbox" checked={withWalks} onChange={(e) => chooseWalks(e.target.checked)} className="accent-primary" />
+                    <span className="font-mono">firstFail walks</span>
                   </label>
                 )}
                 {base.variant && (

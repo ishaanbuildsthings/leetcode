@@ -77,6 +77,20 @@ LEETCODE_NO_SANITIZE Tag compose(Tag old, const Tag& newer) {
     // return old;
 }
 
+// ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+// What you pass to firstFailRight / firstFailLeft as x (e.g. long long, pair, struct, ...).
+using OkArg = pair<char, int>;  // (the letter, k)
+
+// The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+// firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a
+// bound, a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+// node.cnt[c] counts letter c over the whole range from l, so it already is the seen counter a walk written by
+// hand keeps (seen += cnt for each whole node it skips): nothing to carry.
+bool ok(const Node& node, const OkArg& x) {
+    // return node.cnt[x.first - 'a'] < x.second;  // (fewer than k so far: the walks stop at the k-th)
+}
+// ---- end of walks ----
+
 // A vector whose [] and size() always inline, even with sanitizers skipped (libstdc++ only; elsewhere a plain vector)
 template <typename U>
 struct HotVector : vector<U> {
@@ -380,4 +394,111 @@ struct PersistentLazyTreap {
         root = 0;
         return {wrap(a), wrap(b), wrap(c)};
     }
+
+    // ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    // Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    // O(log N) expected calls to ok and combine; makes no copies.
+    //
+    // Both return an index, never a Node or a value:
+    //   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or size() if there's none
+    //   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or -1 if there's none
+    // You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    // or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    //
+    // There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    // while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    // count already is seen plus the next piece, and ok is just:
+    //     return node.cnt < x;  (cnt: whatever field of your Node counts them, x: the k)
+    //
+    // With the example ok above:
+    //   tr.firstFailRight(l, {'e', k})  the k-th 'e' at or after l (size() if none)
+    //   tr.firstFailLeft(r, {'e', k})   the k-th 'e' at or before r, counting leftward (-1 if none)
+    // Other oks for the example Node:
+    //   for (int c = 0; c < 26; c++) if (!node.cnt[c]) return true; return false;  (a letter is still missing)
+    //     tr.firstFailRight(l, x)  the first i >= l where a[l..i] holds every letter, x unused (size() if none)
+    //
+    // the first i >= l where ok(rangeQuery(l, i), x) is false, or size(); needs 0 <= l < size(), else out_of_range
+    LEETCODE_NO_SANITIZE long long firstFailRight(long long l, const OkArg& x) {
+        if (l < 0 || l >= size()) throw out_of_range("firstFailRight: needs 0 <= l < size()");
+        Node acc;  // the Node of everything absorbed so far, a[l..] (got: there is some yet)
+        bool got = false;
+        return walkRight(root, l, nullptr, x, acc, got);
+    }
+
+    // the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < size(), else out_of_range
+    LEETCODE_NO_SANITIZE long long firstFailLeft(long long r, const OkArg& x) {
+        if (r < 0 || r >= size()) throw out_of_range("firstFailLeft: needs 0 <= r < size()");
+        Node acc;  // the Node of everything absorbed so far, a[..r] (got: there is some yet)
+        bool got = false;
+        return walkLeft(root, r, nullptr, x, acc, got);
+    }
+
+    // the first fail among t's items from its item s on (s <= 0: all of them), counted inside t; t's size if none.
+    // t is read with a tag (g, or none) pending from above, like rq (makes no copies)
+    LEETCODE_NO_SANITIZE static long long walkRight(int t, long long s, const Tag* g, const OkArg& x, Node& acc,
+        bool& got) {
+        const Item& it = nd[t];
+        if (!t || s >= it.sz) return it.sz;  // empty, or all of it before l
+        if (s <= 0) {  // all of it in range: absorb it whole if ok still holds
+            Node whole = it.agg;
+            if (g) whole = apply(whole, *g);
+            Node cand = got ? combine(acc, whole) : whole;
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return it.sz;
+            }
+        }
+        // the children's pending: x's own tag, then the one from above
+        Tag both;
+        const Tag* cg = g;
+        if (it.tagged) cg = g ? &(both = compose(it.lz, *g)) : &it.lz;
+        int A = it.L, B = it.R;
+        long long ls = nd[A].sz;
+        if (s < ls) {  // the left part first
+            long long i = walkRight(A, s, cg, x, acc, got);
+            if (i < ls) return i;
+        }
+        if (s <= ls) {  // then t's own item
+        Node me = g ? apply(it.self, *g) : it.self;
+            Node cand = got ? combine(acc, me) : me;
+            if (!ok(cand, x)) return ls;
+            acc = cand, got = true;
+        }
+        return ls + 1 + walkRight(B, s - ls - 1, cg, x, acc, got);
+    }
+
+    // the first fail going left among t's items from its item e down (e >= size - 1: all of them); -1 if none.
+    // t is read with a tag (g, or none) pending from above, like rq (makes no copies)
+    LEETCODE_NO_SANITIZE static long long walkLeft(int t, long long e, const Tag* g, const OkArg& x, Node& acc,
+        bool& got) {
+        const Item& it = nd[t];
+        if (!t || e < 0) return -1;  // empty, or all of it past r
+        if (e >= it.sz - 1) {  // all of it in range: absorb it whole if ok still holds
+            Node whole = it.agg;
+            if (g) whole = apply(whole, *g);
+            Node cand = got ? combine(whole, acc) : whole;
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return -1;
+            }
+        }
+        // the children's pending: x's own tag, then the one from above
+        Tag both;
+        const Tag* cg = g;
+        if (it.tagged) cg = g ? &(both = compose(it.lz, *g)) : &it.lz;
+        int A = it.L, B = it.R;
+        long long ls = nd[A].sz;
+        if (e > ls) {  // the right part first
+            long long i = walkLeft(B, e - ls - 1, cg, x, acc, got);
+            if (i >= 0) return ls + 1 + i;
+        }
+        if (e >= ls) {  // then t's own item
+        Node me = g ? apply(it.self, *g) : it.self;
+            Node cand = got ? combine(me, acc) : me;
+            if (!ok(cand, x)) return ls;
+            acc = cand, got = true;
+        }
+        return walkLeft(A, e, cg, x, acc, got);
+    }
+    // ---- end of walks ----
 };

@@ -24,6 +24,15 @@ def blank(lo: int, hi: int) -> Node:
     # return (0, 0)
     pass
 
+# ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+# The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+# firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a bound,
+# a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+def ok(node: Node, x) -> bool:
+    # return node[1] >= x  # (every a[i] so far is >= x: the walks stop at the first a[i] < x)
+    pass
+# ---- end of walks ----
+
 
 class DynamicSeg:
     # indices lo..hi (e.g. 0..10**18, negative is fine), every element starting as blank says; needs lo <= hi
@@ -94,3 +103,78 @@ class DynamicSeg:
     # the node of the whole array
     def rangeQueryAll(self):
         return self.t[1]
+
+    # ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    # Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    # O(log U) calls to ok, combine and blank.
+    #
+    # Both return an index, never a Node or a value:
+    #   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or hi + 1 if there's none
+    #   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or lo - 1 if there's none
+    # You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    # or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    #
+    # There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    # while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    # count already is seen plus the next piece, and ok is just:
+    #     return node.cnt < x  (cnt: whatever field of your Node counts them, x: the k)
+    #
+    # With the example ok above:
+    #   seg.firstFailRight(l, x)  the first i >= l with a[i] < x (hi + 1 if none)
+    #   seg.firstFailLeft(r, x)   the last i <= r with a[i] < x (lo - 1 if none)
+    # Other oks for the example Node:
+    #   return node[0] <= x  (the sum so far: with every a[i] >= 0 it only grows)
+    #     j = seg.firstFailRight(l, x) - 1  the longest a[l..j] with sum <= x (j = l - 1: a[l] alone is over)
+    #     j = seg.firstFailLeft(r, x) + 1   the longest a[j..r] with sum <= x (j = r + 1: a[r] alone is over)
+    #
+    # the first i >= l where ok(rangeQuery(l, i), x) is false, or hi + 1; needs lo <= l <= hi, else IndexError
+    def firstFailRight(self, l, x):
+        if not self.lo <= l <= self.hi:
+            raise IndexError("firstFailRight: needs lo <= l <= hi")
+        L, R, combine, none = self.L, self.R, self.combine, self.hi + 1
+        acc = None  # the Node of everything absorbed so far, a[l..]; None until the first piece
+
+        def walk(k, nl, nr):  # node k covers nl..nr (k = 0: never touched, every element there still blank)
+            nonlocal acc
+            if nr < l:  # all of it before l
+                return none
+            if l <= nl:  # all of it in range: absorb it whole if ok still holds
+                node = self._at(k, nl, nr)
+                cand = node if acc is None else combine(acc, node)
+                if ok(cand, x):
+                    acc = cand
+                    return none
+                if nl == nr:  # a single element, and ok fails on it
+                    return nl
+            m = (nl + nr) // 2  # cut by l, or ok fails somewhere inside: the left half first
+            i = walk(L[k], nl, m)
+            return i if i != none else walk(R[k], m + 1, nr)
+
+        return walk(1, self.lo, self.hi)
+
+    # the last i <= r where ok(rangeQuery(i, r), x) is false, or lo - 1; needs lo <= r <= hi, else
+    # IndexError
+    def firstFailLeft(self, r, x):
+        if not self.lo <= r <= self.hi:
+            raise IndexError("firstFailLeft: needs lo <= r <= hi")
+        L, R, combine, none = self.L, self.R, self.combine, self.lo - 1
+        acc = None  # the Node of everything absorbed so far, a[..r]; None until the first piece
+
+        def walk(k, nl, nr):  # node k covers nl..nr (k = 0: never touched, every element there still blank)
+            nonlocal acc
+            if nl > r:  # all of it past r
+                return none
+            if nr <= r:  # all of it in range: absorb it whole if ok still holds
+                node = self._at(k, nl, nr)
+                cand = node if acc is None else combine(node, acc)
+                if ok(cand, x):
+                    acc = cand
+                    return none
+                if nl == nr:  # a single element, and ok fails on it
+                    return nl
+            m = (nl + nr) // 2  # cut by r, or ok fails somewhere inside: the right half first
+            i = walk(R[k], m + 1, nr)
+            return i if i != none else walk(L[k], nl, m)
+
+        return walk(1, self.lo, self.hi)
+    # ---- end of walks ----

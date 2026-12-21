@@ -50,6 +50,18 @@ Tag compose(Tag old, const Tag& newer) {
     // return old;
 }
 
+// ---- walks: ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----
+// What you pass to firstFailRight / firstFailLeft as x (e.g. long long, pair, struct, ...).
+using OkArg = long long;
+
+// The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for
+// firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the walk (a
+// bound, a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.
+bool ok(const Node& node, const OkArg& x) {
+    // return node.mn >= x;  // (every a[i] so far is >= x: the walks stop at the first a[i] < x)
+}
+// ---- end of walks ----
+
 struct LazyTreap {
     struct Item {
         Node self, agg; // a[i] alone, and its subtree
@@ -303,4 +315,93 @@ struct LazyTreap {
         if (l < 0 || r >= size() || l > r) throw out_of_range("rangeRotateRight: needs 0 <= l <= r < size()");
         rangeRotateLeft(l, r, -k);
     }
+
+    // ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
+    // Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
+    // O(log N) expected calls to ok and combine.
+    //
+    // Both return an index, never a Node or a value:
+    //   firstFailRight(l, x)  the first i >= l where ok(rangeQuery(l, i), x) is false, or size() if there's none
+    //   firstFailLeft(r, x)   the last i <= r where ok(rangeQuery(i, r), x) is false, or -1 if there's none
+    // You get l (or r) back when ok already fails on that one element. ok holds on everything before the answer (i - 1
+    // or i + 1 is the last good end; that's l - 1 or r + 1, an empty range, when you got l or r back).
+    //
+    // There's no counter to keep. A walk written by hand for the k-th one from l keeps one: seen = 0, skip a whole node
+    // while seen + (its count) < k, then seen += (its count). The node ok gets is everything from l combined, so its
+    // count already is seen plus the next piece, and ok is just:
+    //     return node.cnt < x;  (cnt: whatever field of your Node counts them, x: the k)
+    //
+    // With the example ok above:
+    //   tr.firstFailRight(l, x)  the first i >= l with a[i] < x (size() if none)
+    //   tr.firstFailLeft(r, x)   the last i <= r with a[i] < x (-1 if none)
+    // Other oks for the example Node:
+    //   return node.tot <= x;  (the sum so far: with every a[i] >= 0 it only grows)
+    //     j = tr.firstFailRight(l, x) - 1  the longest a[l..j] with sum <= x (j = l - 1: a[l] alone is over)
+    //     j = tr.firstFailLeft(r, x) + 1   the longest a[j..r] with sum <= x (j = r + 1: a[r] alone is over)
+    //
+    // the first i >= l where ok(rangeQuery(l, i), x) is false, or size(); needs 0 <= l < size(), else out_of_range
+    int firstFailRight(int l, const OkArg& x) {
+        if (l < 0 || l >= size()) throw out_of_range("firstFailRight: needs 0 <= l < size()");
+        Node acc;  // the Node of everything absorbed so far, a[l..] (got: there is some yet)
+        bool got = false;
+        return walkRight(root, l, x, acc, got);
+    }
+
+    // the last i <= r where ok(rangeQuery(i, r), x) is false, or -1; needs 0 <= r < size(), else out_of_range
+    int firstFailLeft(int r, const OkArg& x) {
+        if (r < 0 || r >= size()) throw out_of_range("firstFailLeft: needs 0 <= r < size()");
+        Node acc;  // the Node of everything absorbed so far, a[..r] (got: there is some yet)
+        bool got = false;
+        return walkLeft(root, r, x, acc, got);
+    }
+
+    // the first fail among t's items from its item s on (s <= 0: all of them), counted inside t; t's size if none
+    static int walkRight(int t, int s, const OkArg& x, Node& acc, bool& got) {
+        int sz = nd[t].sz;
+        if (!t || s >= sz) return sz;  // empty, or all of it before l
+        if (s <= 0) {  // all of it in range: absorb it whole if ok still holds
+            Node cand = got ? combine(acc, nd[t].agg) : nd[t].agg;
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return sz;
+            }
+        }
+        push(t);
+        int A = nd[t].L, B = nd[t].R, ls = nd[A].sz;
+        if (s < ls) {  // the left subtree first
+            int i = walkRight(A, s, x, acc, got);
+            if (i < ls) return i;
+        }
+        if (s <= ls) {  // then t's own item
+            Node cand = got ? combine(acc, nd[t].self) : nd[t].self;
+            if (!ok(cand, x)) return ls;
+            acc = cand, got = true;
+        }
+        return ls + 1 + walkRight(B, s - ls - 1, x, acc, got);
+    }
+
+    // the first fail going left among t's items from its item e down (e >= size - 1: all of them); -1 if none
+    static int walkLeft(int t, int e, const OkArg& x, Node& acc, bool& got) {
+        if (!t || e < 0) return -1;  // empty, or all of it past r
+        if (e >= nd[t].sz - 1) {  // all of it in range: absorb it whole if ok still holds
+            Node cand = got ? combine(nd[t].agg, acc) : nd[t].agg;
+            if (ok(cand, x)) {
+                acc = cand, got = true;
+                return -1;
+            }
+        }
+        push(t);
+        int A = nd[t].L, B = nd[t].R, ls = nd[A].sz;
+        if (e > ls) {  // the right subtree first
+            int i = walkLeft(B, e - ls - 1, x, acc, got);
+            if (i >= 0) return ls + 1 + i;
+        }
+        if (e >= ls) {  // then t's own item
+            Node cand = got ? combine(nd[t].self, acc) : nd[t].self;
+            if (!ok(cand, x)) return ls;
+            acc = cand, got = true;
+        }
+        return walkLeft(A, e, x, acc, got);
+    }
+    // ---- end of walks ----
 };

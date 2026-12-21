@@ -321,7 +321,46 @@ def norev_cpp(text, stem):
     }
 """ + text[b:]
         text = text.replace(", false)", ")")
-    return text
+    return norev_walks(text, "cpp", lazy)
+
+
+def norev_walks(text, lang, lazy):
+    """the persistent treaps' walks without rangeReverse: nothing is ever flipped, so the flipped argument goes"""
+    if "---- walks" not in text:
+        return text
+    a = text.index("---- walks")
+    head, w = text[:a], text[a:]
+    if lang == "py":
+        w = _rep(w, ", flipped):", "):", 0 if lazy else 2)
+        w = _rep(w, ", flipped, g):", ", g):", 2 if lazy else 0)
+        w = _rep(w, "                whole = self.reverse(P._agg[t]) if flipped else P._agg[t]\n",
+                 "                whole = P._agg[t]\n", 2)
+        w = _rep(w, "            f = flipped != P._rev[t]\n", "", 2)
+        w = _rep(w, "            A, B = (P._R[t], P._L[t]) if flipped else (P._L[t], P._R[t])\n",
+                 "            A, B = P._L[t], P._R[t]\n", 2)
+        w = re.sub(r"(walk\((?:A|B), [^,]+), f(, cg)?\)", r"\1\2)", w)
+        w = w.replace(", False, PersistentLazyTreap._NO_TAG)", ", PersistentLazyTreap._NO_TAG)").replace(", False)", ")")
+        w = w.replace("# t is read with a flip and a tag (g, or _NO_TAG) pending from above, like _rq (makes no copies)",
+                      "# t is read with a tag (g, or _NO_TAG) pending from above, like _rq (makes no copies)")
+        w = w.replace("t's size if none.\n        # t is read with a flip pending from above, like _rq (makes no copies)\n",
+                      "t's size if none\n")
+        w = w.replace("-1 if none.\n        # t is read with a flip pending from above, like _rq (makes no copies)\n",
+                      "-1 if none\n")
+    else:
+        w = _rep(w, ", bool flipped", "", 2)
+        w = _rep(w, "            Node whole = flipped ? reverse(it.agg) : it.agg;\n",
+                 "            Node whole = it.agg;\n" if lazy else "            const Node& whole = it.agg;\n", 2)
+        w = _rep(w, "        bool f = flipped ^ it.rev;\n", "", 2)
+        w = _rep(w, "        int A = flipped ? it.R : it.L, B = flipped ? it.L : it.R;\n", "        int A = it.L, B = it.R;\n", 2)
+        w = re.sub(r"(walk(?:Right|Left)\((?:A|B), [^,]+), f(, cg)?, x", r"\1\2, x", w)
+        w = w.replace(", false, nullptr, x", ", nullptr, x").replace(", false, x", ", x")
+        w = w.replace("// t is read with a flip and a tag (g, or none) pending from above, like rq (makes no copies)",
+                      "// t is read with a tag (g, or none) pending from above, like rq (makes no copies)")
+        w = w.replace("t's size if none.\n    // t is read with a flip pending from above, like rq (makes no copies)\n",
+                      "t's size if none\n")
+        w = w.replace("-1 if none.\n    // t is read with a flip pending from above, like rq (makes no copies)\n", "-1 if none\n")
+    assert "flipped" not in w and "rev" not in w.replace("reverse", "").replace("rangeRev", ""), lang
+    return head + w
 
 
 PLAIN_PY = [("    # return (v, v, v)  # (tot, the best prefix sum, the best suffix sum)\n", "    # return (v, v)  # (tot, mn)\n"),
@@ -423,7 +462,192 @@ def norev_py(text, stem):
 """
         text = text[:a] + new + text[b:]
         text = text.replace(", False, PersistentLazyTreap._NO_TAG)", ", PersistentLazyTreap._NO_TAG)").replace(", False)", ")")
+        text = norev_walks(text, "py", lazy)
     return text
+
+
+# ------------------------------------------------------------------------------------------------ walks
+# Every tree has walks (firstFailRight / firstFailLeft) in two marked blocks that the site's walks checkbox keeps or
+# cuts: the ok stub you fill in, above the tree, and the methods at the end of the tree. Each example level (and each
+# version without rangeReverse) gets an ok example and doc lines ("With the example ok above") for its own Node.
+
+WALK_START = "---- walks: "
+WALK_END = "---- end of walks ----"
+WALK_EXAMPLES_HEAD = "With the example ok above"
+TREE_NAMES = ("LazyDynamicSeg", "DynamicSeg", "LazySeg", "Seg", "SparseTable", "PersistentLazyTreap", "PersistentTreap",
+              "LazyTreap", "Treap")
+
+EVERY_LETTER_CPP = "for (int c = 0; c < 26; c++) if (!node.FIELD[c]) return true; return false;"
+# flavor -> the example ok and what to show with it:
+#   ok: (Python body, C++ body, why it holds), arg: the C++ OkArg, finds: (call, what it finds) per walk,
+#   note: lines above the C++ ok, others: (Python body, C++ body, why, [(call, what it finds)])
+WALK_FLAVORS = {
+    "totmn": dict(
+        ok=("return node[1] >= x", "return node.mn >= x;", "every a[i] so far is >= x: the walks stop at the first a[i] < x"),
+        finds=[("{v}.firstFailRight(l, x)", "the first i >= l with a[i] < x ({R} if none)"),
+               ("{v}.firstFailLeft(r, x)", "the last i <= r with a[i] < x ({L} if none)")],
+        others=[("return node[0] <= x", "return node.tot <= x;", "the sum so far: with every a[i] >= 0 it only grows",
+                 [("j = {v}.firstFailRight(l, x) - 1", "the longest a[l..j] with sum <= x (j = l - 1: a[l] alone is over)"),
+                  ("j = {v}.firstFailLeft(r, x) + 1", "the longest a[j..r] with sum <= x (j = r + 1: a[r] alone is over)")])]),
+    "mnmx": dict(
+        ok=("return node[1] <= x", "return node.mx <= x;", "every a[i] so far is <= x: the walks stop at the first a[i] > x"),
+        finds=[("{v}.firstFailRight(l, x)", "the first i >= l with a[i] > x ({R} if none)"),
+               ("{v}.firstFailLeft(r, x)", "the last i <= r with a[i] > x ({L} if none)")],
+        others=[("return node[0] >= x", "return node.mn >= x;", "every a[i] so far is >= x",
+                 [("{v}.firstFailRight(l, x)", "the first i >= l with a[i] < x ({R} if none)"),
+                  ("{v}.firstFailLeft(r, x)", "the last i <= r with a[i] < x ({L} if none)")])]),
+    "totpresuf": dict(
+        ok=("return node[0] <= x", "return node.tot <= x;", "the sum so far: with every a[i] >= 0 it only grows"),
+        finds=[("j = {v}.firstFailRight(l, x) - 1", "the longest a[l..j] with sum <= x (j = l - 1: a[l] alone is over)"),
+               ("j = {v}.firstFailLeft(r, x) + 1", "the longest a[j..r] with sum <= x (j = r + 1: a[r] alone is over)")],
+        others=[("return node[1] <= x", "return node.pre <= x;",
+                 "the best prefix sum so far never drops, negatives allowed (right walks only)",
+                 [("{v}.firstFailRight(l, x)", "the first i >= l with a[l] + ... + a[i] > x ({R} if none)")]),
+                ("return node[2] <= x", "return node.suf <= x;", "the best suffix sum, for left walks",
+                 [("{v}.firstFailLeft(r, x)", "the first i <= r, going left, with a[i] + ... + a[r] > x ({L} if none)")])]),
+    "totends": dict(
+        ok=("return node[0] <= x", "return node.tot <= x;", "the sum so far: with every a[i] >= 0 it only grows"),
+        finds=[("j = {v}.firstFailRight(l, x) - 1", "the longest a[l..j] with sum <= x (j = l - 1: a[l] alone is over)"),
+               ("j = {v}.firstFailLeft(r, x) + 1", "the longest a[j..r] with sum <= x (j = r + 1: a[r] alone is over)")],
+        others=[]),
+    "max": dict(
+        ok=(None, "return node < x;", "every a[i] so far is < x: the walks stop at the first a[i] >= x"),
+        finds=[("{v}.firstFailRight(l, x)", "the first i >= l with a[i] >= x ({R} if none)"),
+               ("{v}.firstFailLeft(r, x)", "the last i <= r with a[i] >= x ({L} if none)")],
+        others=[]),
+    "ends": dict(
+        ok=(None, "return true;", "no walk on this Node: see above"),
+        note=["The example Node (the two end values) has nothing that only grows with the range, so no ok on it stays",
+              "false once it fails. With a max Node (using Node = long long;), it would be: return node < x;"],
+        finds=[], others=[]),
+    "letters": dict(
+        arg=("pair<char, int>", "(the letter, k)"),
+        ok=(None, "return node.cnt[x.first - 'a'] < x.second;", "fewer than k so far: the walks stop at the k-th"),
+        note=["node.cnt[c] counts letter c over the whole range from l, so it already is the seen counter a walk written by",
+              "hand keeps (seen += cnt for each whole node it skips): nothing to carry."],
+        finds=[("{v}.firstFailRight(l, {{'e', k}})", "the k-th 'e' at or after l ({R} if none)"),
+               ("{v}.firstFailLeft(r, {{'e', k}})", "the k-th 'e' at or before r, counting leftward ({L} if none)")],
+        others=[(None, EVERY_LETTER_CPP.replace("FIELD", "cnt"), "a letter is still missing",
+                 [("{v}.firstFailRight(l, x)", "the first i >= l where a[l..i] holds every letter, x unused ({R} if none)")])]),
+    "seen": dict(
+        arg=("char", "(the letter)"),
+        ok=(None, "return !node.seen[x - 'a'];", "no x so far: the walks stop at the first x"),
+        finds=[("{v}.firstFailRight(l, 'e')", "the first 'e' at or after l ({R} if none)"),
+               ("{v}.firstFailLeft(r, 'e')", "the last 'e' at or before r ({L} if none)")],
+        others=[(None, EVERY_LETTER_CPP.replace("FIELD", "seen"), "a letter is still missing",
+                 [("{v}.firstFailRight(l, x)", "the first i >= l where a[l..i] holds every letter, x unused ({R} if none)")])]),
+}
+
+
+def walk_none(stem):
+    """what the walks return when ok never fails: (right, left)"""
+    return ("hi + 1", "lo - 1") if "Dynamic" in stem else ("size()", "-1") if "Treap" in stem else ("n", "-1")
+
+
+def walk_examples(lang, flavor, stem):
+    """the doc lines (comment text only) under the walks for this flavor of example Node"""
+    f, var = WALK_FLAVORS[flavor], walk_var(stem)
+    right, left = walk_none(stem)
+    py = lang == "py"
+    if not f["finds"]:
+        return [f"{WALK_EXAMPLES_HEAD}: nothing to find (see ok)."]
+
+    def calls(pairs):
+        width = max(len(c.format(v=var)) for c, _ in pairs)
+        return [f"  {c.format(v=var):<{width}}  {what.format(R=right, L=left)}" for c, what in pairs]
+
+    out = [f"{WALK_EXAMPLES_HEAD}:"] + calls(f["finds"])
+    others = [o for o in f["others"] if (o[0] if py else o[1])]
+    if others:
+        out.append("Other oks for the example Node:")
+        for pyb, cppb, why, pairs in others:
+            out += [f"  {pyb if py else cppb}  ({why})"] + ["  " + c for c in calls(pairs)]
+    return out
+
+
+def ok_stub(lang, flavor):
+    """the ok block placed above the tree (both marker lines included)"""
+    f = WALK_FLAVORS[flavor]
+    mark = "#" if lang == "py" else "//"
+    doc = ("The condition the walks test. node: the combined Node of the range a walk has grown so far (a[l..i] for "
+           "firstFailRight, a[i..r] for firstFailLeft), the same Node rangeQuery returns. x: what you passed to the "
+           "walk (a bound, a k, a budget, ...). As the range grows, ok must hold for a while and then fail for good.")
+    lines = [f"{mark} {WALK_START}ok, the condition firstFailRight / firstFailLeft test (the site's walks checkbox) ----"]
+    if lang == "cpp":
+        arg, what = f.get("arg", ("long long", ""))
+        lines += [f"{mark} What you pass to firstFailRight / firstFailLeft as x (e.g. long long, pair, struct, ...).",
+                  f"using OkArg = {arg};" + (f"  // {what}" if what else ""), ""]
+    lines += [f"{mark} {x}" for x in _wrap(doc, 120 - len(mark) - 1)]
+    lines += [f"{mark} {x}" for x in f.get("note", [])] if lang == "cpp" else []
+    body = f["ok"][0] if lang == "py" else f["ok"][1]
+    if lang == "py":
+        lines += ["def ok(node: Node, x) -> bool:", f"    # {body}  # ({f['ok'][2]})", "    pass"]
+    else:
+        lines += ["bool ok(const Node& node, const OkArg& x) {", f"    // {body}  // ({f['ok'][2]})", "}"]
+    lines.append(f"{mark} {WALK_END}")
+    return "".join(x + "\n" for x in lines)
+
+
+def _wrap(text, width):
+    out, line = [], ""
+    for w in text.split(" "):
+        if line and len(line) + 1 + len(w) > width:
+            out.append(line)
+            line = w
+        else:
+            line = f"{line} {w}" if line else w
+    return out + [line]
+
+
+def put_ok_stub(text, lang, flavor):
+    """text with this flavor's ok block above the tree (any old one dropped); unchanged when it has no walks"""
+    mark = "#" if lang == "py" else "//"
+    if f"    {mark} {WALK_START}" not in text:
+        return text
+    text = re.sub(rf"\n\n?{re.escape(mark)} {re.escape(WALK_START)}[\s\S]*?{re.escape(mark)} {re.escape(WALK_END)}\n",
+                  "\n", text)
+    tree = r"^class \w+" if lang == "py" else rf"^struct (?:{'|'.join(TREE_NAMES)}) \{{"
+    k = re.search(tree, text, re.M).start()
+    while True:  # (the comment lines right above the tree belong to it)
+        prev = text.rindex("\n", 0, k - 1) + 1
+        if not text[prev:k].startswith(mark):
+            break
+        k = prev
+    while text[k - 2:k] == "\n\n":
+        k -= 1
+    return text[:k] + "\n" + ok_stub(lang, flavor) + text[k:]
+
+
+def walk_flavor(stem, lang, level, rev):
+    """which example Node this file has"""
+    treap = "Treap" in stem
+    if level == "simple":
+        return "ends" if treap and rev else "max"
+    if level == "complex":
+        return "seen" if stem == "GenericSparseTable" else "letters"
+    if treap and not rev:
+        return "totmn"
+    if stem == "GenericSparseTable":
+        return "mnmx"
+    if treap:
+        return "totends" if "Lazy" in stem else "totpresuf"
+    return "totmn"
+
+
+def walk_var(stem):
+    return "st" if stem == "GenericSparseTable" else "tr" if "Treap" in stem else "seg"
+
+
+def swap_walk_examples(text, lang, flavor, stem):
+    """text with the walk examples and the ok stub for this flavor (unchanged when it has no walks)"""
+    mark = "#" if lang == "py" else "//"
+    head = f"    {mark} {WALK_EXAMPLES_HEAD}"
+    if head not in text:
+        return text
+    a = text.index(head)
+    b = text.index(f"\n    {mark}\n", a) + 1
+    body = "".join(f"    {mark} {line}\n" for line in walk_examples(lang, flavor, stem))
+    return put_ok_stub(text[:a] + body + text[b:], lang, flavor)
 
 
 def main():
@@ -433,18 +657,21 @@ def main():
         lazy = "Lazy" in stem
         bases = [("", base, True)]
         if stem in TREAPS:
-            nr = norev_cpp(base, stem).replace(f"generic/{stem}.cpp", f"generic/{stem}.norev.cpp")
+            nr = norev_cpp(base, stem).replace(f"generic-seg-trees/{stem}.cpp", f"generic-seg-trees/{stem}.norev.cpp")
             bases.append((".norev", nr, False))
+            nr = swap_walk_examples(nr, "cpp", walk_flavor(stem, "cpp", "basic", False), stem)
             open(os.path.join(DIR, stem + ".norev.cpp"), "w").write(nr)
             py = open(os.path.join(DIR, stem + ".py")).read()
-            open(os.path.join(DIR, stem + ".norev.py"), "w").write(
-                norev_py(py, stem).replace(f"generic/{stem}.py", f"generic/{stem}.norev.py"))
+            py = norev_py(py, stem).replace(f"generic-seg-trees/{stem}.py", f"generic-seg-trees/{stem}.norev.py")
+            py = swap_walk_examples(py, "py", walk_flavor(stem, "py", "basic", False), stem)
+            open(os.path.join(DIR, stem + ".norev.py"), "w").write(py)
             n += 2
         for tail, text0, rev in bases:
             a, b = stubs_region(text0, tree_start)
             for level, make in (("simple", simple), ("complex", complex_)):
                 text = text0[:a] + make(kind, lazy, rev) + text0[b:]
-                text = re.sub(r"generic/" + stem + r"(\.norev)?\.cpp", f"generic/{stem}.{level}{tail}.cpp", text)
+                text = swap_walk_examples(text, "cpp", walk_flavor(stem, "cpp", level, rev), stem)
+                text = re.sub(r"generic-seg-trees/" + stem + r"(\.norev)?\.cpp", f"generic-seg-trees/{stem}.{level}{tail}.cpp", text)
                 open(os.path.join(DIR, f"{stem}.{level}{tail}.cpp"), "w").write(text)
                 n += 1
     print("wrote", n, "files")
