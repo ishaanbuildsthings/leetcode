@@ -4,6 +4,9 @@ import { isBuiltFromPoints } from "./template-picker";
 export * from "./template-picker";
 
 export type OpId =
+  | "addAll"
+  | "maxPrefixSumStartingAtIdx0"
+  | "minPrefixSumStartingAtIdx0"
   | "pointGet"
   | "pointAssign"
   | "pointAdd"
@@ -265,6 +268,7 @@ export const OP_GROUPS: OpGroup[] = [
       {
         kind: "uncommon",
         ops: [
+          { id: "addAll", signature: "addAll(v)", description: "a[i] += v for every i (the whole array)" },
           { id: "rangeReplace", signature: "rangeReplace(l, r, x, y)", description: "Every a[i] = x in l..r becomes y (mass change)" },
           { id: "rangeSortAsc", signature: "rangeSortAsc(l, r)", description: "Sort l..r ascending in place" },
           { id: "rangeSortDesc", signature: "rangeSortDesc(l, r)", description: "Sort l..r descending in place" },
@@ -474,8 +478,10 @@ export const OP_GROUPS: OpGroup[] = [
         kind: "topic",
         ops: [
           { id: "maxPrefixSum", signature: "maxPrefixSum(l, r)", description: "Max of a[l] + … + a[i] over i in [l, r]" },
+          { id: "maxPrefixSumStartingAtIdx0", signature: "maxPrefixSumStartingAtIdx0()", description: "Max of a[0] + … + a[i] over every i" },
           { id: "maxSuffixSum", signature: "maxSuffixSum(l, r)", description: "Max of a[i] + … + a[r] over i in [l, r]" },
           { id: "minPrefixSum", signature: "minPrefixSum(l, r)", description: "Min of a[l] + … + a[i] over i in [l, r]" },
+          { id: "minPrefixSumStartingAtIdx0", signature: "minPrefixSumStartingAtIdx0()", description: "Min of a[0] + … + a[i] over every i" },
           { id: "minSuffixSum", signature: "minSuffixSum(l, r)", description: "Min of a[i] + … + a[r] over i in [l, r]" },
           { id: "leftmostPrefixSumGteX", signature: "leftmostPrefixSumGteX(l, r, x)", description: "First i in [l, r] with a[l] + … + a[i] ≥ x (needs a[i] ≥ 0)" },
           { id: "leftmostPrefixSumGtX", signature: "leftmostPrefixSumGtX(l, r, x)", description: "First i in [l, r] with a[l] + … + a[i] > x (needs a[i] ≥ 0)" },
@@ -707,6 +713,8 @@ export const OP_GROUPS: OpGroup[] = [
 // (persistent / nested trees), then treap-likes, then sqrt blocks.
 export const DATA_STRUCTURE_TYPES = [
   "prefix-sum",
+  // one fixed convex hull: a flat array of prefix sums plus the hull's indices
+  "convex-hull",
   "difference-array",
   "positions",
   "interval-map",
@@ -716,7 +724,11 @@ export const DATA_STRUCTURE_TYPES = [
   "seg-tree",
   "lazy-seg-tree",
   "beats",
+  // winner + melt per node: a few flat arrays, recursive
+  "kinetic-seg-tree",
   "merge-sort-tree",
+  // a hull per seg tree node (N log N points), like a merge sort tree
+  "hull-tree",
   "wavelet",
   // a few flat arrays each: lighter than any node pool or treap, but a modular multiply per point update, so a plain
   // array tree still wins a tie on point ops; Manacher first (no hashing, less memory) on an isPalindrome tie; the
@@ -746,6 +758,9 @@ export type DataStructureType = (typeof DATA_STRUCTURE_TYPES)[number];
 
 export const DATA_STRUCTURE_TYPE_LABELS: Record<DataStructureType, string> = {
   "prefix-sum": "Prefix sums",
+  "convex-hull": "Convex hull of the prefix sums",
+  "hull-tree": "Seg tree of convex hulls",
+  "kinetic-seg-tree": "Kinetic seg tree",
   "difference-array": "Difference array (sweep line)",
   "agg-deque": "Aggregate deque (two stacks)",
   positions: "Position lists",

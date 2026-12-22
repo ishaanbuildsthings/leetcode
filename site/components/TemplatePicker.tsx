@@ -373,13 +373,30 @@ function loadText(url: string): Promise<string> {
   }
   return p;
 }
+// The free-text "note:" line under a template's @complexities (e.g. what a "†" cost depends on), if it has one: shown
+// under the drawer's costs.
+function readComplexityNote(code: string): string | null {
+  let inBlock = false;
+  for (const line of code.split("\n")) {
+    const tag = line.match(/^\s*(?:#|\/\/) @([a-z-]+):/);
+    if (tag) {
+      inBlock = tag[1] === "complexities";
+      continue;
+    }
+    if (!inBlock) continue;
+    const note = line.match(/^\s*(?:#|\/\/)\s+note:\s*(.+?)\s*$/);
+    if (note) return note[1];
+    if (!/^\s*(?:#|\/\/)\s+[A-Za-z]\w*:/.test(line)) break;
+  }
+  return null;
+}
 // a cost without its amortized / expected / ? qualifiers: what a complexity cap compares
 const baseCost = (cost: string) =>
-  cost.replace(/ \?$/, "").replace(/ (amortized expected|amortized|expected)$/, "");
+  cost.replace(/ †$/, "").replace(/ \?$/, "").replace(/ (amortized expected|amortized|expected)$/, "");
 // how sure a bound is: worst case beats amortized and expected, which don't compare but both beat amortized expected
-// (and "?" is weaker still)
+// (and "?" is weaker still; a "†" bound, which only holds while a rule is kept, counts as "?" too)
 const guarantee = (cost: string) =>
-  `${/ amortized expected/.test(cost) ? "amortized expected" : / amortized/.test(cost) ? "amortized" : / expected/.test(cost) ? "expected" : "worst"}${cost.endsWith(" ?") ? "?" : ""}`;
+  `${/ amortized expected/.test(cost) ? "amortized expected" : / amortized/.test(cost) ? "amortized" : / expected/.test(cost) ? "expected" : "worst"}${/ \?( †)?$| †$/.test(cost) ? "?" : ""}`;
 const noWeaker = (s: string, m: string) => {
   const a = guarantee(s), b = guarantee(m);
   return a === b || a === "worst" || (a.startsWith("worst") && b.endsWith("?")) || (!a.endsWith("?") && b.startsWith("amortized expected"));
@@ -594,6 +611,7 @@ function CodeDrawer<V extends PickerTemplate>({
   const fileName = `${template.file}.${lang}`;
   const path = `${template.folder}/${fileName}`;
   const code = loaded?.key === path ? loaded.code : null;
+  const complexityNote = code ? readComplexityNote(code) : null;
   const failed = loaded?.key === path && loaded.failed;
   const copied = copiedKey === path;
   // (sets) no usage in the catalog: read it from the code, like the build script does
@@ -765,6 +783,11 @@ function CodeDrawer<V extends PickerTemplate>({
               </div>
             ))}
           </div>
+          {complexityNote && (
+            <p className="border-b border-border px-4 py-2 text-xs leading-5 text-muted-foreground">
+              {complexityNote}
+            </p>
+          )}
           <UsagePanel
             catalog={catalog}
             template={template}

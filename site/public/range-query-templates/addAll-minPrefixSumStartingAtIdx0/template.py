@@ -1,0 +1,73 @@
+# Template by https://github.com/ishaanbuildsthings
+# https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/addAll-minPrefixSumStartingAtIdx0/template.py
+
+# @operations: addAll getAll minPrefixSumStartingAtIdx0
+# @data-structure-type: convex-hull
+# @complexities:
+#   addAll: 1
+#   getAll: N
+#   minPrefixSumStartingAtIdx0: log(N)
+#   build: N
+# @memory:
+#   layout: none
+#   node: lo[1*N]
+#   tags: none
+#   other: P[1*N]
+#   note: the prefix sums as built, plus the upper / lower hull of the points (i + 1, P[i]); addAll only moves the query direction
+
+# Best prefix sum of the whole array: max / min over i of a[0] + ... + a[i], with addAll(v) (a[i] += v for every i).
+# Why it works: adding v to every a[i] adds v * (i + 1) to the prefix sum P[i]. With added = the total of every addAll
+# so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with. The points (i + 1, P0[i]) never
+# move, so the best P[i] is the hull point furthest in the direction (added, 1): the max is on the upper hull, the min
+# on the lower hull, found by binary search. Adds may have any sign, in any order. Values: any numbers (Python ints
+# never overflow). For max / min over a range a[l..r], or for adds to a range, see the other prefix sum templates.
+
+
+class PrefixSumHull:
+    __slots__ = ("n", "P", "added", "lo")
+
+    # O(N)
+    def __init__(self, arr):
+        n = self.n = len(arr)
+        self.added = 0  # the total of every addAll so far
+        self.P = P = [0] * n  # P[i] = arr[0] + ... + arr[i], as built (before any add)
+        s = 0
+        for i, v in enumerate(arr):
+            s += v
+            P[i] = s
+        self.lo = self._hull(-1)  # indices on the lower hull, left to right
+
+    def _hull(self, sign):  # the upper (sign 1) or lower (sign -1) hull of the points (i + 1, P[i])
+        P, h = self.P, []
+        for i in range(self.n):
+            # drop the last point unless it's strictly above (upper) / below (lower) the line from the one before to i
+            while len(h) >= 2 and sign * ((h[-1] - h[-2]) * (P[i] - P[h[-2]]) - (P[h[-1]] - P[h[-2]]) * (i - h[-2])) >= 0:
+                h.pop()
+            h.append(i)
+        return h
+
+    def _best(self, h, sign):  # max (sign 1) / min (sign -1) of P[i] + added * (i + 1) over the hull h
+        P, d = self.P, self.added
+        lo, hi = 0, len(h) - 1
+        while lo < hi:  # along the hull the value gets better, then stops: find where
+            m = (lo + hi) // 2
+            i, j = h[m], h[m + 1]
+            if sign * (P[j] - P[i] + d * (j - i)) > 0:
+                lo = m + 1
+            else:
+                hi = m
+        i = h[lo]
+        return P[i] + d * (i + 1)
+
+    # O(1) -- a[i] += v for every i (any sign)
+    def addAll(self, v):
+        self.added += v
+
+    # O(logN) -- min over i of a[0] + ... + a[i] (a non-empty prefix)
+    def minPrefixSumStartingAtIdx0(self):
+        return self._best(self.lo, -1)
+
+    # O(N) -- the whole array as it is now
+    def getAll(self):
+        P, d = self.P, self.added
+        return [P[i] - (P[i - 1] if i else 0) + d for i in range(self.n)]

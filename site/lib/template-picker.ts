@@ -184,6 +184,7 @@ const FACTOR_VALUES: Record<string, number> = {
 
 export function costValue(cost: string): number {
   return cost
+    .replace(/ †$/, "")
     .replace(/ \?$/, "")
     .replace(/ (amortized expected|amortized|expected)$/, "")
     .split("+")
@@ -353,14 +354,16 @@ const PRETTY_FACTORS: Record<string, string> = {
   "log^2(U)": "log²U",
 };
 
+// a trailing " †" = the bound only holds while a rule is kept (the template's complexity note says which)
 export function formatCost(cost: string): string {
-  const unsure = cost.endsWith(" ?");
-  const rest = cost.replace(/ \?$/, "");
+  const ruled = cost.endsWith(" †");
+  const unsure = cost.replace(/ †$/, "").endsWith(" ?");
+  const rest = cost.replace(/ †$/, "").replace(/ \?$/, "");
   const kind = rest.match(/ (amortized expected|amortized|expected)$/)?.[1];
   const body = rest
     .replace(/ (amortized expected|amortized|expected)$/, "")
     .split("+")
     .map(formatTerm)
     .join(" + ");
-  return `O(${body})${unsure ? "?" : ""}${kind ? ` ${kind}` : ""}`;
+  return `O(${body})${unsure ? "?" : ""}${kind ? ` ${kind}` : ""}${ruled ? " †" : ""}`;
 }

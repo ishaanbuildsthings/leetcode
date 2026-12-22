@@ -21,10 +21,11 @@ const FACTORS = new Set(["1", "α(N)", "K", "N", "log(N)", "log^2(N)", "log^3(N)
 
 // A cost is terms joined by "+", each term factors joined by "*" (a factor may be a positive integer
 // constant, e.g. 36*N), optionally followed by " amortized", " expected" or " amortized expected", then optionally " ?" (a bound we are
-// not sure is tight or right, e.g. anything paying for gcd work).
+// not sure is tight or right, e.g. anything paying for gcd work), then optionally " †" (the bound only holds while a rule
+// is kept; the @complexities "note:" line says which).
 const isValidFactor = (f) => FACTORS.has(f) || /^[1-9]\d*$/.test(f);
 export function isValidCost(cost) {
-  const body = cost.replace(/ \?$/, "").replace(/ (amortized expected|amortized|expected)$/, "");
+  const body = cost.replace(/ †$/, "").replace(/ \?$/, "").replace(/ (amortized expected|amortized|expected)$/, "");
   return body.split("+").every((term) => term.split("*").every(isValidFactor));
 }
 
@@ -114,14 +115,18 @@ export function readHeaderFile(where, filePath, { tags: TAGS, optionalTags = [] 
   const allSizes = MEMORY_GROUPS.flatMap((g) => memoryGroups[g].arrays.map((a) => a.size));
   if (!allSizes.length) errs.push(`${where}: @memory lists no arrays`);
 
-  for (const [name, cost] of Object.entries(complexities)) {
+  // "note:" under @complexities is free text (the drawer shows it under the costs), not an operation
+  const { note: complexityNote, ...costs } = complexities;
+  if (Object.values(costs).some((c) => c.endsWith(" †")) && !complexityNote)
+    errs.push(`${where}: a cost marked † needs a "note:" line under @complexities saying when it holds`);
+  for (const [name, cost] of Object.entries(costs)) {
     if (name !== "build" && !operations.includes(name)) errs.push(`${where}: @complexities lists "${name}", not in @operations`);
     if (!isValidCost(cost)) errs.push(`${where}: bad cost "${cost}" for ${name}`);
   }
-  for (const op of operations) if (!(op in complexities)) errs.push(`${where}: @complexities is missing ${op}`);
-  if (!("build" in complexities)) errs.push(`${where}: @complexities is missing build`);
+  for (const op of operations) if (!(op in costs)) errs.push(`${where}: @complexities is missing ${op}`);
+  if (!("build" in costs)) errs.push(`${where}: @complexities is missing build`);
 
-  const { build, ...perOperation } = complexities;
+  const { build, ...perOperation } = costs;
   return {
     errs,
     tags,

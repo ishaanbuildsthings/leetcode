@@ -65,6 +65,7 @@ SEQ_OPS = {"append": "v", "appendLeft": "v", "insertAt": "iv", "pop": "none", "p
 # own), and put it back in at index i / at the end
 PIECE_OPS = ("cut", "paste", "split", "trisect", "merge", "copy")
 SEQ_OUT = {"pop", "popLeft"}  # sequence edits that also return something (the removed value)
+WHOLE_UPDATES = {"addAll"}  # updates of the whole array: one value, no index
 MOD_OPS = {"rangeMultMod", "rangeAffineMod", "rangeAddArithSeqMod", "rangeAddMod", "rangeAssignMod", "rangeSumMod", "productAllMod"}  # any: values live mod p
 
 
@@ -118,7 +119,7 @@ def run_cpp_letters(folder, ops, trials_n, ctor_extra, cxx, stem):
 
 
 def is_update(op):
-    return op in POINT_UPDATES or op in RANGE_UPDATES or op in SEQ_OPS
+    return op in POINT_UPDATES or op in RANGE_UPDATES or op in SEQ_OPS or op in WHOLE_UPDATES
 
 
 def _lcp(a, i, j):  # how many values match going right from a[i] and a[j]
@@ -372,6 +373,8 @@ BRUTE_QUERIES = {
     "maxPrefixSum": ("lr", lambda a, l, r, c: max(sum(a[l:i + 1]) for i in range(l, r + 1))),
     "maxSuffixSum": ("lr", lambda a, l, r, c: max(sum(a[i:r + 1]) for i in range(l, r + 1))),
     "minPrefixSum": ("lr", lambda a, l, r, c: min(sum(a[l:i + 1]) for i in range(l, r + 1))),
+    "maxPrefixSumStartingAtIdx0": ("all", lambda a, c: max(itertools.accumulate(a))),
+    "minPrefixSumStartingAtIdx0": ("all", lambda a, c: min(itertools.accumulate(a))),
     "minSuffixSum": ("lr", lambda a, l, r, c: min(sum(a[i:r + 1]) for i in range(l, r + 1))),
     "countOccurrences": ("lrx", lambda a, l, r, x, c: a[l:r + 1].count(x)),
     "leftmostIndexOf": ("x", lambda a, x, c: _first(a, range(len(a)), lambda v: v == x)),
@@ -492,6 +495,9 @@ def brute_update(a, op, args, ctx):
                 at = args[2] if op == "moveRange" else l
                 a[at:at] = seg
         return
+    if op == "addAll":
+        a[:] = [v + args[0] for v in a]
+        return
     if op in POINT_UPDATES:
         i, v = args
         a[i] = {"pointAssign": v, "pointAdd": a[i] + v, "pointChmax": max(a[i], v), "pointChmin": min(a[i], v)}[op]
@@ -574,7 +580,7 @@ def domain(folder, ops):
         return (lambda r: r.randint(0, 63)), nonneg_small, [], ctx
     if "leftmostPrefixSumGteX" in ops:
         return (lambda r: r.randint(0, 6)), nonneg_small, [], ctx
-    sums = {"rangeSum", "maxAltSubseqSum", "maxSubarraySum", "maxPrefixSum", "maxSuffixSum", "minPrefixSum",
+    sums = {"rangeSum", "maxAltSubseqSum", "maxSubarraySum", "maxPrefixSum", "maxSuffixSum", "minPrefixSum", "maxPrefixSumStartingAtIdx0", "minPrefixSumStartingAtIdx0",
             "minSuffixSum", "minSubarraySum"} & set(ops)  # (these add values up)
     if "rangeFloorSqrt" in ops and not sums:
         return (lambda r: r.choice([r.randint(0, 200), r.randint(0, (1 << 62) - 1)])), nonneg_small, [], ctx
@@ -640,7 +646,7 @@ def bad_calls(seq, lo, hi, rng, k=4):
     which the drivers print as OOR. Pieces, hashes and value-only ops are left out."""
     last = {}
     for op, args in seq:
-        if op in PIECE_OPS or op in ("rangeHash", "rangeHashReversed", "find", "append", "appendLeft") or not args:
+        if op in PIECE_OPS or op in WHOLE_UPDATES or op in ("rangeHash", "rangeHashReversed", "find", "append", "appendLeft") or not args:
             continue
         kind = SEQ_OPS.get(op) or (BRUTE_QUERIES[op][0] if op in BRUTE_QUERIES else "lr")
         if op == "pointGet" or op in POINT_UPDATES or kind in ("iv", "ivk", "i", "ij") or kind.startswith("lr"):
@@ -754,6 +760,8 @@ def make_trials(folder, ops, trials, letters=False):
                       else max(0, args[2]) if op == "insertCopiesAt" else args[1] - args[0] + 1 if op == "copyRange" else 0)
             elif op == "pointGet":
                 args = [rng.randrange(n)]
+            elif op in WHOLE_UPDATES:
+                args = [gen(rng)]
             elif op in POINT_UPDATES:
                 args = [rng.randrange(n), delta(rng) if op == "pointAdd" else gen(rng)]
             else:
@@ -1467,6 +1475,8 @@ def cpp_driver(folder, ops, structs, ctor_extra, stem="template", chars=False):
             body = f"long long i; cin >> i; out({s}.pointGet(i));"
         elif op in POINT_UPDATES:
             body = f"long long i, v; cin >> i >> v; {s}.{op}(i, v);"
+        elif op in WHOLE_UPDATES:
+            body = f"long long v; cin >> v; {s}.{op}(v);"
         elif op in RANGE_UPDATES:
             names = ["x", "y"][:RANGE_UPDATES[op]]
             decl = ", ".join(names)
@@ -1604,7 +1614,7 @@ def main():
         py = os.path.join(DIR, folder, "template.py")
         cpp = os.path.join(DIR, folder, "template.cpp")
         ops = parse_ops(py, "#") if os.path.exists(py) else parse_ops(cpp, "//")
-        unknown = [o for o in ops if o not in BRUTE_QUERIES and o not in RANGE_UPDATES and o not in POINT_UPDATES and o not in SEQ_OPS and o != "pointGet"]
+        unknown = [o for o in ops if o not in BRUTE_QUERIES and o not in RANGE_UPDATES and o not in POINT_UPDATES and o not in SEQ_OPS and o not in WHOLE_UPDATES and o != "pointGet"]
         if unknown:
             failed.append(folder)
             print(f"FAIL  {folder}\n      no brute force for {unknown}: add it to BRUTE_QUERIES / RANGE_UPDATES")

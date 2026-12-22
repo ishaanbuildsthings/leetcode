@@ -1,0 +1,174 @@
+# Template by https://github.com/ishaanbuildsthings
+# https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/addAll-minPrefixSum-minPrefixSumStartingAtIdx0-rangeAdd__kinetic-seg-tree/template.py
+
+# @operations: addAll getAll minPrefixSum minPrefixSumStartingAtIdx0 rangeAdd
+# @data-structure-type: kinetic-seg-tree
+# @complexities:
+#   addAll: log^2(N) amortized †
+#   getAll: N
+#   minPrefixSum: log(N)
+#   minPrefixSumStartingAtIdx0: 1
+#   rangeAdd: log^2(N) amortized ? †
+#   build: N
+#   note: † only while your adds keep one sign (all >= 0, or all <= 0; the tree starts set up for >= 0); each switch of sign rebuilds the whole tree, O(N), so signs that switch often make every add O(N) (use the sqrt template then). ? : log^2(N) amortized is proven when every add is addAll; with rangeAdd it is what the tree does in practice, but the analysis people cite only gives log^3(N)
+# @memory:
+#   layout: 4n-recursive
+#   node: mnI[4*N] mnV[4*N] mnM[4*N]
+#   tags: heat[4*N] add[4*N]
+#   other: none
+#   note: per node and per side: the winner's index, its prefix sum now, and its melt (the heat left before a winner below changes); tags: pending heat and constant
+
+# Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with rangeAdd(l, r, v) and addAll(v).
+# Speed depends on the SIGNS of your adds (any sign is allowed and always correct):
+#   - adds that keep one sign (all >= 0, or all <= 0; 0 is free): O(log^2 N) amortized each
+#   - each switch of sign (an add < 0 after adds > 0, or the other way): one extra O(N) rebuild
+#   - signs that switch often (worst: alternating): O(N) per add, so use the sqrt prefix sum template instead
+# The tree starts set up for adds >= 0, so a first add < 0 counts as a switch.
+# Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r, and the
+# best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]. Treat P[i] as a line with slope i + 1: an add raises the lines
+# on l..r by v times their slope ("heat") plus a constant. Each node keeps its winner (the index of its max / min P now)
+# and melt = how much more heat it takes before some winner below it changes; heat below a node's melt is just a lazy
+# tag. Two lines cross once, so while the heat only grows (one sign) each pair swaps at most once, which bounds the
+# work; for adds of the other sign the tree is rebuilt with slopes -(i + 1). Values: any numbers (Python ints never
+# overflow).
+
+
+class KineticPrefixSumTree:
+    __slots__ = ("n", "sgn", "heat", "add", "mnI", "mnV", "mnM")
+
+    # O(N)
+    def __init__(self, arr):
+        n = self.n = len(arr)
+        P = [0] * n
+        s = 0
+        for i, v in enumerate(arr):
+            s += v
+            P[i] = s
+        self._reset(P, 1)
+
+    def _reset(self, P, sgn):  # build over the prefix sums P, for adds of sign sgn (slopes sgn * (i + 1))
+        n = self.n
+        self.sgn = sgn
+        self.heat = [0] * (4 * n)  # pending heat for the children (each line rises by heat * its slope) ...
+        self.add = [0] * (4 * n)  # ... and pending constant
+        self.mnI, self.mnV, self.mnM = [0] * (4 * n), [0] * (4 * n), [0] * (4 * n)  # the same for the min
+        self._build(1, 0, n - 1, P)
+
+    def _build(self, x, tl, tr, P):
+        if tl == tr:
+            self.mnI[x], self.mnV[x], self.mnM[x] = tl, P[tl], INF
+            return
+        tm = (tl + tr) // 2
+        self._build(2 * x, tl, tm, P)
+        self._build(2 * x + 1, tm + 1, tr, P)
+        self._pull(x)
+
+    def _apply(self, x, h, c):  # every line under x rises by h * slope + c
+        sgn = self.sgn
+        self.mnV[x] += sgn * (self.mnI[x] + 1) * h + c
+        self.mnM[x] -= h
+        self.heat[x] += h
+        self.add[x] += c
+
+    def _push(self, x):
+        h, c = self.heat[x], self.add[x]
+        if h or c:
+            self._apply(2 * x, h, c)
+            self._apply(2 * x + 1, h, c)
+            self.heat[x] = self.add[x] = 0
+
+    def _pull(self, x):
+        sgn, L, R = self.sgn, 2 * x, 2 * x + 1
+        mnI, mnV, mnM = self.mnI, self.mnV, self.mnM
+        i, j = mnI[L], mnI[R]  # min: the smaller P wins, on a tie the flatter line
+        ki, kj = sgn * (i + 1), sgn * (j + 1)
+        w, o = (L, R) if mnV[L] < mnV[R] or mnV[L] == mnV[R] and ki <= kj else (R, L)
+        kw, ko = sgn * (mnI[w] + 1), sgn * (mnI[o] + 1)
+        mnI[x], mnV[x] = mnI[w], mnV[w]
+        melt = mnM[L] if mnM[L] < mnM[R] else mnM[R]
+        if ko < kw:  # the loser is flatter: it drops below after (gap / slope difference) more heat, rounded up
+            catch = (mnV[o] - mnV[w] + kw - ko - 1) // (kw - ko)
+            melt = catch if catch < melt else melt
+        mnM[x] = melt
+
+    def _heat(self, x, tl, tr, l, r, h, c):  # lines on l..r rise by h * slope + c (h >= 0)
+        if r < tl or tr < l:
+            return
+        if l <= tl and tr <= r and h < self.mnM[x]:  # (no winner below x changes)
+            self._apply(x, h, c)
+            return
+        self._push(x)  # (a leaf never gets here: its melt is infinite)
+        tm = (tl + tr) // 2
+        self._heat(2 * x, tl, tm, l, r, h, c)
+        self._heat(2 * x + 1, tm + 1, tr, l, r, h, c)
+        self._pull(x)
+
+    def _query(self, x, tl, tr, l, r, V, sign):  # max (sign 1) / min (sign -1) of P[i] now over l..r, V = mxV / mnV
+        if l <= tl and tr <= r:
+            return V[x]
+        self._push(x)
+        tm = (tl + tr) // 2
+        if r <= tm:
+            return self._query(2 * x, tl, tm, l, r, V, sign)
+        if l > tm:
+            return self._query(2 * x + 1, tm + 1, tr, l, r, V, sign)
+        a = self._query(2 * x, tl, tm, l, r, V, sign)
+        b = self._query(2 * x + 1, tm + 1, tr, l, r, V, sign)
+        return a if sign * (a - b) >= 0 else b
+
+    def _prefix(self, i):  # P[i] now (P[-1] = 0)
+        return self._query(1, 0, self.n - 1, i, i, self.mnV, -1) if i >= 0 else 0
+
+    def _prefixes(self):  # every P[i] now (pushes every tag down)
+        out = []
+
+        def walk(x, tl, tr):
+            if tl == tr:
+                out.append(self.mnV[x])
+                return
+            self._push(x)
+            tm = (tl + tr) // 2
+            walk(2 * x, tl, tm)
+            walk(2 * x + 1, tm + 1, tr)
+
+        walk(1, 0, self.n - 1)
+        return out
+
+    def _add(self, l, r, v):
+        if v == 0:
+            return
+        if (v > 0) != (self.sgn > 0):  # the other sign: rebuild with flipped slopes, O(N)
+            self._reset(self._prefixes(), -self.sgn)
+        n = self.n
+        self._heat(1, 0, n - 1, l, r, v if v > 0 else -v, -v * l)  # P[i] += v * (i - l + 1) on l..r
+        if r + 1 < n:
+            self._heat(1, 0, n - 1, r + 1, n - 1, 0, v * (r - l + 1))  # and v * (r - l + 1) after r
+
+    # O(log^2 N) amortized -- a[i] += v for l <= i <= r, while your adds keep one sign; a switch of sign rebuilds,
+    # O(N); needs 0 <= l <= r < n, else IndexError
+    def rangeAdd(self, l, r, v):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeAdd: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        self._add(l, r, v)
+
+    # O(log^2 N) amortized -- a[i] += v for every i, while your adds keep one sign; a switch of sign rebuilds, O(N)
+    def addAll(self, v):
+        self._add(0, self.n - 1, v)
+
+    # O(logN) -- min over l <= i <= r of a[l] + ... + a[i]; needs 0 <= l <= r < n, else IndexError
+    def minPrefixSum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"minPrefixSum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self._query(1, 0, self.n - 1, l, r, self.mnV, -1) - self._prefix(l - 1)
+
+    # O(1) -- min over i of a[0] + ... + a[i] (a non-empty prefix)
+    def minPrefixSumStartingAtIdx0(self):
+        return self.mnV[1]
+
+    # O(N) -- the whole array as it is now
+    def getAll(self):
+        P = self._prefixes()
+        return [P[i] - (P[i - 1] if i else 0) for i in range(self.n)]
+
+
+INF = float("inf")  # a leaf's melt: no heat changes a single line's winner
