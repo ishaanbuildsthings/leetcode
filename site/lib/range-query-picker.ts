@@ -7,6 +7,8 @@ export type OpId =
   | "addAll"
   | "maxPrefixSumStartingAtIdx0"
   | "minPrefixSumStartingAtIdx0"
+  | "maxSuffixSumEndingAtLastIdx"
+  | "minSuffixSumEndingAtLastIdx"
   | "pointGet"
   | "pointAssign"
   | "pointAdd"
@@ -480,9 +482,11 @@ export const OP_GROUPS: OpGroup[] = [
           { id: "maxPrefixSum", signature: "maxPrefixSum(l, r)", description: "Max of a[l] + … + a[i] over i in [l, r]" },
           { id: "maxPrefixSumStartingAtIdx0", signature: "maxPrefixSumStartingAtIdx0()", description: "Max of a[0] + … + a[i] over every i" },
           { id: "maxSuffixSum", signature: "maxSuffixSum(l, r)", description: "Max of a[i] + … + a[r] over i in [l, r]" },
+          { id: "maxSuffixSumEndingAtLastIdx", signature: "maxSuffixSumEndingAtLastIdx()", description: "Max of a[i] + … + a[n - 1] over every i" },
           { id: "minPrefixSum", signature: "minPrefixSum(l, r)", description: "Min of a[l] + … + a[i] over i in [l, r]" },
           { id: "minPrefixSumStartingAtIdx0", signature: "minPrefixSumStartingAtIdx0()", description: "Min of a[0] + … + a[i] over every i" },
           { id: "minSuffixSum", signature: "minSuffixSum(l, r)", description: "Min of a[i] + … + a[r] over i in [l, r]" },
+          { id: "minSuffixSumEndingAtLastIdx", signature: "minSuffixSumEndingAtLastIdx()", description: "Min of a[i] + … + a[n - 1] over every i" },
           { id: "leftmostPrefixSumGteX", signature: "leftmostPrefixSumGteX(l, r, x)", description: "First i in [l, r] with a[l] + … + a[i] ≥ x (needs a[i] ≥ 0)" },
           { id: "leftmostPrefixSumGtX", signature: "leftmostPrefixSumGtX(l, r, x)", description: "First i in [l, r] with a[l] + … + a[i] > x (needs a[i] ≥ 0)" },
           { id: "rightmostSuffixSumGteX", signature: "rightmostSuffixSumGteX(l, r, x)", description: "Last i in [l, r] with a[i] + … + a[r] ≥ x (needs a[i] ≥ 0)" },

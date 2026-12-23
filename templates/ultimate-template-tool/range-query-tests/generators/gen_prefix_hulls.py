@@ -1,15 +1,21 @@
-"""Best prefix sums under adds: max / min of a[l] + ... + a[i] (and of a[0] + ... + a[i], the whole array), with
-"add v to every element" (addAll) or "add v to a[l..r]" (rangeAdd) updates. Plain lazy seg trees can't do this: an add
-of v gives the j-th prefix sum of a node v * j more, a different amount for every j, so no tag fixes up a node's best.
+"""Best prefix and suffix sums under adds: max / min of a[l] + ... + a[i] and of a[i] + ... + a[r] (and of
+a[0] + ... + a[i] / a[i] + ... + a[n - 1], the whole array), with "add v to every element" (addAll) or "add v to a[l..r]"
+(rangeAdd) updates. Plain lazy seg trees can't do this: an add of v gives the j-th prefix sum of a node v * j more, a
+different amount for every j, so no tag fixes up a node's best.
 
     python3 gen_prefix_hulls.py
 
-Every structure works on the prefix sums P[i] = a[0] + ... + a[i]; an add of v to a[l..r] adds v * (i - l + 1) to P[i]
-on l..r (a line in i) and v * (r - l + 1) to every P[i] after r. The best prefix sum of a[l..r] is
-max(P[l..r]) - P[l - 1]. Four structures, each as max only, min only, and both (12 folders):
+Every structure works on the prefix sums P[i] = a[0] + ... + a[i] (P[-1] = 0); an add of v to a[l..r] adds
+v * (i - l + 1) to P[i] on l..r (a line in i) and v * (r - l + 1) to every P[i] after r. The best prefix sum of a[l..r]
+is max(P[l..r]) - P[l - 1]; a suffix sum a[i] + ... + a[r] is P[r] - P[i - 1], so the min suffix sum of a[l..r] is
+P[r] - max(P[l - 1..r - 1]) and the max one P[r] - min(P[l - 1..r - 1]). So one "side" of P answers two kinds of query
+for free: the max side gives max prefix and min suffix sums, the min side min prefix and max suffix sums. Each
+structure comes as max side, min side, and both (12 folders); that is the whole Pareto frontier, since a side's extra
+queries cost no memory and no time. The whole-array queries need P[0..n-1] (prefixes) and P[-1..n-2] (suffixes), so
+the hulls / trees hold P[0..n-2] and P[n - 1] (the whole sum) is kept apart: both stay as fast as a root read.
 
-  convex-hull        addAll + the two whole-array queries: one fixed hull of the points (i + 1, P[i]); a running total
-                     of the adds is the query direction (binary search on the hull). O(1) adds of any sign.
+  convex-hull        addAll + the whole-array queries: one fixed hull of the points (i + 1, P[i]); a running total of
+                     the adds is the query direction (binary search on the hull). O(1) adds of any sign.
   hull-tree          addAll + range queries: a pow2 seg tree whose nodes keep the hull of their own points.
   kinetic-seg-tree   rangeAdd too: a kinetic seg tree (each node keeps its winner and how much more adding it takes
                      to change; adds only push one way, so a pair of prefix sums swaps at most once). Fast only while
@@ -19,7 +25,7 @@ max(P[l..r]) - P[l - 1]. Four structures, each as max only, min only, and both (
 Lines in the code below end with a variant marker: @mx (max and both), @mn (min and both), @b (both only),
 @xo (max only), @no (min only); unmarked lines go in all three. No fast.cpp versions yet. Then run
 `python3 format_long_lines.py range-queries/addAll-` (from ultimate-template-tool) and `npm run gen:range-queries`
-(in site/).
+(in site/). Renamed folders (when the op list changes) leave the old ones behind: delete those by hand.
 """
 import os
 import re
@@ -48,12 +54,16 @@ PRELUDE = "#include <bits/stdc++.h>\nusing namespace std;\nusing ll = long long;
 # ------------------------------------------------------------------------------------------------ 1: fixed hull
 
 HULL_PY = '''
-# Best prefix sum of the whole array: max / min over i of a[0] + ... + a[i], with addAll(v) (a[i] += v for every i).
+# Best prefix / suffix sum of the whole array: max / min over i of a[0] + ... + a[i] or of a[i] + ... + a[n - 1], with
+# addAll(v) (a[i] += v for every i).
 # Why it works: adding v to every a[i] adds v * (i + 1) to the prefix sum P[i]. With added = the total of every addAll
 # so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with. The points (i + 1, P0[i]) never
 # move, so the best P[i] is the hull point furthest in the direction (added, 1): the max is on the upper hull, the min
-# on the lower hull, found by binary search. Adds may have any sign, in any order. Values: any numbers (Python ints
-# never overflow). For max / min over a range a[l..r], or for adds to a range, see the other prefix sum templates.
+# on the lower hull, found by binary search. A suffix sum is a[i] + ... + a[n - 1] = P[n - 1] - P[i - 1] (P[-1] = 0), so
+# the min suffix sum comes from the max prefix sums and the max suffix sum from the min ones: one hull serves both. The
+# hulls hold P[0..n-2]; P[n - 1] (the whole sum) is kept apart, since prefixes need it and suffixes must skip it. Adds
+# may have any sign, in any order. Values: any numbers (Python ints never overflow). For max / min over a range
+# a[l..r], or for adds to a range, see the other prefix sum templates.
 
 
 class PrefixSumHull:
@@ -70,19 +80,24 @@ class PrefixSumHull:
         for i, v in enumerate(arr):
             s += v
             P[i] = s
-        self.up = self._hull(1)  # indices on the upper hull, left to right  # @mx
-        self.lo = self._hull(-1)  # indices on the lower hull, left to right  # @mn
+        self.up = self._hull(1)  # indices on the upper hull of P[0..n-2], left to right  # @mx
+        self.lo = self._hull(-1)  # indices on the lower hull of P[0..n-2], left to right  # @mn
 
-    def _hull(self, sign):  # the upper (sign 1) or lower (sign -1) hull of the points (i + 1, P[i])
+    def _hull(self, sign):  # the upper (sign 1) or lower (sign -1) hull of the points (i + 1, P[i]) for i < n - 1
         P, h = self.P, []
-        for i in range(self.n):
+        for i in range(self.n - 1):
             # drop the last point unless it's strictly above (upper) / below (lower) the line from the one before to i
             while len(h) >= 2 and sign * ((h[-1] - h[-2]) * (P[i] - P[h[-2]]) - (P[h[-1]] - P[h[-2]]) * (i - h[-2])) >= 0:
                 h.pop()
             h.append(i)
         return h
 
-    def _best(self, h, sign):  # max (sign 1) / min (sign -1) of P[i] + added * (i + 1) over the hull h
+    def _at(self, i):  # P[i] now
+        return self.P[i] + self.added * (i + 1)
+
+    def _best(self, h, sign, res):  # the better of res and the best P[i] now on the hull h (max: sign 1, min: -1)
+        if not h:
+            return res
         P, d = self.P, self.added
         lo, hi = 0, len(h) - 1
         while lo < hi:  # along the hull the value gets better, then stops: find where
@@ -92,8 +107,8 @@ class PrefixSumHull:
                 lo = m + 1
             else:
                 hi = m
-        i = h[lo]
-        return P[i] + d * (i + 1)
+        v = self._at(h[lo])
+        return v if sign * (v - res) > 0 else res
 
     # O(1) -- a[i] += v for every i (any sign)
     def addAll(self, v):
@@ -101,11 +116,19 @@ class PrefixSumHull:
 
     # O(logN) -- max over i of a[0] + ... + a[i] (a non-empty prefix)  # @mx
     def maxPrefixSumStartingAtIdx0(self):  # @mx
-        return self._best(self.up, 1)  # @mx
+        return self._best(self.up, 1, self._at(self.n - 1))  # @mx
+  # @mx
+    # O(logN) -- min over i of a[i] + ... + a[n - 1] (a non-empty suffix)  # @mx
+    def minSuffixSumEndingAtLastIdx(self):  # @mx
+        return self._at(self.n - 1) - self._best(self.up, 1, 0)  # @mx
   # @b
     # O(logN) -- min over i of a[0] + ... + a[i] (a non-empty prefix)  # @mn
     def minPrefixSumStartingAtIdx0(self):  # @mn
-        return self._best(self.lo, -1)  # @mn
+        return self._best(self.lo, -1, self._at(self.n - 1))  # @mn
+  # @mn
+    # O(logN) -- max over i of a[i] + ... + a[n - 1] (a non-empty suffix)  # @mn
+    def maxSuffixSumEndingAtLastIdx(self):  # @mn
+        return self._at(self.n - 1) - self._best(self.lo, -1, 0)  # @mn
 
     # O(N) -- the whole array as it is now
     def getAll(self):
@@ -114,21 +137,24 @@ class PrefixSumHull:
 '''
 
 HULL_CPP = '''
-// Best prefix sum of the whole array: max / min over i of a[0] + ... + a[i], with addAll(v) (a[i] += v for every i).
+// Best prefix / suffix sum of the whole array: max / min over i of a[0] + ... + a[i] or of a[i] + ... + a[n - 1], with
+// addAll(v) (a[i] += v for every i).
 // Why it works: adding v to every a[i] adds v * (i + 1) to the prefix sum P[i]. With added = the total of every addAll
 // so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with. The points (i + 1, P0[i]) never
 // move, so the best P[i] is the hull point furthest in the direction (added, 1): the max is on the upper hull, the min
-// on the lower hull, found by binary search. Adds may have any sign, in any order. T: int, long long, ...; every sum is
-// kept in S (long long for small T); hull tests use __int128. For max / min over a range a[l..r], or for adds to a
-// range, see the other prefix sum templates.
+// on the lower hull, found by binary search. A suffix sum is a[i] + ... + a[n - 1] = P[n - 1] - P[i - 1] (P[-1] = 0), so
+// the min suffix sum comes from the max prefix sums and the max suffix sum from the min ones: one hull serves both. The
+// hulls hold P[0..n-2]; P[n - 1] (the whole sum) is kept apart, since prefixes need it and suffixes must skip it. Adds
+// may have any sign, in any order. T: int, long long, ...; every sum is kept in S (long long for small T); hull tests
+// use __int128. For max / min over a range a[l..r], or for adds to a range, see the other prefix sum templates.
 template <typename T>
 struct PrefixSumHull {
     using S = conditional_t<(sizeof(T) < sizeof(long long)), long long, T>;
     int n;
     S added = 0;  // the total of every addAll so far
     vector<S> P;  // P[i] = a[0] + ... + a[i], as built (before any add)
-    vector<int> up;  // indices on the upper hull, left to right  // @mx
-    vector<int> lo;  // indices on the lower hull, left to right  // @mn
+    vector<int> up;  // indices on the upper hull of P[0..n-2], left to right  // @mx
+    vector<int> lo;  // indices on the lower hull of P[0..n-2], left to right  // @mn
 
     // O(N)
     explicit PrefixSumHull(const vector<T>& a) : n((int)a.size()), P(a.size()) {
@@ -138,10 +164,10 @@ struct PrefixSumHull {
         lo = hull(-1);  // @mn
     }
 
-    // the upper (sign 1) or lower (sign -1) hull of the points (i + 1, P[i])
+    // the upper (sign 1) or lower (sign -1) hull of the points (i + 1, P[i]) for i < n - 1
     vector<int> hull(int sign) const {
         vector<int> h;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             // drop the last point unless it's strictly above (upper) / below (lower) the line from the one before to i
             while (h.size() >= 2) {
                 int a = h[h.size() - 2], b = h.back();
@@ -154,8 +180,11 @@ struct PrefixSumHull {
         return h;
     }
 
-    // max (sign 1) / min (sign -1) of P[i] + added * (i + 1) over the hull h
-    S best(const vector<int>& h, int sign) const {
+    S at(int i) const { return P[i] + added * (i + 1); }  // P[i] now
+
+    // the better of res and the best P[i] now on the hull h (max: sign 1, min: sign -1)
+    S best(const vector<int>& h, int sign, S res) const {
+        if (h.empty()) return res;
         int lo_ = 0, hi_ = (int)h.size() - 1;
         while (lo_ < hi_) {  // along the hull the value gets better, then stops: find where
             int m = (lo_ + hi_) / 2, i = h[m], j = h[m + 1];
@@ -163,17 +192,24 @@ struct PrefixSumHull {
             if (sign > 0 ? gain > 0 : gain < 0) lo_ = m + 1;
             else hi_ = m;
         }
-        return P[h[lo_]] + added * (h[lo_] + 1);
+        S v = at(h[lo_]);
+        return (sign > 0 ? v > res : v < res) ? v : res;
     }
 
     // O(1) -- a[i] += v for every i (any sign)
     void addAll(T v) { added += v; }
 
     // O(logN) -- max over i of a[0] + ... + a[i] (a non-empty prefix)  // @mx
-    S maxPrefixSumStartingAtIdx0() const { return best(up, 1); }  // @mx
+    S maxPrefixSumStartingAtIdx0() const { return best(up, 1, at(n - 1)); }  // @mx
+  // @mx
+    // O(logN) -- min over i of a[i] + ... + a[n - 1] (a non-empty suffix)  // @mx
+    S minSuffixSumEndingAtLastIdx() const { return at(n - 1) - best(up, 1, S(0)); }  // @mx
   // @b
     // O(logN) -- min over i of a[0] + ... + a[i] (a non-empty prefix)  // @mn
-    S minPrefixSumStartingAtIdx0() const { return best(lo, -1); }  // @mn
+    S minPrefixSumStartingAtIdx0() const { return best(lo, -1, at(n - 1)); }  // @mn
+  // @mn
+    // O(logN) -- max over i of a[i] + ... + a[n - 1] (a non-empty suffix)  // @mn
+    S maxSuffixSumEndingAtLastIdx() const { return at(n - 1) - best(lo, -1, S(0)); }  // @mn
 
     // O(N) -- the whole array as it is now
     vector<T> getAll() const {
@@ -187,14 +223,17 @@ struct PrefixSumHull {
 # ------------------------------------------------------------------------------------------------ 2: seg tree of hulls
 
 TREE_PY = '''
-# Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with addAll(v) (a[i] += v for every i).
+# Best prefix / suffix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i] or of a[i] + ... + a[r], with
+# addAll(v) (a[i] += v for every i).
 # Why it works: adding v to every a[i] adds v * (i + 1) to the prefix sum P[i]. With added = the total of every addAll
-# so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with, and the best prefix sum of a[l..r]
-# is max(P[l..r]) - P[l - 1]. The points (i + 1, P0[i]) never move: each node of a pow2 seg tree keeps the hull of its
-# own points (upper for max, lower for min), and a query asks the O(log N) nodes covering l..r for their best point in
-# the direction (added, 1), by binary search on each hull. Adds may have any sign, in any order. The whole-array queries
-# read only the root's hull. Values: any numbers (Python ints never overflow). For adds to a range, see the kinetic or
-# sqrt prefix sum templates.
+# so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with. The best prefix sum of a[l..r] is
+# max(P[l..r]) - P[l - 1]; the min suffix sum is P[r] - max(P[l - 1..r - 1]) and the max one P[r] - min(P[l - 1..r - 1])
+# (P[-1] = 0), so max prefix and min suffix sums use the max side, min prefix and max suffix sums the min side. The
+# points (i + 1, P0[i]) never move: each node of a pow2 seg tree keeps the hull of its own points (upper for max, lower
+# for min), and a query asks the O(log N) nodes covering the range for their best point in the direction (added, 1), by
+# binary search on each hull. The tree holds P[0..n-2] and P[n - 1] (the whole sum) is kept apart, so the whole-array
+# queries read only the root's hull. Adds may have any sign, in any order. Values: any numbers (Python ints never
+# overflow). For adds to a range, see the kinetic or sqrt prefix sum templates.
 
 
 class PrefixSumHullTree:
@@ -212,7 +251,7 @@ class PrefixSumHullTree:
             s += v
             P[i] = s
         size = 1
-        while size < n:
+        while size < n - 1:  # (the tree holds P[0..n-2])
             size *= 2
         self.size = size
         self.up = self._build(1)  # up[x]: indices on node x's upper hull, left to right  # @mx
@@ -221,7 +260,7 @@ class PrefixSumHullTree:
     def _build(self, sign):
         P, size = self.P, self.size
         hulls = [[] for _ in range(2 * size)]
-        for i in range(self.n):
+        for i in range(self.n - 1):
             hulls[size + i] = [i]
         for x in range(size - 1, 0, -1):
             h = []
@@ -233,10 +272,12 @@ class PrefixSumHullTree:
             hulls[x] = h
         return hulls
 
-    def _at(self, i):  # P[i] now
-        return self.P[i] + self.added * (i + 1)
+    def _at(self, i):  # P[i] now (P[-1] = 0)
+        return self.P[i] + self.added * (i + 1) if i >= 0 else 0
 
-    def _best(self, h, sign):  # max (sign 1) / min (sign -1) of P[i] now over the hull h
+    def _best(self, h, sign, res):  # the better of res and the best P[i] now on the hull h (max: sign 1, min: -1)
+        if not h:
+            return res
         P, d = self.P, self.added
         lo, hi = 0, len(h) - 1
         while lo < hi:  # along the hull the value gets better, then stops: find where
@@ -246,22 +287,22 @@ class PrefixSumHullTree:
                 lo = m + 1
             else:
                 hi = m
-        i = h[lo]
-        return P[i] + d * (i + 1)
+        v = self._at(h[lo])
+        return v if sign * (v - res) > 0 else res
 
-    def _rangeBest(self, hulls, l, r, sign):  # max / min of P[i] now over l <= i <= r
-        res = None
-        l += self.size
-        r += self.size + 1
+    def _rangeBest(self, hulls, lo, hi, sign):  # max / min of P[i] now over lo <= i <= hi, for -1 <= lo <= hi <= n - 1
+        res = self._at(hi)  # (P[n - 1] isn't in the tree)
+        if lo < 0:  # P[-1] = 0
+            res = max(res, 0) if sign > 0 else min(res, 0)
+            lo = 0
+        l, r = lo + self.size, min(hi, self.n - 2) + self.size + 1
         while l < r:
             if l & 1:
-                v = self._best(hulls[l], sign)
-                res = v if res is None or sign * (v - res) > 0 else res
+                res = self._best(hulls[l], sign, res)
                 l += 1
             if r & 1:
                 r -= 1
-                v = self._best(hulls[r], sign)
-                res = v if res is None or sign * (v - res) > 0 else res
+                res = self._best(hulls[r], sign, res)
             l >>= 1
             r >>= 1
         return res
@@ -272,19 +313,35 @@ class PrefixSumHullTree:
 
     # O(log^2 N) -- max over l <= i <= r of a[l] + ... + a[i]  # @mx
     def maxPrefixSum(self, l, r):  # @mx
-        return self._rangeBest(self.up, l, r, 1) - (self._at(l - 1) if l else 0)  # @mx
+        return self._rangeBest(self.up, l, r, 1) - self._at(l - 1)  # @mx
   # @mx
     # O(logN) -- max over i of a[0] + ... + a[i] (a non-empty prefix)  # @mx
     def maxPrefixSumStartingAtIdx0(self):  # @mx
-        return self._best(self.up[1], 1)  # @mx
+        return self._best(self.up[1], 1, self._at(self.n - 1))  # @mx
+  # @mx
+    # O(log^2 N) -- min over l <= i <= r of a[i] + ... + a[r]  # @mx
+    def minSuffixSum(self, l, r):  # @mx
+        return self._at(r) - self._rangeBest(self.up, l - 1, r - 1, 1)  # @mx
+  # @mx
+    # O(logN) -- min over i of a[i] + ... + a[n - 1] (a non-empty suffix)  # @mx
+    def minSuffixSumEndingAtLastIdx(self):  # @mx
+        return self._at(self.n - 1) - self._best(self.up[1], 1, 0)  # @mx
   # @b
     # O(log^2 N) -- min over l <= i <= r of a[l] + ... + a[i]  # @mn
     def minPrefixSum(self, l, r):  # @mn
-        return self._rangeBest(self.lo, l, r, -1) - (self._at(l - 1) if l else 0)  # @mn
+        return self._rangeBest(self.lo, l, r, -1) - self._at(l - 1)  # @mn
   # @mn
     # O(logN) -- min over i of a[0] + ... + a[i] (a non-empty prefix)  # @mn
     def minPrefixSumStartingAtIdx0(self):  # @mn
-        return self._best(self.lo[1], -1)  # @mn
+        return self._best(self.lo[1], -1, self._at(self.n - 1))  # @mn
+  # @mn
+    # O(log^2 N) -- max over l <= i <= r of a[i] + ... + a[r]  # @mn
+    def maxSuffixSum(self, l, r):  # @mn
+        return self._at(r) - self._rangeBest(self.lo, l - 1, r - 1, -1)  # @mn
+  # @mn
+    # O(logN) -- max over i of a[i] + ... + a[n - 1] (a non-empty suffix)  # @mn
+    def maxSuffixSumEndingAtLastIdx(self):  # @mn
+        return self._at(self.n - 1) - self._best(self.lo[1], -1, 0)  # @mn
 
     # O(N) -- the whole array as it is now
     def getAll(self):
@@ -293,15 +350,18 @@ class PrefixSumHullTree:
 '''
 
 TREE_CPP = '''
-// Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with addAll(v) (a[i] += v for every i).
+// Best prefix / suffix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i] or of a[i] + ... + a[r], with
+// addAll(v) (a[i] += v for every i).
 // Why it works: adding v to every a[i] adds v * (i + 1) to the prefix sum P[i]. With added = the total of every addAll
-// so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with, and the best prefix sum of a[l..r]
-// is max(P[l..r]) - P[l - 1]. The points (i + 1, P0[i]) never move: each node of a pow2 seg tree keeps the hull of its
-// own points (upper for max, lower for min), and a query asks the O(log N) nodes covering l..r for their best point in
-// the direction (added, 1), by binary search on each hull. Adds may have any sign, in any order. The whole-array queries
-// read only the root's hull. All hulls sit in one array (node x's are pts[st[x] .. st[x + 1])). T: int, long long, ...;
-// every sum is kept in S (long long for small T); hull tests use __int128. For adds to a range, see the kinetic or sqrt
-// prefix sum templates.
+// so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with. The best prefix sum of a[l..r] is
+// max(P[l..r]) - P[l - 1]; the min suffix sum is P[r] - max(P[l - 1..r - 1]) and the max one P[r] - min(P[l - 1..r - 1])
+// (P[-1] = 0), so max prefix and min suffix sums use the max side, min prefix and max suffix sums the min side. The
+// points (i + 1, P0[i]) never move: each node of a pow2 seg tree keeps the hull of its own points (upper for max, lower
+// for min), and a query asks the O(log N) nodes covering the range for their best point in the direction (added, 1), by
+// binary search on each hull. The tree holds P[0..n-2] and P[n - 1] (the whole sum) is kept apart, so the whole-array
+// queries read only the root's hull. All hulls sit in one array (node x's are pts[st[x] .. st[x + 1])). Adds may have
+// any sign, in any order. T: int, long long, ...; every sum is kept in S (long long for small T); hull tests use
+// __int128. For adds to a range, see the kinetic or sqrt prefix sum templates.
 template <typename T>
 struct PrefixSumHullTree {
     using S = conditional_t<(sizeof(T) < sizeof(long long)), long long, T>;
@@ -315,7 +375,7 @@ struct PrefixSumHullTree {
     explicit PrefixSumHullTree(const vector<T>& a) : n((int)a.size()), size(1), P(a.size()) {
         S s = 0;
         for (int i = 0; i < n; i++) P[i] = s += a[i];
-        while (size < n) size *= 2;
+        while (size < n - 1) size *= 2;  // (the tree holds P[0..n-2])
         build(1, up, upSt);  // @mx
         build(-1, lo, loSt);  // @mn
     }
@@ -323,7 +383,7 @@ struct PrefixSumHullTree {
     // every node's hull, built from its children's (stored root first, so node x's points end where x + 1's start)
     void build(int sign, vector<int>& pts, vector<int>& st) {
         vector<vector<int>> h(2 * size);
-        for (int i = 0; i < n; i++) h[size + i] = {i};
+        for (int i = 0; i < n - 1; i++) h[size + i] = {i};
         for (int x = size - 1; x > 0; x--) {
             vector<int>& out = h[x];
             for (int c : {2 * x, 2 * x + 1}) {  // (the left child's points all come first)
@@ -346,31 +406,32 @@ struct PrefixSumHullTree {
         for (int x = 1; x < 2 * size; x++) copy(h[x].begin(), h[x].end(), pts.begin() + st[x]);
     }
 
-    S at(int i) const { return P[i] + added * (i + 1); }  // P[i] now
+    S at(int i) const { return i < 0 ? S(0) : P[i] + added * (i + 1); }  // P[i] now (P[-1] = 0)
 
-    // max (sign 1) / min (sign -1) of P[i] now over node x's hull
-    S best(const vector<int>& pts, const vector<int>& st, int x, int sign) const {
+    // the better of res and the best P[i] now on node x's hull (max: sign 1, min: sign -1)
+    S best(const vector<int>& pts, const vector<int>& st, int x, int sign, S res) const {
         int lo_ = st[x], hi_ = st[x + 1] - 1;
+        if (lo_ > hi_) return res;
         while (lo_ < hi_) {  // along the hull the value gets better, then stops: find where
             int m = (lo_ + hi_) / 2, i = pts[m], j = pts[m + 1];
             S gain = P[j] - P[i] + added * (j - i);
             if (sign > 0 ? gain > 0 : gain < 0) lo_ = m + 1;
             else hi_ = m;
         }
-        return at(pts[lo_]);
+        S v = at(pts[lo_]);
+        return (sign > 0 ? v > res : v < res) ? v : res;
     }
 
-    // max / min of P[i] now over l <= i <= r
-    S rangeBest(const vector<int>& pts, const vector<int>& st, int l, int r, int sign) const {
-        S res = 0;
-        bool any = false;
-        auto take = [&](int x) {
-            S v = best(pts, st, x, sign);
-            if (!any || (sign > 0 ? v > res : v < res)) res = v, any = true;
-        };
-        for (l += size, r += size + 1; l < r; l >>= 1, r >>= 1) {
-            if (l & 1) take(l++);
-            if (r & 1) take(--r);
+    // max / min of P[i] now over from <= i <= to, for -1 <= from <= to <= n - 1
+    S rangeBest(const vector<int>& pts, const vector<int>& st, int from, int to, int sign) const {
+        S res = at(to);  // (P[n - 1] isn't in the tree)
+        if (from < 0) {  // P[-1] = 0
+            res = sign > 0 ? max(res, S(0)) : min(res, S(0));
+            from = 0;
+        }
+        for (int l = from + size, r = min(to, n - 2) + size + 1; l < r; l >>= 1, r >>= 1) {
+            if (l & 1) res = best(pts, st, l++, sign, res);
+            if (r & 1) res = best(pts, st, --r, sign, res);
         }
         return res;
     }
@@ -379,16 +440,28 @@ struct PrefixSumHullTree {
     void addAll(T v) { added += v; }
 
     // O(log^2 N) -- max over l <= i <= r of a[l] + ... + a[i]  // @mx
-    S maxPrefixSum(int l, int r) const { return rangeBest(up, upSt, l, r, 1) - (l ? at(l - 1) : S(0)); }  // @mx
+    S maxPrefixSum(int l, int r) const { return rangeBest(up, upSt, l, r, 1) - at(l - 1); }  // @mx
   // @mx
     // O(logN) -- max over i of a[0] + ... + a[i] (a non-empty prefix)  // @mx
-    S maxPrefixSumStartingAtIdx0() const { return best(up, upSt, 1, 1); }  // @mx
+    S maxPrefixSumStartingAtIdx0() const { return best(up, upSt, 1, 1, at(n - 1)); }  // @mx
+  // @mx
+    // O(log^2 N) -- min over l <= i <= r of a[i] + ... + a[r]  // @mx
+    S minSuffixSum(int l, int r) const { return at(r) - rangeBest(up, upSt, l - 1, r - 1, 1); }  // @mx
+  // @mx
+    // O(logN) -- min over i of a[i] + ... + a[n - 1] (a non-empty suffix)  // @mx
+    S minSuffixSumEndingAtLastIdx() const { return at(n - 1) - best(up, upSt, 1, 1, S(0)); }  // @mx
   // @b
     // O(log^2 N) -- min over l <= i <= r of a[l] + ... + a[i]  // @mn
-    S minPrefixSum(int l, int r) const { return rangeBest(lo, loSt, l, r, -1) - (l ? at(l - 1) : S(0)); }  // @mn
+    S minPrefixSum(int l, int r) const { return rangeBest(lo, loSt, l, r, -1) - at(l - 1); }  // @mn
   // @mn
     // O(logN) -- min over i of a[0] + ... + a[i] (a non-empty prefix)  // @mn
-    S minPrefixSumStartingAtIdx0() const { return best(lo, loSt, 1, -1); }  // @mn
+    S minPrefixSumStartingAtIdx0() const { return best(lo, loSt, 1, -1, at(n - 1)); }  // @mn
+  // @mn
+    // O(log^2 N) -- max over l <= i <= r of a[i] + ... + a[r]  // @mn
+    S maxSuffixSum(int l, int r) const { return at(r) - rangeBest(lo, loSt, l - 1, r - 1, -1); }  // @mn
+  // @mn
+    // O(logN) -- max over i of a[i] + ... + a[n - 1] (a non-empty suffix)  // @mn
+    S maxSuffixSumEndingAtLastIdx() const { return at(n - 1) - best(lo, loSt, 1, -1, S(0)); }  // @mn
 
     // O(N) -- the whole array as it is now
     vector<T> getAll() const {
@@ -408,40 +481,46 @@ SIGN_DOC = '''Speed depends on the SIGNS of your adds (any sign is allowed and a
 The tree starts set up for adds >= 0, so a first add < 0 counts as a switch.'''
 
 KIN_PY = '''
-# Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with rangeAdd(l, r, v) and addAll(v).
+# Best prefix / suffix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i] or of a[i] + ... + a[r], with
+# rangeAdd(l, r, v) and addAll(v).
 # __SIGN_DOC__
-# Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r, and the
-# best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]. Treat P[i] as a line with slope i + 1: an add raises the lines
-# on l..r by v times their slope ("heat") plus a constant. Each node keeps its winner (the index of its max / min P now)
-# and melt = how much more heat it takes before some winner below it changes; heat below a node's melt is just a lazy
-# tag. Two lines cross once, so while the heat only grows (one sign) each pair swaps at most once, which bounds the
-# work; for adds of the other sign the tree is rebuilt with slopes -(i + 1). Values: any numbers (Python ints never
-# overflow).
+# Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r. The
+# best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]; the min suffix sum is P[r] - max(P[l - 1..r - 1]) and the max
+# one P[r] - min(P[l - 1..r - 1]) (P[-1] = 0), so max prefix and min suffix sums use the max side, min prefix and max
+# suffix sums the min side. Treat P[i] as a line with slope i + 1: an add raises the lines on l..r by v times their
+# slope ("heat") plus a constant. Each node keeps its winner (the index of its max / min P now) and melt = how much more
+# heat it takes before some winner below it changes; heat below a node's melt is just a lazy tag. Two lines cross once,
+# so while the heat only grows (one sign) each pair swaps at most once, which bounds the work; for adds of the other
+# sign the tree is rebuilt with slopes -(i + 1). The tree holds P[0..n-2] and tot = P[n - 1] (the whole sum) is kept
+# apart, so the whole-array queries read only the root and tot. Values: any numbers (Python ints never overflow).
 
 
 class KineticPrefixSumTree:
-    __slots__ = ("n", "sgn", "heat", "add", "mxI", "mxV", "mxM", "mnI", "mnV", "mnM")  # @b
-    __slots__ = ("n", "sgn", "heat", "add", "mxI", "mxV", "mxM")  # @xo
-    __slots__ = ("n", "sgn", "heat", "add", "mnI", "mnV", "mnM")  # @no
+    __slots__ = ("n", "m", "sgn", "tot", "heat", "add", "mxI", "mxV", "mxM", "mnI", "mnV", "mnM")  # @b
+    __slots__ = ("n", "m", "sgn", "tot", "heat", "add", "mxI", "mxV", "mxM")  # @xo
+    __slots__ = ("n", "m", "sgn", "tot", "heat", "add", "mnI", "mnV", "mnM")  # @no
 
     # O(N)
     def __init__(self, arr):
         n = self.n = len(arr)
+        self.m = n - 1  # the tree holds P[0..m-1]
         P = [0] * n
         s = 0
         for i, v in enumerate(arr):
             s += v
             P[i] = s
+        self.tot = s  # P[n - 1], the whole sum
         self._reset(P, 1)
 
-    def _reset(self, P, sgn):  # build over the prefix sums P, for adds of sign sgn (slopes sgn * (i + 1))
-        n = self.n
+    def _reset(self, P, sgn):  # build over the prefix sums P[0..m-1], for adds of sign sgn (slopes sgn * (i + 1))
+        m = self.m
         self.sgn = sgn
-        self.heat = [0] * (4 * n)  # pending heat for the children (each line rises by heat * its slope) ...
-        self.add = [0] * (4 * n)  # ... and pending constant
-        self.mxI, self.mxV, self.mxM = [0] * (4 * n), [0] * (4 * n), [0] * (4 * n)  # winner index, its P now, melt  # @mx
-        self.mnI, self.mnV, self.mnM = [0] * (4 * n), [0] * (4 * n), [0] * (4 * n)  # the same for the min  # @mn
-        self._build(1, 0, n - 1, P)
+        self.heat = [0] * (4 * m)  # pending heat for the children (each line rises by heat * its slope) ...
+        self.add = [0] * (4 * m)  # ... and pending constant
+        self.mxI, self.mxV, self.mxM = [0] * (4 * m), [0] * (4 * m), [0] * (4 * m)  # winner index, its P now, melt  # @mx
+        self.mnI, self.mnV, self.mnM = [0] * (4 * m), [0] * (4 * m), [0] * (4 * m)  # the same for the min  # @mn
+        if m:
+            self._build(1, 0, m - 1, P)
 
     def _build(self, x, tl, tr, P):
         if tl == tr:
@@ -521,11 +600,27 @@ class KineticPrefixSumTree:
         b = self._query(2 * x + 1, tm + 1, tr, l, r, V, sign)
         return a if sign * (a - b) >= 0 else b
 
-    def _prefix(self, i):  # P[i] now (P[-1] = 0)
-        return self._query(1, 0, self.n - 1, i, i, self.mxV, 1) if i >= 0 else 0  # @mx
-        return self._query(1, 0, self.n - 1, i, i, self.mnV, -1) if i >= 0 else 0  # @no
+    def _at(self, i):  # P[i] now (P[-1] = 0)
+        if i < 0:
+            return 0
+        if i == self.m:
+            return self.tot
+        return self._query(1, 0, self.m - 1, i, i, self.mxV, 1)  # @mx
+        return self._query(1, 0, self.m - 1, i, i, self.mnV, -1)  # @no
 
-    def _prefixes(self):  # every P[i] now (pushes every tag down)
+    def _best(self, lo, hi, V, sign):  # max (sign 1) / min (sign -1) of P[i] now over lo <= i <= hi, -1 <= lo <= hi <= n - 1
+        vals = []
+        if lo < 0:  # P[-1] = 0
+            vals.append(0)
+            lo = 0
+        if hi == self.m:  # P[n - 1] = tot
+            vals.append(self.tot)
+            hi -= 1
+        if lo <= hi:
+            vals.append(self._query(1, 0, self.m - 1, lo, hi, V, sign))
+        return max(vals) if sign > 0 else min(vals)
+
+    def _prefixes(self):  # P[0..m-1] now (pushes every tag down)
         out = []
 
         def walk(x, tl, tr):
@@ -538,18 +633,22 @@ class KineticPrefixSumTree:
             walk(2 * x, tl, tm)
             walk(2 * x + 1, tm + 1, tr)
 
-        walk(1, 0, self.n - 1)
+        if self.m:
+            walk(1, 0, self.m - 1)
         return out
 
     def _add(self, l, r, v):
         if v == 0:
             return
+        m = self.m
+        self.tot += v * (r - l + 1)
+        if l >= m:  # (only P[n - 1] moves)
+            return
         if (v > 0) != (self.sgn > 0):  # the other sign: rebuild with flipped slopes, O(N)
             self._reset(self._prefixes(), -self.sgn)
-        n = self.n
-        self._heat(1, 0, n - 1, l, r, v if v > 0 else -v, -v * l)  # P[i] += v * (i - l + 1) on l..r
-        if r + 1 < n:
-            self._heat(1, 0, n - 1, r + 1, n - 1, 0, v * (r - l + 1))  # and v * (r - l + 1) after r
+        self._heat(1, 0, m - 1, l, min(r, m - 1), v if v > 0 else -v, -v * l)  # P[i] += v * (i - l + 1) on l..r
+        if r + 1 < m:
+            self._heat(1, 0, m - 1, r + 1, m - 1, 0, v * (r - l + 1))  # and v * (r - l + 1) after r
 
     # O(log^2 N) amortized -- a[i] += v for l <= i <= r, while your adds keep one sign; a switch of sign rebuilds, O(N)
     def rangeAdd(self, l, r, v):
@@ -561,23 +660,39 @@ class KineticPrefixSumTree:
 
     # O(logN) -- max over l <= i <= r of a[l] + ... + a[i]  # @mx
     def maxPrefixSum(self, l, r):  # @mx
-        return self._query(1, 0, self.n - 1, l, r, self.mxV, 1) - self._prefix(l - 1)  # @mx
+        return self._best(l, r, self.mxV, 1) - self._at(l - 1)  # @mx
   # @mx
     # O(1) -- max over i of a[0] + ... + a[i] (a non-empty prefix)  # @mx
     def maxPrefixSumStartingAtIdx0(self):  # @mx
-        return self.mxV[1]  # @mx
+        return self._best(0, self.n - 1, self.mxV, 1)  # @mx
+  # @mx
+    # O(logN) -- min over l <= i <= r of a[i] + ... + a[r]  # @mx
+    def minSuffixSum(self, l, r):  # @mx
+        return self._at(r) - self._best(l - 1, r - 1, self.mxV, 1)  # @mx
+  # @mx
+    # O(1) -- min over i of a[i] + ... + a[n - 1] (a non-empty suffix)  # @mx
+    def minSuffixSumEndingAtLastIdx(self):  # @mx
+        return self.tot - self._best(-1, self.n - 2, self.mxV, 1)  # @mx
   # @b
     # O(logN) -- min over l <= i <= r of a[l] + ... + a[i]  # @mn
     def minPrefixSum(self, l, r):  # @mn
-        return self._query(1, 0, self.n - 1, l, r, self.mnV, -1) - self._prefix(l - 1)  # @mn
+        return self._best(l, r, self.mnV, -1) - self._at(l - 1)  # @mn
   # @mn
     # O(1) -- min over i of a[0] + ... + a[i] (a non-empty prefix)  # @mn
     def minPrefixSumStartingAtIdx0(self):  # @mn
-        return self.mnV[1]  # @mn
+        return self._best(0, self.n - 1, self.mnV, -1)  # @mn
+  # @mn
+    # O(logN) -- max over l <= i <= r of a[i] + ... + a[r]  # @mn
+    def maxSuffixSum(self, l, r):  # @mn
+        return self._at(r) - self._best(l - 1, r - 1, self.mnV, -1)  # @mn
+  # @mn
+    # O(1) -- max over i of a[i] + ... + a[n - 1] (a non-empty suffix)  # @mn
+    def maxSuffixSumEndingAtLastIdx(self):  # @mn
+        return self.tot - self._best(-1, self.n - 2, self.mnV, -1)  # @mn
 
     # O(N) -- the whole array as it is now
     def getAll(self):
-        P = self._prefixes()
+        P = self._prefixes() + [self.tot]
         return [P[i] - (P[i - 1] if i else 0) for i in range(self.n)]
 
 
@@ -585,20 +700,25 @@ INF = float("inf")  # a leaf's melt: no heat changes a single line's winner
 '''
 
 KIN_CPP = '''
-// Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with rangeAdd(l, r, v) and addAll(v).
+// Best prefix / suffix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i] or of a[i] + ... + a[r], with
+// rangeAdd(l, r, v) and addAll(v).
 // __SIGN_DOC__
-// Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r, and the
-// best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]. Treat P[i] as a line with slope i + 1: an add raises the lines
-// on l..r by v times their slope ("heat") plus a constant. Each node keeps its winner (the index of its max / min P now)
-// and melt = how much more heat it takes before some winner below it changes; heat below a node's melt is just a lazy
-// tag. Two lines cross once, so while the heat only grows (one sign) each pair swaps at most once, which bounds the
-// work; for adds of the other sign the tree is rebuilt with slopes -(i + 1). T: int, long long, ...; every sum is kept
-// in S (long long for small T); crossing points use __int128.
+// Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r. The
+// best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]; the min suffix sum is P[r] - max(P[l - 1..r - 1]) and the max
+// one P[r] - min(P[l - 1..r - 1]) (P[-1] = 0), so max prefix and min suffix sums use the max side, min prefix and max
+// suffix sums the min side. Treat P[i] as a line with slope i + 1: an add raises the lines on l..r by v times their
+// slope ("heat") plus a constant. Each node keeps its winner (the index of its max / min P now) and melt = how much more
+// heat it takes before some winner below it changes; heat below a node's melt is just a lazy tag. Two lines cross once,
+// so while the heat only grows (one sign) each pair swaps at most once, which bounds the work; for adds of the other
+// sign the tree is rebuilt with slopes -(i + 1). The tree holds P[0..n-2] and tot = P[n - 1] (the whole sum) is kept
+// apart, so the whole-array queries read only the root and tot. T: int, long long, ...; every sum is kept in S (long
+// long for small T); crossing points use __int128.
 template <typename T>
 struct KineticPrefixSumTree {
     using S = conditional_t<(sizeof(T) < sizeof(long long)), long long, T>;
     static constexpr S INF = numeric_limits<S>::max();  // a leaf's melt: no heat changes a single line's winner
-    int n, sgn;
+    int n, m, sgn;  // the tree holds P[0..m-1], m = n - 1
+    S tot = 0;  // P[n - 1], the whole sum
     vector<S> heat, add;  // pending heat for the children (each line rises by heat * its slope) and pending constant
     vector<int> mxI;  // @mx
     vector<S> mxV, mxM;  // max: winner index, its P now, melt  // @mx
@@ -606,20 +726,21 @@ struct KineticPrefixSumTree {
     vector<S> mnV, mnM;  // the same for the min  // @mn
 
     // O(N)
-    explicit KineticPrefixSumTree(const vector<T>& a) : n((int)a.size()) {
+    explicit KineticPrefixSumTree(const vector<T>& a) : n((int)a.size()), m(n - 1) {
         vector<S> P(n);
         S s = 0;
         for (int i = 0; i < n; i++) P[i] = s += a[i];
+        tot = s;
         reset(P, 1);
     }
 
-    // build over the prefix sums P, for adds of sign sg (slopes sg * (i + 1))
+    // build over the prefix sums P[0..m-1], for adds of sign sg (slopes sg * (i + 1))
     void reset(const vector<S>& P, int sg) {
         sgn = sg;
-        heat.assign(4 * n, 0), add.assign(4 * n, 0);
-        mxI.assign(4 * n, 0), mxV.assign(4 * n, 0), mxM.assign(4 * n, 0);  // @mx
-        mnI.assign(4 * n, 0), mnV.assign(4 * n, 0), mnM.assign(4 * n, 0);  // @mn
-        build(1, 0, n - 1, P);
+        heat.assign(4 * m, 0), add.assign(4 * m, 0);
+        mxI.assign(4 * m, 0), mxV.assign(4 * m, 0), mxM.assign(4 * m, 0);  // @mx
+        mnI.assign(4 * m, 0), mnV.assign(4 * m, 0), mnM.assign(4 * m, 0);  // @mn
+        if (m) build(1, 0, m - 1, P);
     }
 
     void build(int x, int tl, int tr, const vector<S>& P) {
@@ -706,12 +827,27 @@ struct KineticPrefixSumTree {
     }
 
     // P[i] now (P[-1] = 0)
-    S prefix(int i) {
-        return i >= 0 ? query(1, 0, n - 1, i, i, mxV, 1) : S(0);  // @mx
-        return i >= 0 ? query(1, 0, n - 1, i, i, mnV, -1) : S(0);  // @no
+    S at(int i) {
+        if (i < 0) return 0;
+        if (i == m) return tot;
+        return query(1, 0, m - 1, i, i, mxV, 1);  // @mx
+        return query(1, 0, m - 1, i, i, mnV, -1);  // @no
     }
 
-    // every P[i] now (pushes every tag down)
+    // max (sign 1) / min (sign -1) of P[i] now over from <= i <= to, for -1 <= from <= to <= n - 1; V = mxV / mnV
+    S best(int from, int to, const vector<S>& V, int sign) {
+        S res = 0;
+        bool any = false;
+        auto take = [&](S v) {
+            if (!any || (sign > 0 ? v > res : v < res)) res = v, any = true;
+        };
+        if (from < 0) take(0), from = 0;  // P[-1] = 0
+        if (to == m) take(tot), to--;  // P[n - 1] = tot
+        if (from <= to) take(query(1, 0, m - 1, from, to, V, sign));
+        return res;
+    }
+
+    // P[0..m-1] now (pushes every tag down)
     void prefixes(int x, int tl, int tr, vector<S>& out) {
         if (tl == tr) {
             out.push_back(mxV[x]);  // @mx
@@ -726,13 +862,15 @@ struct KineticPrefixSumTree {
 
     void addRange(int l, int r, S v) {
         if (v == 0) return;
+        tot += v * (r - l + 1);
+        if (l >= m) return;  // (only P[n - 1] moves)
         if ((v > 0) != (sgn > 0)) {  // the other sign: rebuild with flipped slopes, O(N)
             vector<S> P;
-            prefixes(1, 0, n - 1, P);
+            prefixes(1, 0, m - 1, P);
             reset(P, -sgn);
         }
-        heatUp(1, 0, n - 1, l, r, v > 0 ? v : -v, -v * l);  // P[i] += v * (i - l + 1) on l..r
-        if (r + 1 < n) heatUp(1, 0, n - 1, r + 1, n - 1, 0, v * (r - l + 1));  // and v * (r - l + 1) after r
+        heatUp(1, 0, m - 1, l, min(r, m - 1), v > 0 ? v : -v, -v * l);  // P[i] += v * (i - l + 1) on l..r
+        if (r + 1 < m) heatUp(1, 0, m - 1, r + 1, m - 1, 0, v * (r - l + 1));  // and v * (r - l + 1) after r
     }
 
     // O(log^2 N) amortized -- a[i] += v for l <= i <= r, while your adds keep one sign; a switch of sign rebuilds, O(N)
@@ -742,21 +880,34 @@ struct KineticPrefixSumTree {
     void addAll(T v) { addRange(0, n - 1, S(v)); }
 
     // O(logN) -- max over l <= i <= r of a[l] + ... + a[i]  // @mx
-    S maxPrefixSum(int l, int r) { return query(1, 0, n - 1, l, r, mxV, 1) - prefix(l - 1); }  // @mx
+    S maxPrefixSum(int l, int r) { return best(l, r, mxV, 1) - at(l - 1); }  // @mx
   // @mx
     // O(1) -- max over i of a[0] + ... + a[i] (a non-empty prefix)  // @mx
-    S maxPrefixSumStartingAtIdx0() const { return mxV[1]; }  // @mx
+    S maxPrefixSumStartingAtIdx0() { return best(0, n - 1, mxV, 1); }  // @mx
+  // @mx
+    // O(logN) -- min over l <= i <= r of a[i] + ... + a[r]  // @mx
+    S minSuffixSum(int l, int r) { return at(r) - best(l - 1, r - 1, mxV, 1); }  // @mx
+  // @mx
+    // O(1) -- min over i of a[i] + ... + a[n - 1] (a non-empty suffix)  // @mx
+    S minSuffixSumEndingAtLastIdx() { return tot - best(-1, n - 2, mxV, 1); }  // @mx
   // @b
     // O(logN) -- min over l <= i <= r of a[l] + ... + a[i]  // @mn
-    S minPrefixSum(int l, int r) { return query(1, 0, n - 1, l, r, mnV, -1) - prefix(l - 1); }  // @mn
+    S minPrefixSum(int l, int r) { return best(l, r, mnV, -1) - at(l - 1); }  // @mn
   // @mn
     // O(1) -- min over i of a[0] + ... + a[i] (a non-empty prefix)  // @mn
-    S minPrefixSumStartingAtIdx0() const { return mnV[1]; }  // @mn
+    S minPrefixSumStartingAtIdx0() { return best(0, n - 1, mnV, -1); }  // @mn
+  // @mn
+    // O(logN) -- max over l <= i <= r of a[i] + ... + a[r]  // @mn
+    S maxSuffixSum(int l, int r) { return at(r) - best(l - 1, r - 1, mnV, -1); }  // @mn
+  // @mn
+    // O(1) -- max over i of a[i] + ... + a[n - 1] (a non-empty suffix)  // @mn
+    S maxSuffixSumEndingAtLastIdx() { return tot - best(-1, n - 2, mnV, -1); }  // @mn
 
     // O(N) -- the whole array as it is now
     vector<T> getAll() {
         vector<S> P;
-        prefixes(1, 0, n - 1, P);
+        if (m) prefixes(1, 0, m - 1, P);
+        P.push_back(tot);
         vector<T> out(n);
         for (int i = 0; i < n; i++) out[i] = T(P[i] - (i ? P[i - 1] : S(0)));
         return out;
@@ -767,13 +918,16 @@ struct KineticPrefixSumTree {
 # ------------------------------------------------------------------------------------------------ 4: sqrt blocks
 
 SQRT_PY = '''
-# Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with rangeAdd(l, r, v) and addAll(v),
-# adds of any sign in any order (the kinetic prefix sum template is faster while your adds keep one sign).
-# Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r, and the
-# best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]. Blocks of about sqrt(N log N) prefix sums: each keeps base
-# values Q, a pending slope bh and constant bc (P[i] = Q[i] + bh * (i + 1) + bc), and the hull of its points
-# (i + 1, Q[i]). An add tags the blocks it covers whole and rebuilds the (at most two) it cuts; a query scans the cut
-# blocks and binary searches the hulls of the whole ones. Values: any numbers (Python ints never overflow).
+# Best prefix / suffix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i] or of a[i] + ... + a[r], with
+# rangeAdd(l, r, v) and addAll(v), adds of any sign in any order (the kinetic prefix sum template is faster while your
+# adds keep one sign).
+# Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r. The
+# best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]; the min suffix sum is P[r] - max(P[l - 1..r - 1]) and the max
+# one P[r] - min(P[l - 1..r - 1]) (P[-1] = 0), so max prefix and min suffix sums use the max side, min prefix and max
+# suffix sums the min side. Blocks of about sqrt(N log N) prefix sums: each keeps base values Q, a pending slope bh and
+# constant bc (P[i] = Q[i] + bh * (i + 1) + bc), and the hull of its points (i + 1, Q[i]). An add tags the blocks it
+# covers whole and rebuilds the (at most two) it cuts; a query scans the cut blocks and binary searches the hulls of the
+# whole ones. Values: any numbers (Python ints never overflow).
 
 
 class SqrtPrefixSumHulls:
@@ -847,14 +1001,17 @@ class SqrtPrefixSumHulls:
         i = h[lo]
         return Q[i] + d * (i + 1) + self.bc[b]
 
-    def _rangeBest(self, l, r, sign):  # max / min of P[i] now over l <= i <= r
-        B = self.B
-        bl, br = l // B, r // B
-        if bl == br:
-            vals = [self._at(i) for i in range(l, r + 1)]
-        else:
-            vals = [self._at(i) for i in range(l, (bl + 1) * B)] + [self._at(i) for i in range(br * B, r + 1)]
-            vals += [self._best(b, sign) for b in range(bl + 1, br)]
+    def _rangeBest(self, lo, hi, sign):  # max / min of P[i] now over lo <= i <= hi, for -1 <= lo <= hi (P[-1] = 0)
+        vals = [0] if lo < 0 else []
+        lo = max(lo, 0)
+        if lo <= hi:
+            B = self.B
+            bl, br = lo // B, hi // B
+            if bl == br:
+                vals += [self._at(i) for i in range(lo, hi + 1)]
+            else:
+                vals += [self._at(i) for i in range(lo, (bl + 1) * B)] + [self._at(i) for i in range(br * B, hi + 1)]
+                vals += [self._best(b, sign) for b in range(bl + 1, br)]
         return max(vals) if sign > 0 else min(vals)
 
     def _add(self, l, r, v):
@@ -888,7 +1045,15 @@ class SqrtPrefixSumHulls:
   # @mx
     # O(sqrt(NlogN)) -- max over i of a[0] + ... + a[i] (a non-empty prefix)  # @mx
     def maxPrefixSumStartingAtIdx0(self):  # @mx
-        return max(self._best(b, 1) for b in range(len(self.bh)))  # @mx
+        return self._rangeBest(0, self.n - 1, 1)  # @mx
+  # @mx
+    # O(sqrt(NlogN)) -- min over l <= i <= r of a[i] + ... + a[r]  # @mx
+    def minSuffixSum(self, l, r):  # @mx
+        return self._at(r) - self._rangeBest(l - 1, r - 1, 1)  # @mx
+  # @mx
+    # O(sqrt(NlogN)) -- min over i of a[i] + ... + a[n - 1] (a non-empty suffix)  # @mx
+    def minSuffixSumEndingAtLastIdx(self):  # @mx
+        return self._at(self.n - 1) - self._rangeBest(-1, self.n - 2, 1)  # @mx
   # @b
     # O(sqrt(NlogN)) -- min over l <= i <= r of a[l] + ... + a[i]  # @mn
     def minPrefixSum(self, l, r):  # @mn
@@ -896,7 +1061,15 @@ class SqrtPrefixSumHulls:
   # @mn
     # O(sqrt(NlogN)) -- min over i of a[0] + ... + a[i] (a non-empty prefix)  # @mn
     def minPrefixSumStartingAtIdx0(self):  # @mn
-        return min(self._best(b, -1) for b in range(len(self.bh)))  # @mn
+        return self._rangeBest(0, self.n - 1, -1)  # @mn
+  # @mn
+    # O(sqrt(NlogN)) -- max over l <= i <= r of a[i] + ... + a[r]  # @mn
+    def maxSuffixSum(self, l, r):  # @mn
+        return self._at(r) - self._rangeBest(l - 1, r - 1, -1)  # @mn
+  # @mn
+    # O(sqrt(NlogN)) -- max over i of a[i] + ... + a[n - 1] (a non-empty suffix)  # @mn
+    def maxSuffixSumEndingAtLastIdx(self):  # @mn
+        return self._at(self.n - 1) - self._rangeBest(-1, self.n - 2, -1)  # @mn
 
     # O(N) -- the whole array as it is now
     def getAll(self):
@@ -905,15 +1078,17 @@ class SqrtPrefixSumHulls:
 '''
 
 SQRT_CPP = '''
-// Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with rangeAdd(l, r, v) and addAll(v),
-// adds of any sign in any order (the kinetic prefix sum template is faster while your adds keep one sign).
-// Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r, and the
-// best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]. Blocks of about sqrt(N log N) prefix sums: each keeps base
-// values Q, a pending slope bh and constant bc (P[i] = Q[i] + bh * (i + 1) + bc), and the hull of its points
-// (i + 1, Q[i]). An add tags the blocks it covers whole and rebuilds the (at most two) it cuts; a query scans the cut
-// blocks and binary searches the hulls of the whole ones. Each block's hull is stored in place: block b's upper hull
-// is up[b * B .. b * B + upLen[b]). T: int, long long, ...; every sum is kept in S (long long for small T); hull tests
-// use __int128.
+// Best prefix / suffix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i] or of a[i] + ... + a[r], with
+// rangeAdd(l, r, v) and addAll(v), adds of any sign in any order (the kinetic prefix sum template is faster while your
+// adds keep one sign).
+// Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r. The
+// best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]; the min suffix sum is P[r] - max(P[l - 1..r - 1]) and the max
+// one P[r] - min(P[l - 1..r - 1]) (P[-1] = 0), so max prefix and min suffix sums use the max side, min prefix and max
+// suffix sums the min side. Blocks of about sqrt(N log N) prefix sums: each keeps base values Q, a pending slope bh and
+// constant bc (P[i] = Q[i] + bh * (i + 1) + bc), and the hull of its points (i + 1, Q[i]). An add tags the blocks it
+// covers whole and rebuilds the (at most two) it cuts; a query scans the cut blocks and binary searches the hulls of the
+// whole ones. Each block's hull is stored in place: block b's upper hull is up[b * B .. b * B + upLen[b]). T: int, long
+// long, ...; every sum is kept in S (long long for small T); hull tests use __int128.
 template <typename T>
 struct SqrtPrefixSumHulls {
     using S = conditional_t<(sizeof(T) < sizeof(long long)), long long, T>;
@@ -985,18 +1160,22 @@ struct SqrtPrefixSumHulls {
         return at(h[lo_]);
     }
 
-    // max / min of P[i] now over l <= i <= r
-    S rangeBest(int l, int r, int sign) const {
-        S res = at(l);
-        auto take = [&](S v) { if (sign > 0 ? v > res : v < res) res = v; };
-        int bl = l / B, br = r / B;
+    // max / min of P[i] now over from <= i <= to, for -1 <= from <= to (P[-1] = 0)
+    S rangeBest(int from, int to, int sign) const {
+        S res = at(to);
+        auto take = [&](S v) {
+            if (sign > 0 ? v > res : v < res) res = v;
+        };
+        if (from < 0) take(0), from = 0;
+        if (from > to) return res;
+        int bl = from / B, br = to / B;
         if (bl == br) {
-            for (int i = l + 1; i <= r; i++) take(at(i));
+            for (int i = from; i < to; i++) take(at(i));
             return res;
         }
-        for (int i = l + 1; i < (bl + 1) * B; i++) take(at(i));
+        for (int i = from; i < (bl + 1) * B; i++) take(at(i));
         for (int b = bl + 1; b < br; b++) take(best(b, sign));
-        for (int i = br * B; i <= r; i++) take(at(i));
+        for (int i = br * B; i < to; i++) take(at(i));
         return res;
     }
 
@@ -1025,21 +1204,25 @@ struct SqrtPrefixSumHulls {
     S maxPrefixSum(int l, int r) const { return rangeBest(l, r, 1) - at(l - 1); }  // @mx
   // @mx
     // O(sqrt(NlogN)) -- max over i of a[0] + ... + a[i] (a non-empty prefix)  // @mx
-    S maxPrefixSumStartingAtIdx0() const {  // @mx
-        S res = best(0, 1);  // @mx
-        for (int b = 1; b < nb; b++) res = max(res, best(b, 1));  // @mx
-        return res;  // @mx
-    }  // @mx
+    S maxPrefixSumStartingAtIdx0() const { return rangeBest(0, n - 1, 1); }  // @mx
+  // @mx
+    // O(sqrt(NlogN)) -- min over l <= i <= r of a[i] + ... + a[r]  // @mx
+    S minSuffixSum(int l, int r) const { return at(r) - rangeBest(l - 1, r - 1, 1); }  // @mx
+  // @mx
+    // O(sqrt(NlogN)) -- min over i of a[i] + ... + a[n - 1] (a non-empty suffix)  // @mx
+    S minSuffixSumEndingAtLastIdx() const { return at(n - 1) - rangeBest(-1, n - 2, 1); }  // @mx
   // @b
     // O(sqrt(NlogN)) -- min over l <= i <= r of a[l] + ... + a[i]  // @mn
     S minPrefixSum(int l, int r) const { return rangeBest(l, r, -1) - at(l - 1); }  // @mn
   // @mn
     // O(sqrt(NlogN)) -- min over i of a[0] + ... + a[i] (a non-empty prefix)  // @mn
-    S minPrefixSumStartingAtIdx0() const {  // @mn
-        S res = best(0, -1);  // @mn
-        for (int b = 1; b < nb; b++) res = min(res, best(b, -1));  // @mn
-        return res;  // @mn
-    }  // @mn
+    S minPrefixSumStartingAtIdx0() const { return rangeBest(0, n - 1, -1); }  // @mn
+  // @mn
+    // O(sqrt(NlogN)) -- max over l <= i <= r of a[i] + ... + a[r]  // @mn
+    S maxSuffixSum(int l, int r) const { return at(r) - rangeBest(l - 1, r - 1, -1); }  // @mn
+  // @mn
+    // O(sqrt(NlogN)) -- max over i of a[i] + ... + a[n - 1] (a non-empty suffix)  // @mn
+    S maxSuffixSumEndingAtLastIdx() const { return at(n - 1) - rangeBest(-1, n - 2, -1); }  // @mn
 
     // O(N) -- the whole array as it is now
     vector<T> getAll() const {
@@ -1062,8 +1245,8 @@ STRUCTS = {
     "hull": dict(type="convex-hull", py=HULL_PY, cpp=HULL_CPP, layout="none", range_add=False, range_q=False, build="N",
                  cost=dict(addAll="1", idx0="log(N)", getAll="N"),
                  node=lambda s: " ".join(f"{h}[1*N]" for h in s), other="P[1*N]",
-                 note="the prefix sums as built, plus the upper / lower hull of the points (i + 1, P[i]); addAll only "
-                      "moves the query direction"),
+                 note="the prefix sums as built, plus the upper / lower hull of the points (i + 1, P[i]) for i < n - 1; "
+                      "addAll only moves the query direction"),
     "tree": dict(type="hull-tree", py=TREE_PY, cpp=TREE_CPP, layout="pow2-iterative", range_add=False, range_q=True,
                  build="N*log(N)", cost=dict(addAll="1", rng="log^2(N)", idx0="log(N)", getAll="N"),
                  node=lambda s: " ".join(f"{h}[1*N*log(N)]" for h in s),
@@ -1079,7 +1262,8 @@ STRUCTS = {
                     node=lambda s: " ".join(f"{h}I[4*N] {h}V[4*N] {h}M[4*N]" for h in s), tags="heat[4*N] add[4*N]",
                     other="none", cnote=KIN_NOTE,
                     note="per node and per side: the winner's index, its prefix sum now, and its melt (the heat left "
-                         "before a winner below changes); tags: pending heat and constant"),
+                         "before a winner below changes); tags: pending heat and constant; the whole sum is kept "
+                         "apart"),
     "sqrt": dict(type="sqrt", py=SQRT_PY, cpp=SQRT_CPP, layout="none", range_add=True, range_q=True, build="N",
                  cost=dict(addAll="sqrt(N/logN)", rangeAdd="sqrt(NlogN)", rng="sqrt(NlogN)", idx0="sqrt(NlogN)",
                            getAll="N"),
@@ -1088,6 +1272,10 @@ STRUCTS = {
                  note="blocks of about sqrt(N log N) prefix sums, each with its hull and a pending slope and constant"),
 }
 SIDES = {"max": ["max"], "min": ["min"], "both": ["max", "min"]}
+SIDE_OPS = {  # (whole-array queries, range queries) that one side answers
+    "max": (("maxPrefixSumStartingAtIdx0", "minSuffixSumEndingAtLastIdx"), ("maxPrefixSum", "minSuffixSum")),
+    "min": (("minPrefixSumStartingAtIdx0", "maxSuffixSumEndingAtLastIdx"), ("minPrefixSum", "maxSuffixSum")),
+}
 HULL_NAMES = {"hull": {"max": "up", "min": "lo"}, "tree": {"max": "up", "min": "lo"}, "kinetic": {"max": "mx", "min": "mn"},
               "sqrt": {"max": "up", "min": "lo"}}
 
@@ -1096,9 +1284,12 @@ def header(cm, key, variant):
     s = STRUCTS[key]
     cost = {"addAll": s["cost"]["addAll"], "getAll": s["cost"]["getAll"]}
     for side in SIDES[variant]:
-        cost[f"{side}PrefixSumStartingAtIdx0"] = s["cost"]["idx0"]
+        whole, rng = SIDE_OPS[side]
+        for op in whole:
+            cost[op] = s["cost"]["idx0"]
         if s["range_q"]:
-            cost[f"{side}PrefixSum"] = s["cost"]["rng"]
+            for op in rng:
+                cost[op] = s["cost"]["rng"]
     if s["range_add"]:
         cost["rangeAdd"] = s["cost"]["rangeAdd"]
     ops = sorted(cost)

@@ -375,6 +375,8 @@ BRUTE_QUERIES = {
     "minPrefixSum": ("lr", lambda a, l, r, c: min(sum(a[l:i + 1]) for i in range(l, r + 1))),
     "maxPrefixSumStartingAtIdx0": ("all", lambda a, c: max(itertools.accumulate(a))),
     "minPrefixSumStartingAtIdx0": ("all", lambda a, c: min(itertools.accumulate(a))),
+    "maxSuffixSumEndingAtLastIdx": ("all", lambda a, c: max(itertools.accumulate(reversed(a)))),
+    "minSuffixSumEndingAtLastIdx": ("all", lambda a, c: min(itertools.accumulate(reversed(a)))),
     "minSuffixSum": ("lr", lambda a, l, r, c: min(sum(a[i:r + 1]) for i in range(l, r + 1))),
     "countOccurrences": ("lrx", lambda a, l, r, x, c: a[l:r + 1].count(x)),
     "leftmostIndexOf": ("x", lambda a, x, c: _first(a, range(len(a)), lambda v: v == x)),
@@ -581,6 +583,7 @@ def domain(folder, ops):
     if "leftmostPrefixSumGteX" in ops:
         return (lambda r: r.randint(0, 6)), nonneg_small, [], ctx
     sums = {"rangeSum", "maxAltSubseqSum", "maxSubarraySum", "maxPrefixSum", "maxSuffixSum", "minPrefixSum", "maxPrefixSumStartingAtIdx0", "minPrefixSumStartingAtIdx0",
+            "maxSuffixSumEndingAtLastIdx", "minSuffixSumEndingAtLastIdx",
             "minSuffixSum", "minSubarraySum"} & set(ops)  # (these add values up)
     if "rangeFloorSqrt" in ops and not sums:
         return (lambda r: r.choice([r.randint(0, 200), r.randint(0, (1 << 62) - 1)])), nonneg_small, [], ctx
