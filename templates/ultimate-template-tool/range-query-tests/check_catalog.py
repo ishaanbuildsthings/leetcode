@@ -25,7 +25,7 @@ N, U = 2e5, 1e9
 # memory, but only for values in [0, 2^bits); it takes any integer range [valLo, valHi], negatives included
 KEPT = {"persistent-online-order-stats-mex", "persistent-order-stats", "persistent-order-stats-sums", "sqrt-strided-prefix-sum", "sqrt-strided-prefix-xor",
         "sqrt-strided-prefix-sum-xor"}
-FACTORS = {"1": 1, "N": N, "log(N)": math.log2(N), "log^2(N)": math.log2(N) ** 2, "sqrt(N)": math.sqrt(N),
+FACTORS = {"1": 1, "N": N, "log(N)": math.log2(N), "log^2(N)": math.log2(N) ** 2, "log^3(N)": math.log2(N) ** 3, "sqrt(N)": math.sqrt(N),
            "sqrt(NlogN)": math.sqrt(N * math.log2(N)), "sqrt(N/logN)": math.sqrt(N / math.log2(N)),
            "log(U)": math.log2(U), "log(log(U))": math.log2(math.log2(U)), "U": U, "U/64": U / 64,
            "log64(U)": math.log2(U) / 6, "log64(N)": math.log2(N) / 6,
