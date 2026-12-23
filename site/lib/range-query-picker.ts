@@ -752,6 +752,7 @@ export const DATA_STRUCTURE_TYPES = [
   "bit-of-trees",
   "bit-of-tries",
   "seg-of-trees",
+  "value-seg-of-fenwicks",  // offline: a seg tree over the compressed values, Fenwick trees over positions
   "position-trees",
   // treap-likes, lightest first (on a cost tie): one treap; two (even / odd lanes); copies on every update; value trees
   "treap",
@@ -786,6 +787,7 @@ export const DATA_STRUCTURE_TYPE_LABELS: Record<DataStructureType, string> = {
   "bit-of-trees": "BIT of value seg trees",
   "bit-of-tries": "BIT of binary tries",
   "seg-of-trees": "Seg tree of value seg trees",
+  "value-seg-of-fenwicks": "Seg tree over values of position Fenwicks (every update listed up front)",
   "position-trees": "Seg tree of positions per value (split / merge)",
   "pair-treap": "Treap pair (even / odd positions)",
   "sorted-runs": "Sorted runs (mergeable value trees)",

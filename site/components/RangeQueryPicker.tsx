@@ -97,6 +97,11 @@ const CTOR_ARG_NOTES: Record<string, CtorNote> = {
     py: "allValuesThatWillEverBeAssignedForOfflineCompression: every value pointAssign will ever get (a list; any order, duplicates fine, values already in arr can be left out). Only used to compress values: this does NOT assign them",
     cpp: "allValuesThatWillEverBeAssignedForOfflineCompression: every value pointAssign will ever get (vector<long long>; any order, duplicates fine, values already in a can be left out). Only used to compress values: this does NOT assign them",
   },
+  updates: {
+    py: "updates: every pointAssign you will ever make, as a list of (i, v) pairs, e.g. [(2, 7), (0, -3)] for pointAssign(2, 7) and pointAssign(0, -3) (read all queries first; any order, repeats fine). Only used to set up: this does NOT assign them. N = len(arr) + len(updates)",
+    cpp: "updates: every pointAssign you will ever make, as vector<pair<int, long long>> of (i, v), e.g. {{2, 7}, {0, -3}} for pointAssign(2, 7) and pointAssign(0, -3) (read all queries first; any order, repeats fine). Only used to set up: this does NOT assign them. N = arr.size() + updates.size()",
+    inCall: true,
+  },
   valLo: { py: "valLo: every value a[i] ever holds is >= valLo (any integer, negative is fine)", cpp: "valLo: every value a[i] ever holds is >= valLo (any long long, negative is fine)" },
   valHi: { py: "valHi: every value a[i] ever holds is <= valHi; U = valHi - valLo + 1", cpp: "valHi: every value a[i] ever holds is <= valHi; U = valHi - valLo + 1" },
 };

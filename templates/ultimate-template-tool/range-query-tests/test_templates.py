@@ -561,7 +561,7 @@ def domain(folder, ops):
         if ctx["mod"]:  # (mod templates report values mod p: keep them in [0, p))
             return (lambda r: r.randint(0, 12)), nonneg_small, [97, 500], ctx
         return (lambda r: r.randint(-12, 12)), small, [500], ctx
-    if folder.startswith("merge-sort-tree-updates-offline"):  # every pointAssign listed up front (per trial: see trial_extra)
+    if folder.startswith(("merge-sort-tree-updates-offline", "value-seg-of-fenwicks")):  # every pointAssign listed up front (per trial: see trial_extra)
         return (lambda r: r.randint(-50, 50)), small, ["UPDATES"], ctx
     if folder.startswith("merge-sort-tree-updates-hashfenwick"):  # a value range
         return (lambda r: r.randint(-50, 50)), small, [-10**9, 10**9], ctx
