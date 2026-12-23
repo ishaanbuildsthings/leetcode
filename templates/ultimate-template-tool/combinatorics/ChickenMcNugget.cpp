@@ -126,7 +126,7 @@ ll stepsUntilBackAt0(ll clockSize, ll stepSize) {
 }
 // @endif
 
-// @if stepsToReachClockPositionByMultiplyingStartingAt1 stepsUntilBackAt1ByMultiplying positionAfterMultiplyingPowerTimes
+// @if stepsToReachClockPositionByMultiplyingStartingAt1 stepsUntilBackAt1ByMultiplying positionAfterMultiplyingPowerTimes stepsToReachClockPositionByMultiplying
 ll powModForClock(ll base, ll exponent, ll mod) {
     ll result = 1 % mod;
     base %= mod;
@@ -140,7 +140,7 @@ ll powModForClock(ll base, ll exponent, ll mod) {
 }
 // @endif
 
-// @if stepsToReachClockPositionByMultiplyingStartingAt1 stepsUntilBackAt1ByMultiplying
+// @if stepsToReachClockPositionByMultiplyingStartingAt1 stepsUntilBackAt1ByMultiplying stepsToReachClockPositionByMultiplying
 // hashes for the small-step table: seeded at random, so inputs can't be built to make them collide
 struct SplitMixHashForClock {
     size_t operator()(ull x) const {
@@ -152,26 +152,26 @@ struct SplitMixHashForClock {
     }
 };
 
-// the hand starts at position 1 of a clock with positions 0 to clockSize - 1, and each step multiplies its position
-// by multiplier (wrapping around the clock); fewest steps to land on desiredPosition, or -1 if it's never reached
-// stepsToReachClockPositionByMultiplyingStartingAt1(7, 6, 3) -> 3      1 -> 3 -> 2 -> 6
-// stepsToReachClockPositionByMultiplyingStartingAt1(7, 1, 3) -> 0      already there
-// stepsToReachClockPositionByMultiplyingStartingAt1(8, 3, 2) -> -1     1 -> 2 -> 4 -> 0 -> 0 -> ...
+// the hand starts at startingPosition of a clock with positions 0 to clockSize - 1, and each step multiplies its
+// position by multiplier (wrapping around the clock); fewest steps to land on desiredPosition, or -1 if never reached
+// stepsToReachClockPositionByMultiplying(7, 2, 5, 3) -> 3      2 -> 6 -> 4 -> 5
+// stepsToReachClockPositionByMultiplying(12, 8, 4, 2) -> 1     8 -> 4
+// stepsToReachClockPositionByMultiplying(12, 3, 1, 5) -> -1    3 -> 3 -> ... (3 shares a factor with 12, so 1 is never reached)
 // O(sqrt(clockSize)) time and space
-ll stepsToReachClockPositionByMultiplyingStartingAt1(ll clockSize, ll desiredPosition, ll multiplier) {
-    if (desiredPosition < 0 || desiredPosition >= clockSize) {
-        throw invalid_argument("stepsToReachClockPositionByMultiplyingStartingAt1: needs 0 <= desiredPosition < clockSize");
+ll stepsToReachClockPositionByMultiplying(ll clockSize, ll startingPosition, ll desiredPosition, ll multiplier) {
+    if (startingPosition < 0 || startingPosition >= clockSize || desiredPosition < 0 || desiredPosition >= clockSize) {
+        throw invalid_argument("stepsToReachClockPositionByMultiplying: needs both positions in 0 to clockSize - 1");
     }
     ll mod = clockSize, target = desiredPosition;
     multiplier %= mod;
     if (multiplier < 0) {
         multiplier += mod;
     }
-    if (1 % mod == target) {
+    if (startingPosition == target) {
         return 0;
     }
     // while multiplier shares a factor with the clock, take single steps and shrink the clock by that factor
-    ll coefficient = 1 % mod, steps = 0;
+    ll coefficient = startingPosition, steps = 0;
     for (ll g = gcd(multiplier, mod); g != 1; g = gcd(multiplier, mod)) {
         if (target % g) {
             return -1;
@@ -204,6 +204,20 @@ ll stepsToReachClockPositionByMultiplyingStartingAt1(ll clockSize, ll desiredPos
         }
     }
     return -1;
+}
+// @endif
+
+// @if stepsToReachClockPositionByMultiplyingStartingAt1 stepsUntilBackAt1ByMultiplying
+// same, but starting at position 1
+// stepsToReachClockPositionByMultiplyingStartingAt1(7, 6, 3) -> 3      1 -> 3 -> 2 -> 6
+// stepsToReachClockPositionByMultiplyingStartingAt1(7, 1, 3) -> 0      already there
+// stepsToReachClockPositionByMultiplyingStartingAt1(8, 3, 2) -> -1     1 -> 2 -> 4 -> 0 -> 0 -> ...
+// O(sqrt(clockSize)) time and space
+ll stepsToReachClockPositionByMultiplyingStartingAt1(ll clockSize, ll desiredPosition, ll multiplier) {
+    if (desiredPosition < 0 || desiredPosition >= clockSize) {
+        throw invalid_argument("stepsToReachClockPositionByMultiplyingStartingAt1: needs 0 <= desiredPosition < clockSize");
+    }
+    return stepsToReachClockPositionByMultiplying(clockSize, 1 % clockSize, desiredPosition, multiplier);
 }
 // @endif
 

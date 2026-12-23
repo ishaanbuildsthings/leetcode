@@ -135,9 +135,10 @@ export const CHICKEN_MCNUGGET_GROUPS: PickerOpGroup[] = [
   },
   {
     title: "Multiplication clock",
-    titleNote: "the hand starts at 1 and each step multiplies its position by multiplier",
+    titleNote: "each step multiplies the position of the hand by multiplier",
     ops: [
       { id: "stepsToReachClockPositionByMultiplyingStartingAt1", call: "stepsToReachClockPositionByMultiplyingStartingAt1(clockSize, desiredPosition, multiplier)", returns: "fewest steps to land on it (clockSize >= 1, 0 <= desiredPosition < clockSize, any multiplier)", example: "stepsToReachClockPositionByMultiplyingStartingAt1(7, 6, 3) -> 3 (1, 3, 2, 6)", note: "None (C++: -1) if it's never reached; this is discrete log (baby-step giant-step), works even when multiplier shares a factor with clockSize", cost: "sqrt(clockSize) time and space" },
+      { id: "stepsToReachClockPositionByMultiplying", call: "stepsToReachClockPositionByMultiplying(clockSize, startingPosition, desiredPosition, multiplier)", returns: "fewest steps to land on it from startingPosition (clockSize >= 1, 0 <= startingPosition, desiredPosition < clockSize, any multiplier)", example: "stepsToReachClockPositionByMultiplying(7, 2, 5, 3) -> 3 (2, 6, 4, 5)", note: "None (C++: -1) if it's never reached; a start that shares a factor with clockSize can never reach a position that doesn't", cost: "sqrt(clockSize) time and space" },
       { id: "stepsUntilBackAt1ByMultiplying", call: "stepsUntilBackAt1ByMultiplying(clockSize, multiplier)", returns: "fewest steps (at least 1) to get back to 1 (clockSize >= 1, any multiplier)", example: "stepsUntilBackAt1ByMultiplying(7, 2) -> 3 (1, 2, 4, 1)", note: "None (C++: -1) if multiplier shares a factor with clockSize (it never comes back)", cost: "sqrt(clockSize) time and space" },
       { id: "positionAfterMultiplyingPowerTimes", call: "positionAfterMultiplyingPowerTimes(clockSize, multiplier, base, exponent)", returns: "where the hand ends up after multiplying base^exponent times (clockSize >= 1, 0^0 = 1)", example: "positionAfterMultiplyingPowerTimes(12, 2, 10, 18) -> 4 (2^(10^18) % 12)", note: "any clock and any multiplier, not just coprime ones", cost: "sqrt(clockSize) + log(exponent)" },
     ],

@@ -23,7 +23,7 @@ MULSTEPS = "stepsToReachClockPositionByMultiplyingStartingAt1"
 BACK1 = "stepsUntilBackAt1ByMultiplying"
 POWER = "positionAfterMultiplyingPowerTimes"
 COINS = {"coinsCanExpress": "canExpress", "coinsExpress": "express", "coinsLargestInexpressible": "largestInexpressible", "coinsCountInexpressible": "countInexpressible"}
-OPS = TWO + [STEPS, STEPS_FROM, BACK0, MULSTEPS, BACK1, POWER, "express", "expressAnyIntegers"] + list(COINS)
+OPS = TWO + [STEPS, STEPS_FROM, BACK0, MULSTEPS, BACK1, POWER, "express", "expressAnyIntegers", "stepsToReachClockPositionByMultiplying"] + list(COINS)
 PRINT = """
 void show(ll x) { if (x == LLONG_MAX) cout << "inf\\n"; else cout << x << "\\n"; }
 void show(const vector<ll>& a) { for (ll x : a) cout << x << " "; cout << "\\n"; }
@@ -220,6 +220,26 @@ def main():
                         assert amount % g
                     if got and abs(got[0][1]) < 2**63:
                         record(f"expressAnyIntegers({a}LL, {b}LL, {amount}LL)", got)
+            elif op == "stepsToReachClockPositionByMultiplying":
+                for clock in range(1, 40):
+                    for start in range(clock):
+                        for mult in range(-2, clock + 2):
+                            pos, k, dist = start, 0, {}
+                            while pos not in dist:
+                                dist[pos] = k
+                                pos, k = pos * mult % clock, k + 1
+                            for target in range(clock):
+                                got = ns[op](clock, start, target, mult)
+                                assert got == dist.get(target), (clock, start, target, mult, got)
+                                if rnd.random() < 0.003:
+                                    record(f"{op}({clock}, {start}, {target}, {mult})", got)
+                for _ in range(150):
+                    clock = rnd.choice([rnd.randint(1, 10**12), 2 ** rnd.randint(1, 40) * rnd.randint(1, 50), 10**9 + 7])
+                    start, mult, k = rnd.randrange(clock), rnd.randint(-10**12, 10**12), rnd.randint(0, 10**6)
+                    target = start * pow(mult, k, clock) % clock
+                    got = ns[op](clock, start, target, mult)
+                    assert got is not None and got <= k and start * pow(mult, got, clock) % clock == target
+                    record(f"{op}({clock}LL, {start}LL, {target}LL, {mult}LL)", got)
             elif op == "express":
                 for a in range(1, 11):
                     for b in range(1, 11):
