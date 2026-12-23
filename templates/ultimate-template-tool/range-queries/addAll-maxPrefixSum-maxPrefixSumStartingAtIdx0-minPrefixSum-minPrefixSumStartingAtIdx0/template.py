@@ -55,8 +55,10 @@ class PrefixSumHullTree:
         for x in range(size - 1, 0, -1):
             h = []
             for i in hulls[2 * x] + hulls[2 * x + 1]:  # (the left child's points all come first)
-                # drop the last point unless it's strictly above (upper) / below (lower) the line from the one before to i
-                while len(h) >= 2 and sign * ((h[-1] - h[-2]) * (P[i] - P[h[-2]]) - (P[h[-1]] - P[h[-2]]) * (i - h[-2])) >= 0:
+                # drop the last point unless it's strictly above (upper) / below (lower) the line from the one before to
+                # i
+                while len(h) >= 2 and sign * ((h[-1] - h[-2]) * (P[i] - P[h[-2]])
+                    - (P[h[-1]] - P[h[-2]]) * (i - h[-2])) >= 0:
                     h.pop()
                 h.append(i)
             hulls[x] = h

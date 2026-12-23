@@ -31,11 +31,11 @@ using ll = long long;
 // The tree starts set up for adds >= 0, so a first add < 0 counts as a switch.
 // Why: an add of v to a[l..r] adds v * (i - l + 1) to each prefix sum P[i] on l..r and v * (r - l + 1) after r, and the
 // best prefix sum of a[l..r] is max(P[l..r]) - P[l - 1]. Treat P[i] as a line with slope i + 1: an add raises the lines
-// on l..r by v times their slope ("heat") plus a constant. Each node keeps its winner (the index of its max / min P now)
-// and melt = how much more heat it takes before some winner below it changes; heat below a node's melt is just a lazy
-// tag. Two lines cross once, so while the heat only grows (one sign) each pair swaps at most once, which bounds the
-// work; for adds of the other sign the tree is rebuilt with slopes -(i + 1). T: int, long long, ...; every sum is kept
-// in S (long long for small T); crossing points use __int128.
+// on l..r by v times their slope ("heat") plus a constant. Each node keeps its winner (the index of its max / min P
+// now) and melt = how much more heat it takes before some winner below it changes; heat below a node's melt is just a
+// lazy tag. Two lines cross once, so while the heat only grows (one sign) each pair swaps at most once, which bounds
+// the work; for adds of the other sign the tree is rebuilt with slopes -(i + 1). T: int, long long, ...; every sum is
+// kept in S (long long for small T); crossing points use __int128.
 template <typename T>
 struct KineticPrefixSumTree {
     using S = conditional_t<(sizeof(T) < sizeof(long long)), long long, T>;

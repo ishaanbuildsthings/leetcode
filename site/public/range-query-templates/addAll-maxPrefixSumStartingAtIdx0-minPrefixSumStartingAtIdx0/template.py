@@ -43,7 +43,8 @@ class PrefixSumHull:
         P, h = self.P, []
         for i in range(self.n):
             # drop the last point unless it's strictly above (upper) / below (lower) the line from the one before to i
-            while len(h) >= 2 and sign * ((h[-1] - h[-2]) * (P[i] - P[h[-2]]) - (P[h[-1]] - P[h[-2]]) * (i - h[-2])) >= 0:
+            while len(h) >= 2 and sign * ((h[-1] - h[-2]) * (P[i] - P[h[-2]])
+                - (P[h[-1]] - P[h[-2]]) * (i - h[-2])) >= 0:
                 h.pop()
             h.append(i)
         return h

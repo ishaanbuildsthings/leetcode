@@ -53,8 +53,10 @@ class SqrtPrefixSumHulls:
         for sign in (1,):
             h = []
             for i in rng:
-                # drop the last point unless it's strictly above (upper) / below (lower) the line from the one before to i
-                while len(h) >= 2 and sign * ((h[-1] - h[-2]) * (Q[i] - Q[h[-2]]) - (Q[h[-1]] - Q[h[-2]]) * (i - h[-2])) >= 0:
+                # drop the last point unless it's strictly above (upper) / below (lower) the line from the one before to
+                # i
+                while len(h) >= 2 and sign * ((h[-1] - h[-2]) * (Q[i] - Q[h[-2]])
+                    - (Q[h[-1]] - Q[h[-2]]) * (i - h[-2])) >= 0:
                     h.pop()
                 h.append(i)
             self.up[b] = h

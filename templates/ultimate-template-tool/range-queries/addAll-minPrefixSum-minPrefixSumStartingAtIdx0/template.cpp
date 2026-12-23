@@ -19,12 +19,15 @@ using ll = long long;
 //   other: P[1*N] loSt[4*N]
 //   note: each node keeps the hull of its own points (i + 1, P[i]), so every level holds at most N points; all hulls sit in one array, node x's from loSt[x] to loSt[x + 1]
 
-// Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with addAll(v) (a[i] += v for every i).
+// Best prefix sum of any range: max / min over l <= i <= r of a[l] + ... + a[i], with addAll(v) (a[i] += v for every
+// i).
 // Why it works: adding v to every a[i] adds v * (i + 1) to the prefix sum P[i]. With added = the total of every addAll
-// so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with, and the best prefix sum of a[l..r]
+// so far, P[i] = P0[i] + added * (i + 1), where P0 is the prefix sums you built with, and the best prefix sum of
+// a[l..r]
 // is max(P[l..r]) - P[l - 1]. The points (i + 1, P0[i]) never move: each node of a pow2 seg tree keeps the hull of its
 // own points (upper for max, lower for min), and a query asks the O(log N) nodes covering l..r for their best point in
-// the direction (added, 1), by binary search on each hull. Adds may have any sign, in any order. The whole-array queries
+// the direction (added, 1), by binary search on each hull. Adds may have any sign, in any order. The whole-array
+// queries
 // read only the root's hull. All hulls sit in one array (node x's are pts[st[x] .. st[x + 1])). T: int, long long, ...;
 // every sum is kept in S (long long for small T); hull tests use __int128. For adds to a range, see the kinetic or sqrt
 // prefix sum templates.

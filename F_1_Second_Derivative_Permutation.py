@@ -407,7 +407,7 @@ class SegTree2:
 
 
 
-DEBUG = True
+DEBUG = False
 debug = print if DEBUG else lambda *args, **kwargs: None
 t = int(input())
 
@@ -434,7 +434,7 @@ def solve():
     for v in D2:
         d1Arr.append(d1Arr[-1] + v)
     
-    print(f'{d1Arr=}')
+    debug(f'{d1Arr=}')
 
 
     seg = SegTree(d1Arr)
@@ -472,27 +472,39 @@ def solve():
     answerD1 = None
     resInc = None
 
+    dArrs = []
+
     for incs in range(0, maxDiff - minDiff + 1):
         debug(f'{incs=}')
-        seg2.rangeAddAp(0, len(d1Arr) - 1, 1, 1)
+        seg2.rangeAddAp(0, len(P2) - 1, incs, incs)
         if incs in bans:
+            seg2.rangeAddAp(0, len(P2) - 1, -incs, -incs)
             continue
         # everything in d1 arr is raised by this
-        mn = seg2.rangeMin(0, len(d1Arr) - 1)
-        mx = seg2.rangeMax(0, len(d1Arr) - 1)
+        mn = seg2.rangeMin(0, len(P2) - 1)
+        mx = seg2.rangeMax(0, len(P2) - 1)
         if mx - mn + 1 == n:
-            answerD1 = d1Arr[0] + incs
-            resInc = incs
-            break
+            dArrs.append(incs)
+        
+        seg2.rangeAddAp(0, len(P2) - 1, -incs, -incs)
     
-    if answerD1 is None:
-        print(-1)
-        return
+    s = list(range(1, n + 1))
     
-    nd1 = [x + resInc for x in d1Arr]
-    debug(f'{nd1=}')
+    for inc in dArrs:
+        darr = [x + inc for x in d1Arr] 
+        p = [0]
+        for d in darr:
+            p.append(d + p[-1])
+        mn = min(p)
+        scale = -1 * mn + 1
+        p = [x + scale for x in p]
+        if sorted(p) == s:
+            print(*p)
+            return
     
-    print(f'{answerD1=}')
+    print(-1)
+
+    
 
 
 

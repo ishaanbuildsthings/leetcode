@@ -17,7 +17,9 @@ max(P[l..r]) - P[l - 1]. Four structures, each as max only, min only, and both (
   sqrt               rangeAdd with any signs: sqrt(N log N) blocks, each a hull plus a pending slope and constant.
 
 Lines in the code below end with a variant marker: @mx (max and both), @mn (min and both), @b (both only),
-@xo (max only), @no (min only); unmarked lines go in all three. No fast.cpp versions yet.
+@xo (max only), @no (min only); unmarked lines go in all three. No fast.cpp versions yet. Then run
+`python3 format_long_lines.py range-queries/addAll-` (from ultimate-template-tool) and `npm run gen:range-queries`
+(in site/).
 """
 import os
 import re
