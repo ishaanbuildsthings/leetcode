@@ -23,7 +23,7 @@ MULSTEPS = "stepsToReachClockPositionByMultiplyingStartingAt1"
 BACK1 = "stepsUntilBackAt1ByMultiplying"
 POWER = "positionAfterMultiplyingPowerTimes"
 COINS = {"coinsCanExpress": "canExpress", "coinsExpress": "express", "coinsLargestInexpressible": "largestInexpressible", "coinsCountInexpressible": "countInexpressible"}
-OPS = TWO + [STEPS, STEPS_FROM, BACK0, MULSTEPS, BACK1, POWER, "express"] + list(COINS)
+OPS = TWO + [STEPS, STEPS_FROM, BACK0, MULSTEPS, BACK1, POWER, "express", "expressAnyIntegers"] + list(COINS)
 PRINT = """
 void show(ll x) { if (x == LLONG_MAX) cout << "inf\\n"; else cout << x << "\\n"; }
 void show(const vector<ll>& a) { for (ll x : a) cout << x << " "; cout << "\\n"; }
@@ -194,6 +194,32 @@ def main():
                     clock, mult = rnd.randint(1, 10**12), rnd.randint(0, 10**12)
                     base, exponent = rnd.randint(0, 10**18), rnd.randint(0, 10**18)
                     record(f"{op}({clock}LL, {mult}LL, {base}LL, {exponent}LL)", ns[op](clock, mult, base, exponent))
+            elif op == "expressAnyIntegers":
+                for a in range(1, 13):
+                    for b in range(1, 13):
+                        g = gcd(a, b)
+                        for amount in range(-60, 61):
+                            got = ns[op](a, b, amount)
+                            if amount % g:
+                                assert got == [], (a, b, amount, got)
+                            else:
+                                xs = [x for x in range(b) if (amount - x * a) % b == 0]
+                                exact = [(xs[0], (amount - xs[0] * a) // b), (b // g, -(a // g))]
+                                assert got == exact, (a, b, amount, got, exact)
+                            if rnd.random() < 0.05:
+                                record(f"expressAnyIntegers({a}, {b}, {amount})", got)
+                for _ in range(200):
+                    top = 10 ** rnd.randint(1, 18)
+                    a, b, amount = rnd.randint(1, top), rnd.randint(1, top), rnd.randint(-2**62, 2**62)
+                    got = ns[op](a, b, amount)
+                    g = gcd(a, b)
+                    if got:
+                        (x, y), (sx, sy) = got
+                        assert 0 <= x < b // g and x * a + y * b == amount and (sx, sy) == (b // g, -(a // g))
+                    else:
+                        assert amount % g
+                    if got and abs(got[0][1]) < 2**63:
+                        record(f"expressAnyIntegers({a}LL, {b}LL, {amount}LL)", got)
             elif op == "express":
                 for a in range(1, 11):
                     for b in range(1, 11):

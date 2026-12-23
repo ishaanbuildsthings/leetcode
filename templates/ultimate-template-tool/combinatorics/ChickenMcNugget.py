@@ -43,7 +43,7 @@ def largestInexpressibleMultipleOfGcd(a, b):
     return max(-1, a // gcd(a, b) * b - a - b)
 # @endif
 
-# @if stepsToReachClockPositionStartingAt0 stepsToReachClockPosition express
+# @if stepsToReachClockPositionStartingAt0 stepsToReachClockPosition express expressAnyIntegers
 # fewest steps of size stepSize, starting at position 0 of a clock with positions 0 to clockSize - 1, to land on
 # desiredPosition, or None if it's never reached
 # stepsToReachClockPositionStartingAt0(5, 1, 7) -> 3      0 -> 2 -> 4 -> 1
@@ -206,6 +206,25 @@ def express(a, b, amount):
     withFewestA = (fewestA, (amount - fewestA * a) // b)
     withFewestB = ((amount - fewestB * b) // a, fewestB)
     return [withFewestA] if withFewestA == withFewestB else [withFewestA, withFewestB]
+# @endif
+
+# @if expressAnyIntegers
+# like express, but copies can be negative (a negative count means taking some away): every way to make amount,
+# as [(x, y), (stepX, stepY)] with x the fewest non-negative copies of a, or [] if amount can't be made
+# a * x + b * y == amount, and every other way is (x + k * stepX, y + k * stepY) for any integer k
+# (the trade: stepX = b / gcd copies of a are worth exactly a / gcd copies of b)
+# expressAnyIntegers(5, 7, 1) -> [(3, -2), (7, -5)]     5*3 - 7*2 = 1
+# expressAnyIntegers(6, 10, 4) -> [(4, -2), (5, -3)]    6*4 - 10*2 = 4
+# expressAnyIntegers(6, 10, 5) -> []                    5 isn't a multiple of gcd 2
+# O(log(min(a, b)))
+def expressAnyIntegers(a, b, amount):
+    if a < 1 or b < 1:
+        raise ValueError(f"expressAnyIntegers: needs a >= 1 and b >= 1, got {a} and {b}")
+    x = stepsToReachClockPositionStartingAt0(b, amount % b, a)
+    if x is None:
+        return []
+    g = gcd(a, b)
+    return [(x, (amount - x * a) // b), (b // g, -(a // g))]
 # @endif
 
 # @if coinsCanExpress coinsExpress coinsLargestInexpressible coinsCountInexpressible

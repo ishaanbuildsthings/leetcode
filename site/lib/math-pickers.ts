@@ -122,13 +122,24 @@ export const CHICKEN_MCNUGGET_GROUPS: PickerOpGroup[] = [
       { id: "countInexpressible", call: "countInexpressible(a, b)", returns: "how many amounts you can't make (a, b >= 1)", example: "countInexpressible(5, 7) -> 12", note: "infinity if a and b share a factor", cost: "log(min(a, b))" },
       { id: "largestInexpressibleMultipleOfGcd", call: "largestInexpressibleMultipleOfGcd(a, b)", returns: "largest multiple of gcd(a, b) you can't make (a, b >= 1)", example: "largestInexpressibleMultipleOfGcd(6, 10) -> 14 (16, 18, 20, ... can all be made)", note: "never infinite; -1 if every multiple can be made", cost: "log(min(a, b))" },
       { id: "express", call: "express(a, b, amount)", returns: "up to two ways, as (copies of a, copies of b) (a, b >= 1, amount >= 0)", example: "express(5, 7, 74) -> [(5, 7), (12, 2)], express(5, 7, 39) -> [(5, 2)], express(5, 7, 23) -> []", note: "the way with the fewest a, then the way with the fewest b; just one if they're the same; empty if it can't be made", cost: "log(min(a, b))" },
+      { id: "expressAnyIntegers", call: "expressAnyIntegers(a, b, amount)", returns: "every way with negative copies allowed, as [(x, y), (stepX, stepY)] (a, b >= 1)", example: "expressAnyIntegers(5, 7, 1) -> [(3, -2), (7, -5)], expressAnyIntegers(6, 10, 5) -> []", note: "x is the fewest non-negative copies of a; every other way adds k * (stepX, stepY), trading b / gcd copies of a for a / gcd copies of b; empty if gcd doesn't divide amount", cost: "log(min(a, b))" },
     ],
   },
   {
-    title: "Clock",
+    title: "Addition clock",
     ops: [
       { id: "stepsToReachClockPositionStartingAt0", call: "stepsToReachClockPositionStartingAt0(clockSize, desiredPosition, stepSize)", returns: "fewest steps to land on it (clockSize >= 1, 0 <= desiredPosition < clockSize, any stepSize)", example: "stepsToReachClockPositionStartingAt0(5, 1, 7) -> 3 (0, 2, 4, 1)", note: "None (C++: -1) if it's never reached", cost: "log(clockSize)" },
       { id: "stepsToReachClockPosition", call: "stepsToReachClockPosition(clockSize, startingPosition, desiredPosition, stepSize)", returns: "fewest steps to land on it from startingPosition (clockSize >= 1, 0 <= startingPosition, desiredPosition < clockSize, any stepSize)", example: "stepsToReachClockPosition(5, 2, 1, 7) -> 2 (2, 4, 1)", note: "None (C++: -1) if it's never reached", cost: "log(clockSize)" },
+      { id: "stepsUntilBackAt0", call: "stepsUntilBackAt0(clockSize, stepSize)", returns: "fewest steps (at least 1) to get back to 0 (clockSize >= 1, any stepSize)", example: "stepsUntilBackAt0(12, 10) -> 6 (only the 6 even positions are visited)", note: "always clockSize / gcd(clockSize, stepSize)", cost: "log(clockSize)" },
+    ],
+  },
+  {
+    title: "Multiplication clock",
+    titleNote: "the hand starts at 1 and each step multiplies its position by multiplier",
+    ops: [
+      { id: "stepsToReachClockPositionByMultiplyingStartingAt1", call: "stepsToReachClockPositionByMultiplyingStartingAt1(clockSize, desiredPosition, multiplier)", returns: "fewest steps to land on it (clockSize >= 1, 0 <= desiredPosition < clockSize, any multiplier)", example: "stepsToReachClockPositionByMultiplyingStartingAt1(7, 6, 3) -> 3 (1, 3, 2, 6)", note: "None (C++: -1) if it's never reached; this is discrete log (baby-step giant-step), works even when multiplier shares a factor with clockSize", cost: "sqrt(clockSize) time and space" },
+      { id: "stepsUntilBackAt1ByMultiplying", call: "stepsUntilBackAt1ByMultiplying(clockSize, multiplier)", returns: "fewest steps (at least 1) to get back to 1 (clockSize >= 1, any multiplier)", example: "stepsUntilBackAt1ByMultiplying(7, 2) -> 3 (1, 2, 4, 1)", note: "None (C++: -1) if multiplier shares a factor with clockSize (it never comes back)", cost: "sqrt(clockSize) time and space" },
+      { id: "positionAfterMultiplyingPowerTimes", call: "positionAfterMultiplyingPowerTimes(clockSize, multiplier, base, exponent)", returns: "where the hand ends up after multiplying base^exponent times (clockSize >= 1, 0^0 = 1)", example: "positionAfterMultiplyingPowerTimes(12, 2, 10, 18) -> 4 (2^(10^18) % 12)", note: "any clock and any multiplier, not just coprime ones", cost: "sqrt(clockSize) + log(exponent)" },
     ],
   },
   {
