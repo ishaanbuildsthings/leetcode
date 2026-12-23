@@ -5,6 +5,7 @@ export * from "./template-picker";
 
 export type OpId =
   | "addAll"
+  | "addArithSeqAll"
   | "maxPrefixSumStartingAtIdx0"
   | "minPrefixSumStartingAtIdx0"
   | "maxSuffixSumEndingAtLastIdx"
@@ -271,6 +272,7 @@ export const OP_GROUPS: OpGroup[] = [
         kind: "uncommon",
         ops: [
           { id: "addAll", signature: "addAll(v)", description: "a[i] += v for every i (the whole array)" },
+          { id: "addArithSeqAll", signature: "addArithSeqAll(start, step)", description: "a[i] += start + step·i for every i (the whole array)" },
           { id: "rangeReplace", signature: "rangeReplace(l, r, x, y)", description: "Every a[i] = x in l..r becomes y (mass change)" },
           { id: "rangeSortAsc", signature: "rangeSortAsc(l, r)", description: "Sort l..r ascending in place" },
           { id: "rangeSortDesc", signature: "rangeSortDesc(l, r)", description: "Sort l..r descending in place" },
@@ -730,6 +732,8 @@ export const DATA_STRUCTURE_TYPES = [
   "beats",
   // winner + melt per node: a few flat arrays, recursive
   "kinetic-seg-tree",
+  // only the bridge of each node's hull plus a progression tag: a few flat arrays, pow2 iterative
+  "hull-bridge-tree",
   "merge-sort-tree",
   // a hull per seg tree node (N log N points), like a merge sort tree
   "hull-tree",
@@ -765,6 +769,7 @@ export const DATA_STRUCTURE_TYPE_LABELS: Record<DataStructureType, string> = {
   "convex-hull": "Convex hull of the prefix sums",
   "hull-tree": "Seg tree of convex hulls",
   "kinetic-seg-tree": "Kinetic seg tree",
+  "hull-bridge-tree": "Seg tree of hull bridges",
   "difference-array": "Difference array (sweep line)",
   "agg-deque": "Aggregate deque (two stacks)",
   positions: "Position lists",

@@ -65,7 +65,7 @@ SEQ_OPS = {"append": "v", "appendLeft": "v", "insertAt": "iv", "pop": "none", "p
 # own), and put it back in at index i / at the end
 PIECE_OPS = ("cut", "paste", "split", "trisect", "merge", "copy")
 SEQ_OUT = {"pop", "popLeft"}  # sequence edits that also return something (the removed value)
-WHOLE_UPDATES = {"addAll"}  # updates of the whole array: one value, no index
+WHOLE_UPDATES = {"addAll", "addArithSeqAll"}  # updates of the whole array, no index: addAll(v), addArithSeqAll(start, step)
 MOD_OPS = {"rangeMultMod", "rangeAffineMod", "rangeAddArithSeqMod", "rangeAddMod", "rangeAssignMod", "rangeSumMod", "productAllMod"}  # any: values live mod p
 
 
@@ -500,6 +500,9 @@ def brute_update(a, op, args, ctx):
     if op == "addAll":
         a[:] = [v + args[0] for v in a]
         return
+    if op == "addArithSeqAll":
+        a[:] = [v + args[0] + args[1] * i for i, v in enumerate(a)]
+        return
     if op in POINT_UPDATES:
         i, v = args
         a[i] = {"pointAssign": v, "pointAdd": a[i] + v, "pointChmax": max(a[i], v), "pointChmin": min(a[i], v)}[op]
@@ -764,7 +767,7 @@ def make_trials(folder, ops, trials, letters=False):
             elif op == "pointGet":
                 args = [rng.randrange(n)]
             elif op in WHOLE_UPDATES:
-                args = [gen(rng)]
+                args = [gen(rng)] + ([rng.randint(-20, 20)] if op == "addArithSeqAll" else [])
             elif op in POINT_UPDATES:
                 args = [rng.randrange(n), delta(rng) if op == "pointAdd" else gen(rng)]
             else:
@@ -1478,6 +1481,8 @@ def cpp_driver(folder, ops, structs, ctor_extra, stem="template", chars=False):
             body = f"long long i; cin >> i; out({s}.pointGet(i));"
         elif op in POINT_UPDATES:
             body = f"long long i, v; cin >> i >> v; {s}.{op}(i, v);"
+        elif op == "addArithSeqAll":
+            body = f"long long x, y; cin >> x >> y; {s}.{op}(x, y);"
         elif op in WHOLE_UPDATES:
             body = f"long long v; cin >> v; {s}.{op}(v);"
         elif op in RANGE_UPDATES:
