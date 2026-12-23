@@ -5,6 +5,33 @@ import { createPortal } from "react-dom";
 import { trpc } from "../../providers";
 import { programming_language, tag_role } from "@/src/generated/prisma/enums";
 
+// label for a textarea, with a button that grows the textarea to fit all its text (click again to shrink back)
+export function ExpandableLabel({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="flex items-center justify-between mb-1">
+      <label className="block text-xs font-semibold text-gray-900">{text}</label>
+      <button
+        type="button"
+        onClick={(e) => {
+          const box = e.currentTarget.parentElement?.nextElementSibling;
+          if (!(box instanceof HTMLTextAreaElement)) return;
+          if (expanded) {
+            box.style.height = "";
+          } else {
+            box.style.height = "auto";
+            box.style.height = `${box.scrollHeight + 2}px`;
+          }
+          setExpanded(!expanded);
+        }}
+        className="text-xs text-blue-600 hover:text-blue-800"
+      >
+        {expanded ? "Collapse" : "Expand"}
+      </button>
+    </div>
+  );
+}
+
 export function InlineEditText({
   label,
   value,
@@ -869,7 +896,7 @@ export function EditProblemForm({ problemId, onClose }: { problemId: string; onC
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Simplified Problem Statement</label>
+        <ExpandableLabel text="Simplified Problem Statement" />
         <textarea
           value={formData.simplifiedStatement}
           onChange={(e) => setFormData({ ...formData, simplifiedStatement: e.target.value })}
@@ -880,7 +907,7 @@ export function EditProblemForm({ problemId, onClose }: { problemId: string; onC
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Notes</label>
+        <ExpandableLabel text="Notes" />
         <textarea
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -940,7 +967,7 @@ export function EditProblemForm({ problemId, onClose }: { problemId: string; onC
 
       {formData.drillType && (
         <div>
-          <label className="block text-xs font-semibold text-gray-900 mb-1">Drill Notes</label>
+          <ExpandableLabel text="Drill Notes" />
           <textarea
             value={formData.drillNotes}
             onChange={(e) => setFormData({ ...formData, drillNotes: e.target.value })}

@@ -18,7 +18,7 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 import dagre from "dagre";
-import { InlineEditText, InlineTagEditor, InlineDifficulty, InlineDrillEditor, EditProblemForm, tagsToMutation } from "./_components/inline-editors";
+import { InlineEditText, InlineTagEditor, InlineDifficulty, InlineDrillEditor, EditProblemForm, ExpandableLabel, tagsToMutation } from "./_components/inline-editors";
 import type { ProblemTagRow, TagMutationInput } from "./_components/inline-editors";
 import { CategorizeTab } from "./_components/categorize-tab";
 
@@ -489,7 +489,7 @@ function CreateProblemForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Simplified Problem Statement</label>
+        <ExpandableLabel text="Simplified Problem Statement" />
         <textarea
           value={formData.simplifiedStatement}
           onChange={(e) => setFormData({ ...formData, simplifiedStatement: e.target.value })}
@@ -500,7 +500,7 @@ function CreateProblemForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Notes</label>
+        <ExpandableLabel text="Notes" />
         <textarea
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -554,7 +554,7 @@ function CreateProblemForm({ onSuccess }: { onSuccess: () => void }) {
 
       {formData.drillType && (
         <div>
-          <label className="block text-xs font-semibold text-gray-900 mb-1">Drill Notes</label>
+          <ExpandableLabel text="Drill Notes" />
           <textarea
             value={formData.drillNotes}
             onChange={(e) => setFormData({ ...formData, drillNotes: e.target.value })}
@@ -961,7 +961,7 @@ function CreateLeetcodeProblemForm({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Simplified Problem Statement</label>
+        <ExpandableLabel text="Simplified Problem Statement" />
         <textarea
           value={formData.simplifiedStatement}
           onChange={(e) => setFormData({ ...formData, simplifiedStatement: e.target.value })}
@@ -972,7 +972,7 @@ function CreateLeetcodeProblemForm({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Notes</label>
+        <ExpandableLabel text="Notes" />
         <textarea
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -1026,7 +1026,7 @@ function CreateLeetcodeProblemForm({
 
       {formData.drillType && (
         <div>
-          <label className="block text-xs font-semibold text-gray-900 mb-1">Drill Notes</label>
+          <ExpandableLabel text="Drill Notes" />
           <textarea
             value={formData.drillNotes}
             onChange={(e) => setFormData({ ...formData, drillNotes: e.target.value })}
@@ -1428,7 +1428,7 @@ function CreateCodeforcesProblemForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Simplified Problem Statement</label>
+        <ExpandableLabel text="Simplified Problem Statement" />
         <textarea
           value={formData.simplifiedStatement}
           onChange={(e) => setFormData({ ...formData, simplifiedStatement: e.target.value })}
@@ -1439,7 +1439,7 @@ function CreateCodeforcesProblemForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Notes</label>
+        <ExpandableLabel text="Notes" />
         <textarea
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -1493,7 +1493,7 @@ function CreateCodeforcesProblemForm({ onSuccess }: { onSuccess: () => void }) {
 
       {formData.drillType && (
         <div>
-          <label className="block text-xs font-semibold text-gray-900 mb-1">Drill Notes</label>
+          <ExpandableLabel text="Drill Notes" />
           <textarea
             value={formData.drillNotes}
             onChange={(e) => setFormData({ ...formData, drillNotes: e.target.value })}
@@ -1889,7 +1889,7 @@ function CreateCsesProblemForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Simplified Problem Statement</label>
+        <ExpandableLabel text="Simplified Problem Statement" />
         <textarea
           value={formData.simplifiedStatement}
           onChange={(e) => setFormData({ ...formData, simplifiedStatement: e.target.value })}
@@ -1900,7 +1900,7 @@ function CreateCsesProblemForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Notes</label>
+        <ExpandableLabel text="Notes" />
         <textarea
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -1954,7 +1954,7 @@ function CreateCsesProblemForm({ onSuccess }: { onSuccess: () => void }) {
 
       {formData.drillType && (
         <div>
-          <label className="block text-xs font-semibold text-gray-900 mb-1">Drill Notes</label>
+          <ExpandableLabel text="Drill Notes" />
           <textarea
             value={formData.drillNotes}
             onChange={(e) => setFormData({ ...formData, drillNotes: e.target.value })}
@@ -2369,7 +2369,7 @@ function CreateQuantQuestionsProblemForm({ onSuccess }: { onSuccess: () => void 
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Simplified Problem Statement</label>
+        <ExpandableLabel text="Simplified Problem Statement" />
         <textarea
           value={formData.simplifiedStatement}
           onChange={(e) => setFormData({ ...formData, simplifiedStatement: e.target.value })}
@@ -2380,7 +2380,7 @@ function CreateQuantQuestionsProblemForm({ onSuccess }: { onSuccess: () => void 
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Notes</label>
+        <ExpandableLabel text="Notes" />
         <textarea
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -2414,7 +2414,7 @@ function CreateQuantQuestionsProblemForm({ onSuccess }: { onSuccess: () => void 
 
       {formData.drillType && (
         <div>
-          <label className="block text-xs font-semibold text-gray-900 mb-1">Drill Notes</label>
+          <ExpandableLabel text="Drill Notes" />
           <textarea
             value={formData.drillNotes}
             onChange={(e) => setFormData({ ...formData, drillNotes: e.target.value })}
@@ -2728,7 +2728,7 @@ function CreateDatabaseLeetcodeProblemForm({ onSuccess }: { onSuccess: () => voi
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Simplified Problem Statement</label>
+        <ExpandableLabel text="Simplified Problem Statement" />
         <textarea
           value={formData.simplifiedStatement}
           onChange={(e) => setFormData({ ...formData, simplifiedStatement: e.target.value })}
@@ -2739,7 +2739,7 @@ function CreateDatabaseLeetcodeProblemForm({ onSuccess }: { onSuccess: () => voi
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Notes</label>
+        <ExpandableLabel text="Notes" />
         <textarea
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -2793,7 +2793,7 @@ function CreateDatabaseLeetcodeProblemForm({ onSuccess }: { onSuccess: () => voi
 
       {formData.drillType && (
         <div>
-          <label className="block text-xs font-semibold text-gray-900 mb-1">Drill Notes</label>
+          <ExpandableLabel text="Drill Notes" />
           <textarea
             value={formData.drillNotes}
             onChange={(e) => setFormData({ ...formData, drillNotes: e.target.value })}
@@ -3556,7 +3556,7 @@ function CreateTagForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Description</label>
+        <ExpandableLabel text="Description" />
         <textarea
           value={formData.description}
           onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -3628,7 +3628,7 @@ function EditTagForm({ tag, onSuccess, onCancel }: { tag: { id: string; name: st
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-gray-900 mb-1">Description</label>
+        <ExpandableLabel text="Description" />
         <textarea
           value={formData.description}
           onChange={(e) => setFormData({ ...formData, description: e.target.value })}
