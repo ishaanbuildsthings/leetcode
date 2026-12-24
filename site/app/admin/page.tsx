@@ -18,7 +18,7 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 import dagre from "dagre";
-import { InlineEditText, InlineTagEditor, InlineDifficulty, InlineDrillEditor, EditProblemForm, ExpandableLabel, tagsToMutation } from "./_components/inline-editors";
+import { InlineEditText, InlineTagEditor, InlineDifficulty, InlineDrillEditor, EditProblemForm, ExpandableLabel, tagsToMutation, ModMathPresetButton } from "./_components/inline-editors";
 import type { ProblemTagRow, TagMutationInput } from "./_components/inline-editors";
 import { CategorizeTab } from "./_components/categorize-tab";
 
@@ -687,6 +687,7 @@ function CreateProblemForm({ onSuccess }: { onSuccess: () => void }) {
                     className="w-4 h-4 text-blue-600 border-gray-300 rounded"
                   />
                   <span className="flex-1 text-gray-900 font-medium">{tag.name}</span>
+                  <ModMathPresetButton tag={tag} selectedTags={formData.selectedTags} onChange={(selectedTags) => setFormData({ ...formData, selectedTags })} />
                   {selected && (
                     <select
                       value={selected.role || ""}
@@ -1159,6 +1160,7 @@ function CreateLeetcodeProblemForm({
                     className="w-4 h-4 text-green-600 border-gray-300 rounded"
                   />
                   <span className="flex-1 text-gray-900 font-medium">{tag.name}</span>
+                  <ModMathPresetButton tag={tag} selectedTags={formData.selectedTags} onChange={(selectedTags) => setFormData({ ...formData, selectedTags })} />
                   {selected && (
                     <select
                       value={selected.role || ""}
@@ -1626,6 +1628,7 @@ function CreateCodeforcesProblemForm({ onSuccess }: { onSuccess: () => void }) {
                     className="w-4 h-4 text-amber-600 border-gray-300 rounded"
                   />
                   <span className="flex-1 text-gray-900 font-medium">{tag.name}</span>
+                  <ModMathPresetButton tag={tag} selectedTags={formData.selectedTags} onChange={(selectedTags) => setFormData({ ...formData, selectedTags })} />
                   {selected && (
                     <select
                       value={selected.role || ""}
@@ -2087,6 +2090,7 @@ function CreateCsesProblemForm({ onSuccess }: { onSuccess: () => void }) {
                     className="w-4 h-4 text-cyan-600 border-gray-300 rounded"
                   />
                   <span className="flex-1 text-gray-900 font-medium">{tag.name}</span>
+                  <ModMathPresetButton tag={tag} selectedTags={formData.selectedTags} onChange={(selectedTags) => setFormData({ ...formData, selectedTags })} />
                   {selected && (
                     <select
                       value={selected.role || ""}
@@ -2454,6 +2458,7 @@ function CreateQuantQuestionsProblemForm({ onSuccess }: { onSuccess: () => void 
                     className="w-4 h-4 text-teal-600 border-gray-300 rounded"
                   />
                   <span className="flex-1 text-gray-900 font-medium">{tag.name}</span>
+                  <ModMathPresetButton tag={tag} selectedTags={formData.selectedTags} onChange={(selectedTags) => setFormData({ ...formData, selectedTags })} />
                   {selected && (
                     <select
                       value={selected.role || ""}
@@ -2928,6 +2933,7 @@ function CreateDatabaseLeetcodeProblemForm({ onSuccess }: { onSuccess: () => voi
                       className="w-4 h-4 text-purple-600 border-gray-300 rounded"
                     />
                     <span className="flex-1 text-gray-900 font-medium">{tag.name}</span>
+                    <ModMathPresetButton tag={tag} selectedTags={formData.selectedTags} onChange={(selectedTags) => setFormData({ ...formData, selectedTags })} />
                     {selected && (
                       <select
                         value={selected.role || ""}

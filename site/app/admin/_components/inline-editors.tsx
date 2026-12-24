@@ -145,6 +145,38 @@ export type ProblemTagRow = {
 
 export type TagMutationInput = { tagId: string; role?: tag_role; tagDifficulty?: number; isInstructive?: boolean };
 
+// One-click preset for the Mod Math tag: you almost always tag it as mention, difficulty 1, not instructive.
+// Adds the tag if it isn't checked yet, or overwrites its fields if it is. Renders nothing for other tags.
+export function ModMathPresetButton({
+  tag,
+  selectedTags,
+  onChange,
+}: {
+  tag: { id: string; name: string };
+  selectedTags: TagMutationInput[];
+  onChange: (next: TagMutationInput[]) => void;
+}) {
+  if (tag.name.trim().toLowerCase() !== "mod math") return null;
+  const preset = { role: "mention" as tag_role, tagDifficulty: 1, isInstructive: false };
+  const already = selectedTags.some((t) => t.tagId === tag.id);
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        onChange(
+          already
+            ? selectedTags.map((t) => (t.tagId === tag.id ? { ...t, ...preset } : t))
+            : [...selectedTags, { tagId: tag.id, ...preset }]
+        )
+      }
+      className="ml-2 px-2 py-0.5 text-xs rounded border border-yellow-400 bg-yellow-50 text-yellow-800 hover:bg-yellow-100"
+      title="Check Mod Math and set it to: role mention, difficulty 1/10, instructive no"
+    >
+      ⚡ mention · 1/10 · not instructive
+    </button>
+  );
+}
+
 export function tagsToMutation(tags: ProblemTagRow[]): TagMutationInput[] {
   return tags.map((pt) => ({
     tagId: pt.tag.id,
@@ -1005,6 +1037,7 @@ export function EditProblemForm({ problemId, onClose }: { problemId: string; onC
                 />
                 <div className="flex-1">
                   <label className="text-sm font-medium text-gray-900">{tag.name}</label>
+                  <ModMathPresetButton tag={tag} selectedTags={formData.selectedTags} onChange={(selectedTags) => setFormData({ ...formData, selectedTags })} />
                   {selected && (
                     <div className="ml-7 flex items-center gap-4">
                       <div className="flex items-center gap-2">
