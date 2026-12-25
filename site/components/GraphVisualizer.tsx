@@ -1,0 +1,476 @@
+"use client";
+
+// The Visualizer tab (/templates/visualizer): type edges, see the tree / forest / DAG / graph, click a node to root it.
+// Parsing and layout live in lib/graph-visualizer.ts; this file draws them and handles clicks, drags, pan and zoom.
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  analyze,
+  layoutDag,
+  layoutForce,
+  layoutForest,
+  parseEdges,
+  parseValues,
+  sortLabels,
+  type Layout,
+  type Point,
+} from "@/lib/graph-visualizer";
+
+const SAMPLE_EDGES = "0 1\n0 2\n1 3\n1 4\n2 5\n4 6\n4 7";
+const STORAGE_KEY = "graph-visualizer-v1";
+const MAX_NODES = 5000;
+const MAX_FORCE_NODES = 1500; // the spring layout is quadratic per step
+
+type View = { x: number; y: number; w: number; h: number };
+type Drag =
+  | { kind: "node"; id: string; sx: number; sy: number; ox: number; oy: number; moved: boolean }
+  | { kind: "pan"; sx: number; sy: number; view: View; moved: boolean };
+
+const radius = (label: string) => Math.max(15, 6 + 4 * label.length);
+
+export function GraphVisualizer() {
+  const [edgesText, setEdgesText] = useState(SAMPLE_EDGES);
+  const [valuesText, setValuesText] = useState("");
+  const [directed, setDirected] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  // last session's input (read after mount so the server render matches)
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+      if (saved) {
+        setEdgesText(saved.edgesText ?? SAMPLE_EDGES);
+        setValuesText(saved.valuesText ?? "");
+        setDirected(!!saved.directed);
+      }
+    } catch {}
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (loaded) localStorage.setItem(STORAGE_KEY, JSON.stringify({ edgesText, valuesText, directed }));
+  }, [loaded, edgesText, valuesText, directed]);
+
+  const parsed = useMemo(() => parseEdges(edgesText), [edgesText]);
+  const values = useMemo(() => parseValues(valuesText, parsed.nodes), [valuesText, parsed.nodes]);
+  // nodes that only appear in the values list are real nodes with no edges
+  const nodes = useMemo(() => {
+    const extra = [...values.values.keys()].filter((x) => !parsed.nodes.includes(x));
+    return extra.length ? sortLabels([...parsed.nodes, ...extra]) : parsed.nodes;
+  }, [parsed.nodes, values.values]);
+  const edges = parsed.edges;
+  const analysis = useMemo(() => analyze(nodes, edges, directed), [nodes, edges, directed]);
+
+  // the chosen roots belong to one input: typing new edges or flipping "directed" forgets them
+  const graphKey = `${directed}|${edgesText}|${nodes.length}`;
+  const [rootState, setRootState] = useState<{ key: string; forest: Map<number, string>; dag: string | null }>({
+    key: "",
+    forest: new Map(),
+    dag: null,
+  });
+  // (memoized: a fresh empty Map every render would re-run the layout and reset the view forever)
+  const roots = useMemo(
+    () => (rootState.key === graphKey ? rootState : { key: graphKey, forest: new Map<number, string>(), dag: null }),
+    [rootState, graphKey]
+  );
+
+  const tooBig = nodes.length > MAX_NODES || (analysis.kind === "graph" && nodes.length > MAX_FORCE_NODES);
+  const layout: Layout | null = useMemo(() => {
+    if (parsed.error || tooBig || !nodes.length) return null;
+    if (analysis.kind === "tree" || analysis.kind === "forest") return layoutForest(nodes, edges, analysis.components, roots.forest);
+    if (analysis.kind === "dag") return layoutDag(nodes, edges, roots.dag);
+    return layoutForce(nodes, edges);
+  }, [parsed.error, tooBig, nodes, edges, analysis, roots.forest, roots.dag]);
+
+  // nodes dragged by hand, until the layout changes
+  const [moved, setMoved] = useState<Map<string, Point>>(new Map());
+  const pos = (x: string) => moved.get(x) ?? layout!.pos.get(x)!;
+
+  const bounds = useMemo(() => {
+    if (!layout || !layout.pos.size) return { x: -100, y: -100, w: 200, h: 200 };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [id, p] of layout.pos) {
+      const r = radius(id) + 30;
+      x0 = Math.min(x0, p.x - r);
+      y0 = Math.min(y0, p.y - r);
+      x1 = Math.max(x1, p.x + r);
+      y1 = Math.max(y1, p.y + r);
+    }
+    return { x: x0, y: y0, w: Math.max(x1 - x0, 200), h: Math.max(y1 - y0, 160) };
+  }, [layout]);
+  const [view, setView] = useState<View>(bounds);
+  useEffect(() => {
+    setView(bounds);
+    setMoved(new Map());
+  }, [bounds]);
+
+  const svgRef = useRef<SVGSVGElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  // svg units per screen pixel (the svg keeps its aspect ratio, so the larger ratio wins)
+  const unitsPerPx = () => {
+    const r = svgRef.current!.getBoundingClientRect();
+    const v = viewRef.current;
+    return Math.max(v.w / r.width, v.h / r.height);
+  };
+
+  // wheel zoom around the cursor (a non-passive listener, so the page doesn't scroll)
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = svg.getBoundingClientRect();
+      const v = viewRef.current;
+      const s = Math.max(v.w / r.width, v.h / r.height);
+      // the visible area is centred in the box, so measure the cursor from the centre
+      const cx = v.x + v.w / 2 + (e.clientX - r.left - r.width / 2) * s;
+      const cy = v.y + v.h / 2 + (e.clientY - r.top - r.height / 2) * s;
+      const f = Math.exp(e.deltaY * 0.0015);
+      setView({ x: cx - (cx - v.x) * f, y: cy - (cy - v.y) * f, w: v.w * f, h: v.h * f });
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [layout]);
+
+  const onNodeDown = (e: React.PointerEvent, id: string) => {
+    e.stopPropagation();
+    svgRef.current!.setPointerCapture(e.pointerId);
+    const p = pos(id);
+    drag.current = { kind: "node", id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, moved: false };
+  };
+  const onBgDown = (e: React.PointerEvent) => {
+    svgRef.current!.setPointerCapture(e.pointerId);
+    drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, view, moved: false };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
+    if (!d.moved) return;
+    const s = unitsPerPx();
+    if (d.kind === "node") setMoved((m) => new Map(m).set(d.id, { x: d.ox + dx * s, y: d.oy + dy * s }));
+    else setView({ ...d.view, x: d.view.x - dx * s, y: d.view.y - dy * s });
+  };
+  const onUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.kind === "node" && !d.moved) rootAt(d.id);
+  };
+
+  const rootAt = (id: string) => {
+    if (!analysis.rootable) return;
+    if (analysis.kind === "dag") {
+      // clicking the current root again goes back to the whole DAG
+      setRootState({ ...roots, dag: roots.dag === id ? null : id });
+    } else {
+      const ci = analysis.components.findIndex((c) => c.includes(id));
+      setRootState({ ...roots, forest: new Map(roots.forest).set(ci, id) });
+    }
+  };
+
+  // edges between the same two nodes bend apart; i is the edge's slot among them
+  const edgeSlots = useMemo(() => {
+    const groups = new Map<string, number[]>();
+    edges.forEach((e, i) => {
+      if (e.u === e.v) return;
+      const k = e.u < e.v ? `${e.u}\u0000${e.v}` : `${e.v}\u0000${e.u}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k)!.push(i);
+    });
+    const slot = new Map<number, number>();
+    for (const list of groups.values()) list.forEach((ei, j) => slot.set(ei, j - (list.length - 1) / 2));
+    return slot;
+  }, [edges]);
+
+  const rootedTree = analysis.kind === "tree" || analysis.kind === "forest";
+  const showArrows = directed;
+
+  return (
+    <div className="flex flex-col gap-4 lg:flex-row">
+      <div className="flex w-full flex-col gap-3 lg:w-80 lg:shrink-0">
+        <label className="text-sm font-semibold text-foreground">
+          Edges
+          <span className="ml-1 font-normal text-muted-foreground">(a b, or a b w if weighted)</span>
+          <textarea
+            value={edgesText}
+            onChange={(e) => setEdgesText(e.target.value)}
+            spellCheck={false}
+            rows={12}
+            className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-sm text-foreground"
+            placeholder={"1 0\n2 3\n5 6\n\nor  1 0 3  (weighted)\nor  [[1,0],[2,3]]"}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm text-foreground">
+          <input type="checkbox" checked={directed} onChange={(e) => setDirected(e.target.checked)} className="h-4 w-4" />
+          Directed <span className="text-muted-foreground">(a b w means a → b with weight w)</span>
+        </label>
+        <label className="text-sm font-semibold text-foreground">
+          Node values
+          <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
+          <textarea
+            value={valuesText}
+            onChange={(e) => setValuesText(e.target.value)}
+            spellCheck={false}
+            rows={5}
+            className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-sm text-foreground"
+            placeholder={"5 3 8 1 ...  (value i → node i)\nor one \"node value\" per line\nor [5,3,8,1]"}
+          />
+        </label>
+        {values.note && <p className="text-xs text-muted-foreground">{values.note}</p>}
+        <p className="text-xs text-muted-foreground">
+          A row with one number is a node with no edges. Drag nodes to move them, drag the background to pan, scroll to
+          zoom.
+        </p>
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {parsed.error ? (
+            <span className="text-red-600">{parsed.error}</span>
+          ) : tooBig ? (
+            <span className="text-red-600">
+              {nodes.length} nodes is too many to draw here (limit {analysis.kind === "graph" ? MAX_FORCE_NODES : MAX_NODES}
+              {analysis.kind === "graph" ? " for graphs with a cycle" : ""})
+            </span>
+          ) : (
+            <Summary
+              kind={analysis.kind}
+              directed={directed}
+              why={analysis.why}
+              n={nodes.length}
+              m={edges.length}
+              trees={analysis.components.length}
+              layout={layout}
+              dagRoot={roots.dag}
+            />
+          )}
+          <div className="ml-auto flex gap-2">
+            {analysis.kind === "dag" && roots.dag != null && (
+              <button
+                onClick={() => setRootState({ ...roots, dag: null })}
+                className="rounded border border-border px-2 py-0.5 text-xs hover:bg-muted"
+              >
+                Whole DAG
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setView(bounds);
+                setMoved(new Map());
+              }}
+              className="rounded border border-border px-2 py-0.5 text-xs hover:bg-muted"
+            >
+              Reset view
+            </button>
+          </div>
+        </div>
+
+        <svg
+          ref={svgRef}
+          viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+          onPointerDown={onBgDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={() => (drag.current = null)}
+          className="h-[75vh] w-full touch-none select-none rounded-md border border-border bg-card"
+          style={{ cursor: "grab" }}
+        >
+          <defs>
+            <marker id="gv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="hsl(var(--muted-foreground))" />
+            </marker>
+          </defs>
+          {layout && (
+            <>
+              {edges.map((e, i) => {
+                const g = edgeGeometry(pos(e.u), pos(e.v), radius(e.u), radius(e.v), e.u === e.v, edgeSlots.get(i) ?? 0, e.u < e.v, showArrows);
+                const faded = layout.info.get(e.u)?.faded || layout.info.get(e.v)?.faded;
+                return (
+                  <g key={i} opacity={faded ? 0.25 : 1}>
+                    <path
+                      d={g.d}
+                      fill="none"
+                      stroke="hsl(var(--muted-foreground))"
+                      strokeWidth={1.6}
+                      markerEnd={showArrows ? "url(#gv-arrow)" : undefined}
+                    />
+                    {e.w != null && (
+                      <text
+                        x={g.label.x}
+                        y={g.label.y}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={12}
+                        fill="hsl(var(--foreground))"
+                        stroke="hsl(var(--card))"
+                        strokeWidth={4}
+                        paintOrder="stroke"
+                      >
+                        {e.w}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              {nodes.map((id) => {
+                const p = pos(id);
+                const r = radius(id);
+                const info = layout.info.get(id) ?? {};
+                const isRoot = info.isRoot || (analysis.kind === "dag" && roots.dag == null && layout.roots.includes(id));
+                const val = values.values.get(id);
+                const tip = [
+                  `node ${id}`,
+                  val != null && `value ${val}`,
+                  info.depth != null && `depth ${info.depth}`,
+                  info.parent != null && `parent ${info.parent}`,
+                  info.subtree != null && (rootedTree ? `subtree size ${info.subtree}` : `reaches ${info.subtree} nodes (itself included)`),
+                  analysis.rootable && (analysis.kind === "dag" && roots.dag === id ? "click: show the whole DAG" : "click: root here"),
+                ]
+                  .filter(Boolean)
+                  .join("\n");
+                return (
+                  <g
+                    key={id}
+                    transform={`translate(${p.x},${p.y})`}
+                    opacity={info.faded ? 0.3 : 1}
+                    onPointerDown={(e) => onNodeDown(e, id)}
+                    style={{ cursor: analysis.rootable ? "pointer" : "move" }}
+                  >
+                    <title>{tip}</title>
+                    <circle
+                      r={r}
+                      fill={isRoot ? "hsl(var(--primary))" : "hsl(var(--background))"}
+                      stroke={isRoot ? "hsl(var(--primary))" : "hsl(var(--foreground) / 0.55)"}
+                      strokeWidth={1.6}
+                    />
+                    <text
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={13}
+                      fontWeight={600}
+                      fill={isRoot ? "hsl(var(--primary-foreground))" : "hsl(var(--foreground))"}
+                    >
+                      {id}
+                    </text>
+                    {val != null && (
+                      <text
+                        x={r * 0.75}
+                        y={-r * 0.85}
+                        fontSize={12}
+                        fontWeight={700}
+                        fill="hsl(var(--accent))"
+                        stroke="hsl(var(--card))"
+                        strokeWidth={4}
+                        paintOrder="stroke"
+                      >
+                        {val}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </>
+          )}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function Summary({
+  kind,
+  directed,
+  why,
+  n,
+  m,
+  trees,
+  layout,
+  dagRoot,
+}: {
+  kind: string;
+  directed: boolean;
+  why?: string;
+  n: number;
+  m: number;
+  trees: number;
+  layout: Layout | null;
+  dagRoot: string | null;
+}) {
+  const counts = `${n} node${n === 1 ? "" : "s"}, ${m} edge${m === 1 ? "" : "s"}`;
+  const badge = (text: string) => (
+    <span className="rounded bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">{text}</span>
+  );
+  if (kind === "tree" && layout)
+    return (
+      <span className="flex flex-wrap items-center gap-2 text-foreground">
+        {badge("Tree")} {counts} · rooted at <b>{layout.roots[0]}</b> · height {layout.height}
+        <span className="text-muted-foreground">· click a node to root there</span>
+      </span>
+    );
+  if (kind === "forest" && layout)
+    return (
+      <span className="flex flex-wrap items-center gap-2 text-foreground">
+        {badge(`Forest of ${trees} trees`)} {counts} · roots {layout.roots.join(", ")}
+        <span className="text-muted-foreground">· click a node to root its tree there</span>
+      </span>
+    );
+  if (kind === "dag" && layout)
+    return dagRoot == null ? (
+      <span className="flex flex-wrap items-center gap-2 text-foreground">
+        {badge("DAG")} {counts} · sources {layout.roots.join(", ")}
+        <span className="text-muted-foreground">· click a node to root there (shows what it reaches)</span>
+      </span>
+    ) : (
+      <span className="flex flex-wrap items-center gap-2 text-foreground">
+        {badge("DAG")} rooted at <b>{dagRoot}</b> · reaches {n - layout.hidden} of {n} · longest path {layout.height}
+        {layout.hidden > 0 && <span className="text-muted-foreground">· the {layout.hidden} it can&apos;t reach are faded</span>}
+      </span>
+    );
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-foreground">
+      {badge(directed ? "Directed graph" : "Graph")} {counts}
+      {why && <span className="text-muted-foreground">· can&apos;t be rooted: {why}</span>}
+    </span>
+  );
+}
+
+// the path for one edge, and where its weight goes. slot != 0 bends it (several edges between the same two nodes);
+// `forward` says whether u is the smaller label, so a→b and b→a bend to opposite sides.
+function edgeGeometry(p: Point, q: Point, ru: number, rv: number, self: boolean, slot: number, forward: boolean, arrow: boolean) {
+  const tip = arrow ? 2 : 0;
+  if (self) {
+    const r = ru;
+    const s = { x: p.x - 0.55 * r, y: p.y - 0.83 * r };
+    const e = { x: p.x + 0.55 * r, y: p.y - 0.83 * r };
+    return {
+      d: `M${s.x},${s.y} C${p.x - 1.9 * r},${p.y - 3.2 * r} ${p.x + 1.9 * r},${p.y - 3.2 * r} ${e.x},${e.y}`,
+      label: { x: p.x, y: p.y - 2.75 * r },
+    };
+  }
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const len = Math.hypot(dx, dy) || 1;
+  if (slot === 0) {
+    const ux = dx / len;
+    const uy = dy / len;
+    const s = { x: p.x + ux * ru, y: p.y + uy * ru };
+    const e = { x: q.x - ux * (rv + tip), y: q.y - uy * (rv + tip) };
+    return { d: `M${s.x},${s.y} L${e.x},${e.y}`, label: { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 } };
+  }
+  const bend = (forward ? 1 : -1) * slot * 44;
+  const c = { x: (p.x + q.x) / 2 - (dy / len) * bend, y: (p.y + q.y) / 2 + (dx / len) * bend };
+  const toward = (a: Point, b: Point, r: number) => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: a.x + ((b.x - a.x) / l) * r, y: a.y + ((b.y - a.y) / l) * r };
+  };
+  const s = toward(p, c, ru);
+  const e = toward(q, c, rv + tip);
+  return {
+    d: `M${s.x},${s.y} Q${c.x},${c.y} ${e.x},${e.y}`,
+    label: { x: 0.25 * s.x + 0.5 * c.x + 0.25 * e.x, y: 0.25 * s.y + 0.5 * c.y + 0.25 * e.y },
+  };
+}
