@@ -65,6 +65,37 @@ export function sortLabels(labels: string[]): string[] {
   return labels.every(isNum) ? [...labels].sort((a, b) => Number(a) - Number(b)) : labels;
 }
 
+// The -1 / +1 buttons rewrite the typed text: the node numbers in every edge move by d, the weights don't, and
+// everything else (spacing, commas, brackets, non-number labels) stays as typed.
+const shiftNum = (tok: string, d: number) => tok.replace(/^(["']?)(-?\d+)(["']?)$/, (_, a, n, b) => a + (Number(n) + d) + b);
+
+// shift the first `count` tokens of a row, keeping its separators
+function shiftRow(row: string, d: number, sep: RegExp, count: (tokens: number) => number): string {
+  const parts = row.split(sep); // tokens at even indexes, separators (captured) at odd ones
+  const tokenIdx = parts.map((p, i) => (i % 2 === 0 && p.trim() ? i : -1)).filter((i) => i >= 0);
+  const k = count(tokenIdx.length);
+  for (const i of tokenIdx.slice(0, k)) {
+    const lead = parts[i].match(/^\s*/)![0];
+    const trail = parts[i].match(/\s*$/)![0];
+    parts[i] = lead + shiftNum(parts[i].trim(), d) + trail;
+  }
+  return parts.join("");
+}
+
+// edges: "a b" / "a b w" rows (a lone node too), or [[a,b,w],...]; rows with other lengths are left alone
+export function shiftEdgesText(text: string, d: number): string {
+  const nodesIn = (n: number) => (n <= 3 ? Math.min(n, 2) : 0);
+  if (text.includes("[")) return text.replace(/\[([^[\]]*)\]/g, (_, inner: string) => `[${shiftRow(inner, d, /(,)/, nodesIn)}]`);
+  return text.split("\n").map((line) => shiftRow(line, d, /([\s,]+)/, nodesIn)).join("\n");
+}
+
+// values: only the "node value" form names nodes, so only it changes (a plain list is by position)
+export function shiftValuesText(text: string, d: number): string {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const pairLines = !text.includes("[") && lines.length > 1 && lines.every((l) => l.split(/[\s,]+/).length === 2);
+  return pairLines ? text.split("\n").map((line) => shiftRow(line, d, /([\s,]+)/, (n) => (n === 2 ? 1 : 0))).join("\n") : text;
+}
+
 export type ParsedValues = { values: Map<string, string>; note?: string; error?: string };
 
 // Optional node values. Two forms:

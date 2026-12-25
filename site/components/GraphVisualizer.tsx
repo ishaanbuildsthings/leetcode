@@ -11,6 +11,8 @@ import {
   layoutForest,
   parseEdges,
   parseValues,
+  shiftEdgesText,
+  shiftValuesText,
   sortLabels,
   type Layout,
   type Point,
@@ -32,6 +34,8 @@ export function GraphVisualizer() {
   const [edgesText, setEdgesText] = useState(SAMPLE_EDGES);
   const [valuesText, setValuesText] = useState("");
   const [directed, setDirected] = useState(false);
+  // net -1 / +1 clicks since the edges were last typed by hand (shown as (-1), (+2), ...)
+  const [shift, setShift] = useState(0);
   const [loaded, setLoaded] = useState(false);
 
   // last session's input (read after mount so the server render matches)
@@ -42,16 +46,22 @@ export function GraphVisualizer() {
         setEdgesText(saved.edgesText ?? SAMPLE_EDGES);
         setValuesText(saved.valuesText ?? "");
         setDirected(!!saved.directed);
+        setShift(Number(saved.shift) || 0);
       }
     } catch {}
     setLoaded(true);
   }, []);
   useEffect(() => {
-    if (loaded) localStorage.setItem(STORAGE_KEY, JSON.stringify({ edgesText, valuesText, directed }));
-  }, [loaded, edgesText, valuesText, directed]);
+    if (loaded) localStorage.setItem(STORAGE_KEY, JSON.stringify({ edgesText, valuesText, directed, shift }));
+  }, [loaded, edgesText, valuesText, directed, shift]);
 
   const parsed = useMemo(() => parseEdges(edgesText), [edgesText]);
   const values = useMemo(() => parseValues(valuesText, parsed.nodes), [valuesText, parsed.nodes]);
+  const shiftBy = (d: number) => {
+    setEdgesText((t) => shiftEdgesText(t, d));
+    setValuesText((t) => shiftValuesText(t, d));
+    setShift((s) => s + d);
+  };
   // nodes that only appear in the values list are real nodes with no edges
   const nodes = useMemo(() => {
     const extra = [...values.values.keys()].filter((x) => !parsed.nodes.includes(x));
@@ -197,13 +207,44 @@ export function GraphVisualizer() {
           <span className="ml-1 font-normal text-muted-foreground">(a b, or a b w if weighted)</span>
           <textarea
             value={edgesText}
-            onChange={(e) => setEdgesText(e.target.value)}
+            onChange={(e) => {
+              setEdgesText(e.target.value);
+              setShift(0); // typed by hand: this is the new starting point
+            }}
             spellCheck={false}
             rows={12}
             className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-sm text-foreground"
             placeholder={"1 0\n2 3\n5 6\n\nor  1 0 3  (weighted)\nor  [[1,0],[2,3]]"}
           />
         </label>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
+          <span className="font-semibold">Node labels:</span>
+          <button
+            onClick={() => shiftBy(-1)}
+            className="rounded border border-border px-2 py-0.5 font-mono text-xs hover:bg-muted"
+            title="Subtract 1 from every node in the edges (1-indexed → 0-indexed)"
+          >
+            −1
+          </button>
+          <button
+            onClick={() => shiftBy(1)}
+            className="rounded border border-border px-2 py-0.5 font-mono text-xs hover:bg-muted"
+            title="Add 1 to every node in the edges (0-indexed → 1-indexed)"
+          >
+            +1
+          </button>
+          {shift !== 0 && (
+            <>
+              <span className="font-mono text-sm font-semibold text-red-600" title="net change since you last typed the edges">
+                ({shift > 0 ? "+" : "-"}
+                {Math.abs(shift)})
+              </span>
+              <button onClick={() => shiftBy(-shift)} className="text-xs text-muted-foreground underline hover:text-foreground">
+                undo
+              </button>
+            </>
+          )}
+        </div>
         <label className="flex items-center gap-2 text-sm text-foreground">
           <input type="checkbox" checked={directed} onChange={(e) => setDirected(e.target.checked)} className="h-4 w-4" />
           Directed <span className="text-muted-foreground">(a b w means a → b with weight w)</span>
