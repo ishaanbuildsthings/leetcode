@@ -21,87 +21,146 @@ def LII():
 
 # ====================================================
 
-useDeepDp = True
-# @cache
+cannotUseSideEffects_AutoCache = True
+# DEFAULT FOR DP. Start here
+#
+# @cannotUseSideEffects_AutoCache            
+# def dp(i, j): # auto hashes with a hashmap, sparse / any hashable args
+#
+# @cannotUseSideEffects_AutoCache(n, m) # allocates an NxM array with 0...N-1 x 0...M-1, CAN USE BOOLS since they become ints, no other hashable args
 # def dp(i, j):
 #     if i == n or j == m:
 #         return 0
-#     return max(dp(i + 1, j), dp(i, j + 1))
 #
 # DP CAN RUN MORE THAN ONCE PER STATE, so only returning values is ok
-# side effects in plain dfs (seen set, visit order, backtracking, entry/exit times) does not work
+# sum(dp(x) for x in ...), max(...), [...] are all fine here
 
-if useDeepDp:
-    # Deep top-down DP. Time: O(states + transitions), Space: O(states)
+if cannotUseSideEffects_AutoCache:
+    # Deep top-down DP. Time: O(states + transitions)
+    # Space: O(states reached) for @cannotUseSideEffects_AutoCache, O(product of sizes) for @cannotUseSideEffects_AutoCache(sizes)
+    import math
+    try:
+        # PyPy unrolls recursive functions too much by default, which slows down deep dp
+        import pypyjit
+        pypyjit.set_param("max_unroll_recursion=2")
+    except ImportError:
+        pass
+
     DP_LIMIT = 200
-    DP_HALF = DP_LIMIT // 2
     dpDepth = 0
-    dpMiddle = None
+    dpPath = []
+    dpEmpty = -(1 << 62) - 12345  # an int, so PyPy can store the memo as a compact int array
+    dpMakers = {}
 
     class TooDeep(BaseException):
         pass
 
     def dpDrive(func, args):
-        """Fully solves func(*args), restarting from deeper states when needed."""
+        """
+        Fully solves func(*args). If the recursion gets too deep, every state on the current
+        path is saved, then they are finished deepest first, so each finds its child already done.
+        """
         global dpDepth
         stack = [(func, args)]
-        active = {(func, args)}
+        tooDeep = set()
         try:
             while stack:
-                dpDepth = 1
                 func, args = stack[-1]
+                dpDepth = 1
                 try:
                     func(*args)
-                    active.discard(stack.pop())
+                    stack.pop()
                 except (TooDeep, RecursionError):
-                    if dpDepth <= DP_HALF:
+                    if len(dpPath) < 10:
                         raise
-                    if dpMiddle in active:
+                    if dpPath[0] in tooDeep:
                         raise RecursionError("dp state depends on itself") from None
-                    stack.append(dpMiddle)
-                    active.add(dpMiddle)
+                    tooDeep.add(dpPath[0])
+                    stack.pop()
+                    stack.extend(reversed(dpPath))
+                    dpPath.clear()
         finally:
             dpDepth = 0
+            dpPath.clear()
 
-    def cache(f):
-        """Memoizes f for any hashable positional args."""
+    def cannotUseSideEffects_AutoCache(*sizes):
+        """
+        @cannotUseSideEffects_AutoCache             sparse: hashmap, any hashable positional args
+        @cannotUseSideEffects_AutoCache(n, m, ...)  dense: flat array, int args with 0 <= arg < size.
+        Args outside the sizes run dp directly, so they must be base cases
+        """
         if dpDepth:
             raise RuntimeError("cached function created inside another one")
-        memo = {}
+        sparse = len(sizes) == 1 and callable(sizes[0])
+        count = 0 if sparse else len(sizes)
 
-        def wrapped(*args):
-            global dpDepth, dpMiddle
-            result = memo.get(args)
-            if result is not None or args in memo:
+        if count not in dpMakers:
+            if sparse:
+                params, key, check, sizeParams, lookup = "*args", "args", "", "", "memo.get(args, dpEmpty)"
+            else:
+                params = ", ".join(f"arg{i}" for i in range(count))
+                sizeParams = "".join(f", size{i}" for i in range(count))
+                inside = " and ".join(f"0 <= arg{i} < size{i}" for i in range(count))
+                check = f"if not ({inside}): return f({params})"
+                key = "arg0"
+                for i in range(1, count):
+                    key = f"({key}) * size{i} + arg{i}"
+                lookup = "memo[key]"
+
+            # written out per number of params because *args is slow
+            source = f"""
+    def dpMake(f, memo{sizeParams}):
+        def wrapped({params}):
+            global dpDepth
+            {check}
+            key = {key}
+            result = {lookup}
+            if result is not dpEmpty:
                 return result
             if dpDepth == 0:
-                dpDrive(wrapped, args)
-                return memo[args]
-            if dpDepth == DP_HALF:
-                dpMiddle = (wrapped, args)
-            elif dpDepth == DP_LIMIT:
+                dpDrive(wrapped, ({params},))
+                return memo[key]
+            if dpDepth == DP_LIMIT:
+                dpPath.append((wrapped, ({params},)))
                 raise TooDeep
             dpDepth += 1
-            result = memo[args] = f(*args)
+            try:
+                result = memo[key] = f({params})
+            except (TooDeep, RecursionError):
+                dpPath.append((wrapped, ({params},)))
+                raise
             dpDepth -= 1
             return result
-
         return wrapped
+    """
+            exec("if 1:" + source, globals())
+            dpMakers[count] = dpMake
+        if sparse:
+            return dpMakers[count](sizes[0], {})
+        return lambda f: dpMakers[count](f, [dpEmpty] * math.prod(sizes), *sizes)
 
 # ====================================================
 
-useDeepDfs = True
-# @deepDfs
-# def go(node):
-#     seen.add(node)
-#     for neighbor in adjMap[node]:
-#         if neighbor not in seen:
-#             go(neighbor)
-#     order.append(node)
+canUseSideEffects_ManualCache = True
+# FOR SIDE EFFECTS, or if @cannotUseSideEffects_AutoCache is too slow
+# Works like normal recursion with no depth limit. EACH CALL RUNS EXACTLY ONCE
+# memo = [-1] * n
+# @canUseSideEffects_ManualCache
+# def dp(node):
+#     print(f'solving {node=}') # side effect works as normal
+#     if memo[node] != -1:
+#         return memo[node]
+#     res = 1
+#     for child in children[node]:
+#         res += dp(child)
+#     memo[node] = res
+#     return res
 #
-# EACH CALL RUNS EXACTLY ONCE, so side effects are ok. Can use with DP if we add manual caching
+# USE PLAIN LOOPS around recursive calls. sum(dp(x) for x in ...), max(...), [...] give the right answer but use more memory somehow?
+# Also keep few variables in the function, every unfinished call stays in memory
+# Also cyclic "for loop caching" (dp1 calls dp2 which calls dp1) may actually hit a recursive limit by calling each other and it ends up being recursion
 
-if useDeepDfs:
+if canUseSideEffects_ManualCache:
     # Deep DFS. Each call runs once. Time: O(calls), Space: O(depth)
     import ast, inspect, textwrap, types
     dfsCompiled = {}
@@ -195,12 +254,12 @@ if useDeepDfs:
 
         def refuse(self, node):
             if self.hasSelfCall(node):
-                raise SyntaxError("deepDfs: line " + str(node.lineno) + " of the function: move " + self.name + "() into a plain for loop")
+                raise SyntaxError("canUseSideEffects_ManualCache: line " + str(node.lineno) + " of the function: move " + self.name + "() into a plain for loop")
             return node
 
         visit_GeneratorExp = visit_Lambda = visit_FunctionDef = refuse
 
-    def deepDfs(f):
+    def canUseSideEffects_ManualCache(f):
         """Lets a normal recursive function go very deep. Does not memoize."""
         inner = dfsCompiled.get(f.__code__)
         if inner is None:
