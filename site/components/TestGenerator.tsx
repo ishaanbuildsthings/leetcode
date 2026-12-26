@@ -1,0 +1,305 @@
+"use client";
+
+// Test generator tab: list the parts of one test (a number, a list, a string, a tree, ...) and copy a block of
+// Python or C++ that makes one random test from them. Logic: lib/test-gen.ts.
+
+import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  DEFAULT_INGREDIENTS,
+  KINDS,
+  cppProgram,
+  makeIngredient,
+  preview,
+  pythonProgram,
+  type Ingredient,
+  type Kind,
+} from "@/lib/test-gen";
+
+type Lang = "py" | "cpp";
+const noSubscribe = () => () => {};
+
+export function TestGenerator() {
+  const [items, setItems] = useState<Ingredient[]>(DEFAULT_INGREDIENTS);
+  const [lang, setLang] = useState<Lang>("py");
+  const [seed, setSeed] = useState(0); // bump to re-roll the preview
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const update = (id: number, patch: Partial<Ingredient>) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const remove = (id: number) => setItems((xs) => xs.filter((x) => x.id !== id));
+  const move = (i: number, d: number) =>
+    setItems((xs) => {
+      const j = i + d;
+      if (j < 0 || j >= xs.length) return xs;
+      const ys = [...xs];
+      [ys[i], ys[j]] = [ys[j], ys[i]];
+      return ys;
+    });
+  const add = (kind: Kind) => setItems((xs) => [...xs, makeIngredient(kind, xs.map((x) => x.name))]);
+
+  // the sample is random, so it is only drawn in the browser (a server-drawn one wouldn't match)
+  const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pv = useMemo(() => (inBrowser ? preview(items) : { lines: [], errors: new Map<number, string>() }), [items, seed, inBrowser]);
+  // one block: a function that returns one random test, with a usage comment on top
+  const block = lang === "py" ? pythonProgram(items) : cppProgram(items);
+
+  const copy = (what: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopied(what);
+    setTimeout(() => setCopied(null), 1200);
+  };
+
+  return (
+    <div className="mt-4 flex flex-col gap-6 lg:flex-row">
+      {/* ---- left: the ingredients ---- */}
+      <div className="flex w-full flex-col gap-3 lg:w-[560px] lg:shrink-0">
+        <div className="text-sm font-semibold text-foreground">
+          What one test is made of <span className="font-normal text-muted-foreground">(top to bottom)</span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Sizes and bounds can use numbers defined above them: <span className="font-mono text-foreground">n</span>,{" "}
+          <span className="font-mono text-foreground">n - 1</span>, <span className="font-mono text-foreground">2 * n</span>.
+        </p>
+        {items.map((it, i) => (
+          <Card
+            key={it.id}
+            it={it}
+            error={pv.errors.get(it.id)}
+            update={(p) => update(it.id, p)}
+            remove={() => remove(it.id)}
+            up={i > 0 ? () => move(i, -1) : undefined}
+            down={i < items.length - 1 ? () => move(i, 1) : undefined}
+          />
+        ))}
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">add:</span>
+          {KINDS.map((k) => (
+            <button key={k.kind} onClick={() => add(k.kind)} className="rounded border border-border px-2 py-0.5 hover:bg-muted">
+              + {k.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ---- right: code + preview ---- */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <div className="flex overflow-hidden rounded-md border border-border text-xs">
+            {(["py", "cpp"] as const).map((l) => (
+              <button
+                key={l}
+                onClick={() => setLang(l)}
+                className={`px-2.5 py-1 ${lang === l ? "bg-[hsl(var(--primary))] text-white" : "hover:bg-muted"}`}
+              >
+                {l === "cpp" ? "C++" : "Python"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <CodeBox
+          title="Paste this once; each call gives a new random test"
+          code={block}
+          copied={copied === "block"}
+          onCopy={() => copy("block", block)}
+          tall
+        />
+
+        <div className="rounded-md border border-border bg-card p-3">
+          <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+            a sample test
+            <button onClick={() => setSeed((s) => s + 1)} className="rounded border border-border px-2 py-0.5 hover:bg-muted">
+              another
+            </button>
+          </div>
+          {pv.lines.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Nothing to show yet.</p>
+          ) : (
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-foreground">
+              {pv.lines.map((l) => `${l.name} = ${l.text.length > 3000 ? l.text.slice(0, 3000) + " …" : l.text}`).join("\n")}
+            </pre>
+          )}
+          {pv.errors.size > 0 && <p className="mt-1 text-xs text-red-600">Fix the red parts on the left; they are left out above.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CodeBox({ title, code, copied, onCopy, tall }: { title: string; code: string; copied: boolean; onCopy: () => void; tall?: boolean }) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <span>{title}</span>
+        <button onClick={onCopy} className="ml-auto rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted">
+          {copied ? "copied" : "copy"}
+        </button>
+      </div>
+      <pre className={`overflow-auto rounded-md border border-border bg-card p-3 font-mono text-xs text-foreground ${tall ? "max-h-[50vh] min-h-24" : ""}`}>
+        {code || " "}
+      </pre>
+    </div>
+  );
+}
+
+const input = "rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-foreground";
+
+function Field({ label, value, onChange, width = "w-16", placeholder }: { label: string; value: string; onChange: (v: string) => void; width?: string; placeholder?: string }) {
+  return (
+    <label className="flex items-center gap-1 text-xs text-muted-foreground">
+      {label}
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} spellCheck={false} className={`${input} ${width}`} />
+    </label>
+  );
+}
+
+function Check({ label, checked, onChange, title }: { label: string; checked: boolean; onChange: (v: boolean) => void; title?: string }) {
+  return (
+    <label className="flex items-center gap-1 text-xs text-muted-foreground" title={title}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
+}
+
+function Card({
+  it,
+  error,
+  update,
+  remove,
+  up,
+  down,
+}: {
+  it: Ingredient;
+  error?: string;
+  update: (p: Partial<Ingredient>) => void;
+  remove: () => void;
+  up?: () => void;
+  down?: () => void;
+}) {
+  const kindLabel = KINDS.find((k) => k.kind === it.kind)!.label;
+  const zero = (
+    <div className="flex overflow-hidden rounded border border-border text-xs">
+      {([true, false] as const).map((z) => (
+        <button
+          key={String(z)}
+          onClick={() => update({ zero: z })}
+          className={`px-2 py-0.5 ${it.zero === z ? "bg-[hsl(var(--primary))] text-white" : "text-muted-foreground hover:bg-muted"}`}
+        >
+          {z ? "0-indexed" : "1-indexed"}
+        </button>
+      ))}
+    </div>
+  );
+  const weights = (
+    <>
+      <Check label="weighted" checked={it.weighted} onChange={(v) => update({ weighted: v })} title="each edge also gets a random weight: (u, v, w)" />
+      {it.weighted && (
+        <>
+          <Field label="weight from" value={it.lo} onChange={(v) => update({ lo: v })} width="w-12" />
+          <Field label="to" value={it.hi} onChange={(v) => update({ hi: v })} width="w-12" />
+        </>
+      )}
+    </>
+  );
+  return (
+    <div className={`rounded-md border bg-card p-2.5 ${error ? "border-red-400" : "border-border"}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="w-24 text-xs font-semibold text-foreground">{kindLabel}</span>
+        <input value={it.name} onChange={(e) => update({ name: e.target.value })} spellCheck={false} className={`${input} w-20 font-semibold`} title="its name in the code" />
+        <span className="text-xs text-muted-foreground">=</span>
+
+        {it.kind === "number" && (
+          <>
+            <Field label="from" value={it.lo} onChange={(v) => update({ lo: v })} />
+            <Field label="to" value={it.hi} onChange={(v) => update({ hi: v })} />
+          </>
+        )}
+        {it.kind === "list" && (
+          <>
+            <Field label="length" value={it.len} onChange={(v) => update({ len: v })} />
+            <Field label="values" value={it.lo} onChange={(v) => update({ lo: v })} width="w-14" />
+            <Field label="to" value={it.hi} onChange={(v) => update({ hi: v })} width="w-14" />
+            <Check label="distinct" checked={it.distinct} onChange={(v) => update({ distinct: v })} />
+            <Check label="sorted" checked={it.sorted} onChange={(v) => update({ sorted: v })} />
+          </>
+        )}
+        {it.kind === "string" && (
+          <>
+            <Field label="length" value={it.len} onChange={(v) => update({ len: v })} />
+            <Field label="characters" value={it.chars} onChange={(v) => update({ chars: v })} width="w-20" placeholder="a-z" />
+            <span className="flex gap-1 text-xs">
+              <button
+                onClick={() => update({ chars: /[A-Z]/.test(it.chars) && !/[a-z]/.test(it.chars) ? "A-Z" : "a-z" })}
+                className="rounded border border-border px-1.5 py-0.5 hover:bg-muted"
+                title="every letter"
+              >
+                all letters
+              </button>
+              <button
+                onClick={() => update({ chars: /[a-z]/.test(it.chars) ? it.chars.toUpperCase() : it.chars.toLowerCase() })}
+                className={`rounded border px-1.5 py-0.5 hover:bg-muted ${/[A-Z]/.test(it.chars) && !/[a-z]/.test(it.chars) ? "border-[hsl(var(--primary))] font-semibold text-[hsl(var(--primary))]" : "border-border"}`}
+                title="switch the letters between lowercase and capitals"
+              >
+                capitals
+              </button>
+            </span>
+          </>
+        )}
+        {it.kind === "perm" && (
+          <>
+            <Field label="of size" value={it.len} onChange={(v) => update({ len: v })} />
+            {zero}
+          </>
+        )}
+        {it.kind === "tree" && (
+          <>
+            <Field label="num nodes" value={it.len} onChange={(v) => update({ len: v })} />
+            {zero}
+            {weights}
+          </>
+        )}
+        {it.kind === "graph" && (
+          <>
+            <Field label="num nodes" value={it.len} onChange={(v) => update({ len: v })} />
+            <Field label="num edges" value={it.m} onChange={(v) => update({ m: v })} />
+            {zero}
+            <Check label="connected" checked={it.connected} onChange={(v) => update({ connected: v })} />
+            <Check
+              label="directed, no cycles (DAG)"
+              checked={it.dag}
+              onChange={(v) => update({ dag: v })}
+              title="each edge is (nodeFrom, nodeTo), and following them never loops back"
+            />
+            {weights}
+          </>
+        )}
+        {it.kind === "grid" && (
+          <>
+            <Field label="rows" value={it.len} onChange={(v) => update({ len: v })} />
+            <Field label="columns" value={it.m} onChange={(v) => update({ m: v })} />
+            <Field label="characters" value={it.chars} onChange={(v) => update({ chars: v })} width="w-20" />
+          </>
+        )}
+
+        <span className="ml-auto flex gap-1 text-xs text-muted-foreground">
+          <button onClick={up} disabled={!up} className="px-1 hover:text-foreground disabled:opacity-30" title="move up">↑</button>
+          <button onClick={down} disabled={!down} className="px-1 hover:text-foreground disabled:opacity-30" title="move down">↓</button>
+          <button onClick={remove} className="px-1 hover:text-foreground" title="remove">✕</button>
+        </span>
+      </div>
+      {(it.kind === "tree" || it.kind === "graph") && (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          a list of{" "}
+          <span className="font-mono">
+            {it.kind === "graph" && it.dag ? "(nodeFrom, nodeTo" : "(node1, node2"}
+            {it.weighted ? ", weight)" : ")"}
+          </span>{" "}
+          edges
+          {it.kind === "graph" && (it.dag ? "; following them never comes back to a node" : "; never a loop or a repeated edge")}
+        </p>
+      )}
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
