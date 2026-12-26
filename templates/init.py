@@ -314,7 +314,7 @@ debug = print if DEBUG else lambda *args, **kwargs: None
 
 # ====================================================
 
-def solve(...):
+def solve(argsGoHere):
     
 
 t = II()

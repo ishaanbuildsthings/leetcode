@@ -1,0 +1,584 @@
+# Template by https://github.com/ishaanbuildsthings
+# https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/seg-tree-sum-min-max-hash-nsuf-and-idx-mxL/template.py
+# @operations: andAll getAll hashAll hashAllReversed isLexicographicallyGreater isPalindrome leftmostGtX leftmostGteX leftmostLtX leftmostLteX longestCommonPrefix longestPalCenteredAtI longestPalCenteredAtIPlusOne maxAll minAll minSuffixSum pointAdd pointAssign pointChmax pointChmin pointGet rangeAndQuery rangeHash rangeHashReversed rangeMax rangeMaxLeftmostIdx rangeMin rangeSum rangesEqual rightmostGtX rightmostGteX rightmostLtX rightmostLteX rightmostSuffixSumLtX rightmostSuffixSumLteX sumAll
+# @data-structure-type: seg-tree
+# @complexities:
+#   getAll: N
+#   isPalindrome: log(N)
+#   leftmostGtX: log(N)
+#   leftmostGteX: log(N)
+#   leftmostLtX: log(N)
+#   leftmostLteX: log(N)
+#   minSuffixSum: log(N)
+#   pointAdd: log(N)
+#   pointAssign: log(N)
+#   pointChmax: log(N)
+#   pointChmin: log(N)
+#   pointGet: log(N)
+#   rangeAndQuery: log(N)
+#   rangeHash: log(N)
+#   rangeHashReversed: log(N)
+#   rangeMax: log(N)
+#   rangeMaxLeftmostIdx: log(N)
+#   rangeMin: log(N)
+#   rangeSum: log(N)
+#   rangesEqual: log(N)
+#   rightmostGtX: log(N)
+#   rightmostGteX: log(N)
+#   rightmostLtX: log(N)
+#   rightmostLteX: log(N)
+#   rightmostSuffixSumLtX: log(N)
+#   rightmostSuffixSumLteX: log(N)
+#   hashAll: log(N)
+#   hashAllReversed: log(N)
+#   sumAll: log(N)
+#   minAll: log(N)
+#   maxAll: log(N)
+#   andAll: log(N)
+#   longestPalCenteredAtI: log^2(N)
+#   longestPalCenteredAtIPlusOne: log^2(N)
+#   longestCommonPrefix: log^2(N)
+#   isLexicographicallyGreater: log^2(N)
+#   build: N
+# @memory:
+#   layout: 2n-iterative
+#   node: sm[2*N] mn[2*N] mx[2*N] fh[2*N] bh[2*N] nsuf[2*N] an[2*N] mxL[2*N]
+#   tags: none
+#   other: PW[1*log(N)]
+#   note: leaves [n, 2n) hold each value's own aggregates; hash powers are per level (a covering node of level s has 2^s leaves)
+
+# Segment tree with composable aggregates (2N iterative): point updates and range queries in O(logN); each node keeps
+# its sum, its min, its max, its forward / backward hash (and B^size), its min suffix sum, its AND over its range,
+# plus the leftmost index holding its max (mxL) (leaves hold their own index), so an index query is one pass like the
+# value query. All indices 0-based, ranges inclusive [l, r]; searches return -1 when nothing qualifies. Leaves
+# tree[n..2n); a node used by a query or update is a perfect subtree of 2^s leaves (s = its level); an update rewrites
+# a leaf, then its ancestors.
+import random
+
+
+_HP = (1 << 61) - 1  # range hashes are mod this prime
+_HB = random.randrange(1 << 40, _HP - 1)  # with a base picked at random each run (so no test can be built against it)
+_HO = random.randrange(1, _HP)  # value v hashes as v + _HO: no common value hashes as 0 (a 0 in front would vanish)
+
+
+INF, NEG = float("inf"), float("-inf")
+
+
+class SegTree:
+    __slots__ = ('n', 'h', 'sm', 'mn', 'mx', 'fh', 'bh', 'nsuf', 'an', 'mxL', 'PW')
+
+
+    # O(N) -- arr: the initial array (non-empty)
+    def __init__(self, arr):
+        n = self.n = len(arr)
+        self.h = n.bit_length()
+        self.sm = [0] * n + list(arr)
+        self.mn = [0] * n + list(arr)
+        self.mx = [0] * n + list(arr)
+        self.fh = [0] * n + [(v + _HO) % _HP for v in arr]
+        self.bh = [0] * n + [(v + _HO) % _HP for v in arr]
+        self.nsuf = [0] * n + list(arr)
+        self.an = [0] * n + list(arr)
+        self.mxL = [0] * n + list(range(n))  # (leaf n + i holds index i)
+        pw = self.PW = [_HB]  # PW[s] = B^(2^s): the hash power of a level-s node
+        while len(pw) <= self.h:
+            pw.append(pw[-1] * pw[-1] % _HP)
+        for x in range(n - 1, 0, -1):
+            s, y = 0, x
+            while y < n:  # (x's level: down its left edge to the leaves)
+                y <<= 1
+                s += 1
+            self._pull(x, s)
+
+    # O(N) -- the whole array
+    def getAll(self):
+        return self.sm[self.n:]
+
+    # O(logN) -- is a[l..r] a palindrome (its two hashes agree); needs 0 <= l <= r < n, else IndexError
+    def isPalindrome(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"isPalindrome: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        fh, bh, pw, P, f, b, p = self.fh, self.bh, self.PW, _HP, 0, 0, 1
+        for t, s in self._nodes(l, r):
+            f = (f * pw[s] + fh[t]) % P
+            b = (bh[t] * p + b) % P
+            p = p * pw[s] % P
+        return f == b
+
+    # O(logN) -- the first i in [l, r] with a[i] > x, or -1 (a walk pruned by the node max); needs 0 <= l <= r < n,
+    # else IndexError
+    def leftmostGtX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"leftmostGtX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F = self.n, self.mx
+        for t, s in self._nodes(l, r):
+            if F[t] > x:  # the first covering node with a passing value: walk down it
+                while t < n:
+                    t = 2 * t if F[2 * t] > x else 2 * t + 1
+                return t - n
+        return -1
+
+    # O(logN) -- the first i in [l, r] with a[i] >= x, or -1 (a walk pruned by the node max); needs 0 <= l <= r < n,
+    # else IndexError
+    def leftmostGteX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"leftmostGteX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F = self.n, self.mx
+        for t, s in self._nodes(l, r):
+            if F[t] >= x:  # the first covering node with a passing value: walk down it
+                while t < n:
+                    t = 2 * t if F[2 * t] >= x else 2 * t + 1
+                return t - n
+        return -1
+
+    # O(logN) -- the first i in [l, r] with a[i] < x, or -1 (a walk pruned by the node min); needs 0 <= l <= r < n,
+    # else IndexError
+    def leftmostLtX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"leftmostLtX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F = self.n, self.mn
+        for t, s in self._nodes(l, r):
+            if F[t] < x:  # the first covering node with a passing value: walk down it
+                while t < n:
+                    t = 2 * t if F[2 * t] < x else 2 * t + 1
+                return t - n
+        return -1
+
+    # O(logN) -- the first i in [l, r] with a[i] <= x, or -1 (a walk pruned by the node min); needs 0 <= l <= r < n,
+    # else IndexError
+    def leftmostLteX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"leftmostLteX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F = self.n, self.mn
+        for t, s in self._nodes(l, r):
+            if F[t] <= x:  # the first covering node with a passing value: walk down it
+                while t < n:
+                    t = 2 * t if F[2 * t] <= x else 2 * t + 1
+                return t - n
+        return -1
+
+    # O(logN) -- min of a[i] + ... + a[r] over i in [l, r]; needs 0 <= l <= r < n, else IndexError
+    def minSuffixSum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"minSuffixSum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        sm, nsuf = self.sm, self.nsuf
+        ns = self._nodes(l, r)
+        t = ns[-1][0]
+        res, acc = nsuf[t], sm[t]
+        for t, _ in reversed(ns[:-1]):
+            if acc + nsuf[t] < res:
+                res = acc + nsuf[t]
+            acc += sm[t]
+        return res
+
+    # O(logN) -- a[i] += v; needs 0 <= i < n, else IndexError
+    def pointAdd(self, i, v):
+        if not 0 <= i < self.n:
+            raise IndexError(f"pointAdd: needs 0 <= i < n, got i = {i}, n = {self.n}")
+        p = i + self.n
+        self._setLeaf(p, self._leaf(p) + v)
+        self._rebuild(p)
+
+    # O(logN) -- a[i] = v; needs 0 <= i < n, else IndexError
+    def pointAssign(self, i, v):
+        if not 0 <= i < self.n:
+            raise IndexError(f"pointAssign: needs 0 <= i < n, got i = {i}, n = {self.n}")
+        p = i + self.n
+        self._setLeaf(p, v)
+        self._rebuild(p)
+
+    # O(logN) -- a[i] = max(a[i], v); needs 0 <= i < n, else IndexError
+    def pointChmax(self, i, v):
+        if not 0 <= i < self.n:
+            raise IndexError(f"pointChmax: needs 0 <= i < n, got i = {i}, n = {self.n}")
+        p = i + self.n
+        self._setLeaf(p, max(self._leaf(p), v))
+        self._rebuild(p)
+
+    # O(logN) -- a[i] = min(a[i], v); needs 0 <= i < n, else IndexError
+    def pointChmin(self, i, v):
+        if not 0 <= i < self.n:
+            raise IndexError(f"pointChmin: needs 0 <= i < n, got i = {i}, n = {self.n}")
+        p = i + self.n
+        self._setLeaf(p, min(self._leaf(p), v))
+        self._rebuild(p)
+
+    # O(logN) -- a[i]; needs 0 <= i < n, else IndexError
+    def pointGet(self, i):
+        if not 0 <= i < self.n:
+            raise IndexError(f"pointGet: needs 0 <= i < n, got i = {i}, n = {self.n}")
+        p = i + self.n
+        return self._leaf(p)
+
+    # O(logN) -- a[l] & ... & a[r]; needs 0 <= l <= r < n, else IndexError
+    def rangeAndQuery(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeAndQuery: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, an = self.n, self.an
+        res, lo, hi = -1, l + n, r + n + 1
+        while lo < hi:
+            if lo & 1:
+                res &= an[lo]
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                res &= an[hi]
+            lo >>= 1
+            hi >>= 1
+        return res
+
+    # O(logN) -- hash of a[l..r] left to right (mod 2^61 - 1, random base): equal ranges hash equal; needs
+    # 0 <= l <= r < n, else IndexError
+    def rangeHash(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeHash: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        fh, pw, P, res = self.fh, self.PW, _HP, 0
+        for t, s in self._nodes(l, r):
+            res = (res * pw[s] + fh[t]) % P
+        return res
+
+    # O(logN) -- hash of a[l..r] read right to left (= rangeHash of the reversed range); needs 0 <= l <= r < n, else
+    # IndexError
+    def rangeHashReversed(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeHashReversed: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        bh, pw, P, res, p = self.bh, self.PW, _HP, 0, 1
+        for t, s in self._nodes(l, r):  # (each node read backwards goes in front of what came before it)
+            res = (bh[t] * p + res) % P
+            p = p * pw[s] % P
+        return res
+
+    # O(logN) -- max of a[l..r]; needs 0 <= l <= r < n, else IndexError
+    def rangeMax(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeMax: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, mx = self.n, self.mx
+        res, lo, hi = NEG, l + n, r + n + 1
+        while lo < hi:
+            if lo & 1:
+                if mx[lo] > res:
+                    res = mx[lo]
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                if mx[hi] > res:
+                    res = mx[hi]
+            lo >>= 1
+            hi >>= 1
+        return res
+
+    # O(logN) -- the leftmost i in [l, r] where a[i] is the max of a[l..r]; needs 0 <= l <= r < n, else IndexError
+    def rangeMaxLeftmostIdx(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeMaxLeftmostIdx: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F, I = self.n, self.mx, self.mxL
+        lv = rv = NEG
+        li = ri = -1
+        lo, hi = l + n, r + n + 1
+        while lo < hi:
+            if lo & 1:
+                if li < 0 or F[lo] > lv:
+                    lv, li = F[lo], I[lo]
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                if ri < 0 or F[hi] >= rv:
+                    rv, ri = F[hi], I[hi]
+            lo >>= 1
+            hi >>= 1
+        return li if ri < 0 or li >= 0 and lv >= rv else ri
+
+    # O(logN) -- min of a[l..r]; needs 0 <= l <= r < n, else IndexError
+    def rangeMin(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeMin: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, mn = self.n, self.mn
+        res, lo, hi = INF, l + n, r + n + 1
+        while lo < hi:
+            if lo & 1:
+                if mn[lo] < res:
+                    res = mn[lo]
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                if mn[hi] < res:
+                    res = mn[hi]
+            lo >>= 1
+            hi >>= 1
+        return res
+
+    # O(logN) -- a[l] + ... + a[r]; needs 0 <= l <= r < n, else IndexError
+    def rangeSum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeSum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, sm = self.n, self.sm
+        res, lo, hi = 0, l + n, r + n + 1
+        while lo < hi:
+            if lo & 1:
+                res += sm[lo]
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                res += sm[hi]
+            lo >>= 1
+            hi >>= 1
+        return res
+
+    # O(logN) -- are a[l1..r1] and a[l2..r2] equal (same length and hash); needs
+    # 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, else IndexError
+    def rangesEqual(self, l1, r1, l2, r2):
+        if not (0 <= l1 <= r1 < self.n and 0 <= l2 <= r2 < self.n):
+            raise IndexError(f"rangesEqual: needs 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, got "
+                             f"l1 = {l1}, r1 = {r1}, l2 = {l2}, r2 = {r2}, n = {self.n}")
+        return r1 - l1 == r2 - l2 and self.rangeHash(l1, r1) == self.rangeHash(l2, r2)
+
+    # O(logN) -- the last i in [l, r] with a[i] > x, or -1 (a walk pruned by the node max); needs 0 <= l <= r < n,
+    # else IndexError
+    def rightmostGtX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rightmostGtX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F = self.n, self.mx
+        for t, s in reversed(self._nodes(l, r)):
+            if F[t] > x:  # the last covering node with a passing value: walk down it
+                while t < n:
+                    t = 2 * t + 1 if F[2 * t + 1] > x else 2 * t
+                return t - n
+        return -1
+
+    # O(logN) -- the last i in [l, r] with a[i] >= x, or -1 (a walk pruned by the node max); needs 0 <= l <= r < n,
+    # else IndexError
+    def rightmostGteX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rightmostGteX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F = self.n, self.mx
+        for t, s in reversed(self._nodes(l, r)):
+            if F[t] >= x:  # the last covering node with a passing value: walk down it
+                while t < n:
+                    t = 2 * t + 1 if F[2 * t + 1] >= x else 2 * t
+                return t - n
+        return -1
+
+    # O(logN) -- the last i in [l, r] with a[i] < x, or -1 (a walk pruned by the node min); needs 0 <= l <= r < n,
+    # else IndexError
+    def rightmostLtX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rightmostLtX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F = self.n, self.mn
+        for t, s in reversed(self._nodes(l, r)):
+            if F[t] < x:  # the last covering node with a passing value: walk down it
+                while t < n:
+                    t = 2 * t + 1 if F[2 * t + 1] < x else 2 * t
+                return t - n
+        return -1
+
+    # O(logN) -- the last i in [l, r] with a[i] <= x, or -1 (a walk pruned by the node min); needs 0 <= l <= r < n,
+    # else IndexError
+    def rightmostLteX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rightmostLteX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, F = self.n, self.mn
+        for t, s in reversed(self._nodes(l, r)):
+            if F[t] <= x:  # the last covering node with a passing value: walk down it
+                while t < n:
+                    t = 2 * t + 1 if F[2 * t + 1] <= x else 2 * t
+                return t - n
+        return -1
+
+    # O(logN) -- last i in [l, r] with a[i] + ... + a[r] < x, or -1 (a walk pruned by min suffix sums); needs
+    # 0 <= l <= r < n, else IndexError
+    def rightmostSuffixSumLtX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rightmostSuffixSumLtX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, sm, P = self.n, self.sm, self.nsuf
+        acc = 0
+        for t, s in reversed(self._nodes(l, r)):
+            if acc + P[t] < x:
+                while t < n:
+                    if acc + P[2 * t + 1] < x:
+                        t = 2 * t + 1
+                    else:
+                        acc += sm[2 * t + 1]
+                        t = 2 * t
+                return t - n
+            acc += sm[t]
+        return -1
+
+    # O(logN) -- last i in [l, r] with a[i] + ... + a[r] <= x, or -1 (a walk pruned by min suffix sums); needs
+    # 0 <= l <= r < n, else IndexError
+    def rightmostSuffixSumLteX(self, l, r, x):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rightmostSuffixSumLteX: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        n, sm, P = self.n, self.sm, self.nsuf
+        acc = 0
+        for t, s in reversed(self._nodes(l, r)):
+            if acc + P[t] <= x:
+                while t < n:
+                    if acc + P[2 * t + 1] <= x:
+                        t = 2 * t + 1
+                    else:
+                        acc += sm[2 * t + 1]
+                        t = 2 * t
+                return t - n
+            acc += sm[t]
+        return -1
+
+    # O(log(N)) -- hash of the whole array a[0..n-1]: the same base and mod as rangeHash (shared by every structure
+    # this run, so it compares with another one's hashes); needs n >= 1, else raises IndexError
+    def hashAll(self):
+        if self.n < 1:
+            raise IndexError("hashAll: needs n >= 1")
+        return self.rangeHash(0, self.n - 1)
+
+    # O(log(N)) -- hash of the whole array reversed, a[n-1], ..., a[0] (rangeHashReversed(0, n - 1)); it uses the same
+    # base and mod as rangeHash, so it equals rangeHash of any range holding those values in that order (and any
+    # structure's hashes this run); needs n >= 1, else raises IndexError
+    def hashAllReversed(self):
+        if self.n < 1:
+            raise IndexError("hashAllReversed: needs n >= 1")
+        return self.rangeHashReversed(0, self.n - 1)
+
+    # O(log(N)) -- sum of the whole array a[0..n-1] (rangeSum(0, n - 1)); needs n >= 1, else raises IndexError
+    def sumAll(self):
+        if self.n < 1:
+            raise IndexError("sumAll: needs n >= 1")
+        return self.rangeSum(0, self.n - 1)
+
+    # O(log(N)) -- min of the whole array a[0..n-1] (rangeMin(0, n - 1)); needs n >= 1, else raises IndexError
+    def minAll(self):
+        if self.n < 1:
+            raise IndexError("minAll: needs n >= 1")
+        return self.rangeMin(0, self.n - 1)
+
+    # O(log(N)) -- max of the whole array a[0..n-1] (rangeMax(0, n - 1)); needs n >= 1, else raises IndexError
+    def maxAll(self):
+        if self.n < 1:
+            raise IndexError("maxAll: needs n >= 1")
+        return self.rangeMax(0, self.n - 1)
+
+    # O(log(N)) -- AND of the whole array a[0..n-1] (rangeAndQuery(0, n - 1)); needs n >= 1, else raises IndexError
+    def andAll(self):
+        if self.n < 1:
+            raise IndexError("andAll: needs n >= 1")
+        return self.rangeAndQuery(0, self.n - 1)
+
+    # O(log^2(N)) -- (l, r) of the longest odd palindrome a[l..r] centred on a[i] (at least (i, i)): a binary search on
+    # its radius, log N calls of isPalindrome; needs 0 <= i < n, else raises IndexError
+    def longestPalCenteredAtI(self, i):
+        n = self.n
+        if not 0 <= i < n:
+            raise IndexError(f"longestPalCenteredAtI: needs 0 <= i < n, got i = {i}, n = {n}")
+        lo, hi = 0, min(i, n - 1 - i)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.isPalindrome(i - mid, i + mid):
+                lo = mid
+            else:
+                hi = mid - 1
+        return i - lo, i + lo
+
+    # O(log^2(N)) -- (l, r) of the longest even palindrome a[l..r] centred between a[i] and a[i+1]; (i + 1, i), the
+    # empty
+    # range, when there is none (so also for i = n - 1): a binary search on its radius, log N calls of isPalindrome;
+    # needs 0 <= i < n, else raises IndexError
+    def longestPalCenteredAtIPlusOne(self, i):
+        n = self.n
+        if not 0 <= i < n:
+            raise IndexError(f"longestPalCenteredAtIPlusOne: needs 0 <= i < n, got i = {i}, n = {n}")
+        lo, hi = 0, min(i + 1, n - 1 - i)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.isPalindrome(i - mid + 1, i + mid):
+                lo = mid
+            else:
+                hi = mid - 1
+        return i - lo + 1, i + lo
+
+    # O(log^2(N)) -- how many values match going right from a[i] and a[j]: the largest k with
+    # a[i..i+k-1] == a[j..j+k-1] (0 when a[i] != a[j]; i == j gives n - i): a binary search on k, log N calls of
+    # rangesEqual; needs 0 <= i < n and 0 <= j < n, else raises IndexError
+    def longestCommonPrefix(self, i, j):
+        n = self.n
+        if not (0 <= i < n and 0 <= j < n):
+            raise IndexError(f"longestCommonPrefix: needs 0 <= i < n and 0 <= j < n, got i = {i}, j = {j}, n = {n}")
+        lo, hi = 0, n - max(i, j)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.rangesEqual(i, i + mid - 1, j, j + mid - 1):
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    # O(log^2(N)) -- compares a[l1..r1] with a[l2..r2] lexicographically: 1 if the first is greater, 0 if they are
+    # equal, -1 if it is smaller (a proper prefix is the smaller one), not a bool: a binary search for the first
+    # difference (log N calls of rangesEqual), then pointGet on both sides of it; needs
+    # 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, else IndexError
+    def isLexicographicallyGreater(self, l1, r1, l2, r2):
+        if not (0 <= l1 <= r1 < self.n and 0 <= l2 <= r2 < self.n):
+            raise IndexError(f"isLexicographicallyGreater: needs 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, got "
+                             f"l1 = {l1}, r1 = {r1}, l2 = {l2}, r2 = {r2}, n = {self.n}")
+        len1, len2 = r1 - l1 + 1, r2 - l2 + 1
+        shorter = min(len1, len2)
+        lo, hi = 0, shorter
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.rangesEqual(l1, l1 + mid - 1, l2, l2 + mid - 1):
+                lo = mid
+            else:
+                hi = mid - 1
+        if lo == shorter:
+            return (len1 > len2) - (len1 < len2)
+        return 1 if self.pointGet(l1 + lo) > self.pointGet(l2 + lo) else -1
+
+    # ---- internals ----
+
+    def _setLeaf(self, p, v):  # leaf p holds v alone
+        self.sm[p] = v
+        self.mn[p] = v
+        self.mx[p] = v
+        self.fh[p] = (v + _HO) % _HP
+        self.bh[p] = (v + _HO) % _HP
+        self.nsuf[p] = v
+        self.an[p] = v
+
+    def _leaf(self, p):  # the value at leaf p
+        return self.sm[p]
+
+    def _pull(self, x, s):  # recompute node x (level s) from its children
+        a, b = 2 * x, 2 * x + 1
+        sm = self.sm
+        self.nsuf[x] = min(self.nsuf[b], sm[b] + self.nsuf[a])
+        sm[x] = sm[a] + sm[b]
+        u, w = self.mn[a], self.mn[b]
+        self.mn[x] = u if u < w else w
+        u, w = self.mx[a], self.mx[b]
+        if u >= w:
+            self.mx[x], self.mxL[x] = u, self.mxL[a]
+        else:
+            self.mx[x], self.mxL[x] = w, self.mxL[b]
+        k = self.PW[s - 1]
+        self.fh[x] = (self.fh[a] * k + self.fh[b]) % _HP
+        self.bh[x] = (self.bh[b] * k + self.bh[a]) % _HP
+        self.an[x] = self.an[a] & self.an[b]
+
+    def _rebuild(self, p):  # recompute every ancestor of leaf p
+        s = 0
+        while p > 1:
+            p >>= 1
+            s += 1
+            self._pull(p, s)
+
+    def _nodes(self, l, r):  # the O(logN) nodes covering a[l..r], left to right, each with its level
+        n = self.n
+        lo, hi, s, left, right = l + n, r + n + 1, 0, [], []
+        while lo < hi:
+            if lo & 1:
+                left.append((lo, s))
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                right.append((hi, s))
+            lo >>= 1
+            hi >>= 1
+            s += 1
+        return left + right[::-1]

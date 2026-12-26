@@ -569,9 +569,8 @@ def solve2(N, K, A):
     ms = FastSetMultiset(0, N)
 
     # expireAtTime = [0] * N
-    if K < N:
         # expireAtTime[K] = A[0]
-        ms.addCount(K, A[0])
+    ms.addCount(min(K, N), A[0])
     
     # debug(f'{expireAtTime=}')
     
@@ -582,36 +581,33 @@ def solve2(N, K, A):
         # debug(f'res is: {res}')
         v = A[i]
         pv = A[i-1]
-        if v < pv:
-            diff = pv - v
-            # "use up" the smallest expiring ones
-            while True:
-                if not ms:
-                    break
-                if diff == 0:
-                    break
-                mn = ms.min()
-                c = ms.count(mn)
-                used = min(c, diff)
-                ms.removeCount(mn, used)
-                diff -= used
-        
-        expireHere = ms.count(i)
-        ms.removeAll(i)
 
-        # debug(f'expirinig here: {expireAtTime[i]}')
-        reachHere = min(pv, v) - expireHere
-        # debug(f'reach here: {reachHere}')
-        if reachHere >= v:
-            # debug(f'reach is enough no ops needed')
+        # first clear up any that reached the previous but not us
+        ms.removeAll(i) # ones that expire here
+        stillGoing = ms.size()
+        diff = abs(v - pv)
+
+        # if i am less than previous, start new, also we lost some
+        if v <= pv:
+
+            extra = stillGoing - v
+            while extra > 0:
+                mn = ms.min()
+                used = min(ms.count(mn), extra)
+                ms.removeCount(mn, used)
+                extra -= used
+
+            need = 0 if stillGoing >= v else v - stillGoing
+            res += need
+            ms.addCount(min(i + K, N), need)
             continue
-        remain = v - reachHere
-        # debug(f'{remain=}')
-        res += remain
-        if i + K < N:
-            ms.addCount(i + K, remain)
-    
-    # print(res)
+        
+        # if i am bigger than previous
+        need = 0 if stillGoing >= v else v - stillGoing
+        res += need
+        ms.addCount(min(i + K, N), need)
+        continue
+        
     return res
 
 
@@ -620,25 +616,3 @@ N, K = MII()
 A = LII()
 print(solve2(N,K,A))
 
-
-
-# from random import randint, choice, sample, shuffle
-
-
-# # one random test. Use it like:
-# #     N, K, A = gen_test()
-# #     print(solve(N, K, A))
-# def gen_test():
-#     N = randint(1, 5)
-#     K = randint(1, N)
-#     A = [randint(0, 5) for _ in range(N)]
-#     return N, K, A
-
-# for tc in range(10):
-#     N, K, A = gen_test()
-#     a1 = solve(N, K, A)
-#     a2 = solve2(N, K, A)
-#     if a1 != a2:
-#         print('-----')
-#         print(f'{a1=} {a2=}')
-#         print(f'{N=} {K=} {A=}')

@@ -17,16 +17,3 @@ def ask(*args):
 # answer(6) prints "! 6"
 def answer(*args):
     print('!', *args, flush=True)
-
-
-# example: guess hidden in 1...n, we get back 1 or 0
-def findHiddenNumber(n):
-    lo = 1
-    hi = n
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if ask(mid):
-            lo = mid
-        else:
-            hi = mid - 1
-    return lo

@@ -24,19 +24,3 @@ void answer(Args... args) {
     ((cout << ' ' << args), ...);
     cout << endl;
 }
-
-
-// example: guess hidden in 1...n, we get back 1 or 0
-long long findHiddenNumber(long long n) {
-    long long lo = 1;
-    long long hi = n;
-    while (lo < hi) {
-        long long mid = lo + (hi - lo + 1) / 2;
-        if (ask(mid)) {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    return lo;
-}

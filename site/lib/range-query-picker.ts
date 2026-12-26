@@ -44,6 +44,10 @@ export type OpId =
   | "rangeSumMod"
   | "rangeMin"
   | "rangeMax"
+  | "rangeMinLeftmostIdx"
+  | "rangeMinRightmostIdx"
+  | "rangeMaxLeftmostIdx"
+  | "rangeMaxRightmostIdx"
   | "rangeGcd"
   | "maxSubarraySum"
   | "minSubarraySum"
@@ -335,8 +339,12 @@ export const OP_GROUPS: OpGroup[] = [
           { id: "sumAll", signature: "sumAll()", description: "a[0] + … + a[n-1]" },
           { id: "rangeMin", signature: "rangeMin(l, r)", description: "min of l..r" },
           { id: "minAll", signature: "minAll()", description: "min of the whole array" },
+          { id: "rangeMinLeftmostIdx", signature: "rangeMinLeftmostIdx(l, r)", description: "Leftmost index of the min of l..r" },
+          { id: "rangeMinRightmostIdx", signature: "rangeMinRightmostIdx(l, r)", description: "Rightmost index of the min of l..r" },
           { id: "rangeMax", signature: "rangeMax(l, r)", description: "max of l..r" },
           { id: "maxAll", signature: "maxAll()", description: "max of the whole array" },
+          { id: "rangeMaxLeftmostIdx", signature: "rangeMaxLeftmostIdx(l, r)", description: "Leftmost index of the max of l..r" },
+          { id: "rangeMaxRightmostIdx", signature: "rangeMaxRightmostIdx(l, r)", description: "Rightmost index of the max of l..r" },
           { id: "rangeGcd", signature: "rangeGcd(l, r)", description: "gcd of l..r" },
           { id: "gcdAll", signature: "gcdAll()", description: "gcd of the whole array" },
           { id: "lcmAll", signature: "lcmAll()", description: "lcm of the whole array" },
@@ -895,7 +903,8 @@ export const CHAR_SAFE_OPS: ReadonlySet<string> = new Set([
   "pointGet", "pointAssign", "pointChmax", "pointChmin", "rangeAssign", "rangeChmax", "rangeChmin", "rangeSortAsc",
   "rangeSortDesc", "getAll", "append", "appendLeft", "insertAt", "insertCopiesAt",
   "rangeReverse", "rangeRotateLeft", "rangeRotateRight", "cut", "paste", "split", "trisect", "merge",
-  "copy", "rangeTwinSpin", "rangeMin", "rangeMax", "countDistinct", "allDistinct", "rangeMode", "rangeInversions", "isSorted", "countOccurrences",
+  "copy", "rangeTwinSpin", "rangeMin", "rangeMax", "rangeMinLeftmostIdx", "rangeMinRightmostIdx", "rangeMaxLeftmostIdx",
+  "rangeMaxRightmostIdx", "countDistinct", "allDistinct", "rangeMode", "rangeInversions", "isSorted", "countOccurrences",
   "leftmostIndexOf", "rightmostIndexOf", "leftmostIndexOfInRange", "rightmostIndexOfInRange",
   "longestEqualRun", "rangeLIS", "rangeLNDS", "rangeLDS", "rangeLNIS", "isRBS", "rangeFlip", "rangeReplace", "isPalindrome",
   "rangeHash", "rangeHashReversed", "rangesEqual", "longestCommonPrefix", "isLexicographicallyGreater",

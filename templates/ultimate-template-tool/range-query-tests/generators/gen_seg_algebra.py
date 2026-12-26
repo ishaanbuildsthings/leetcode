@@ -37,20 +37,27 @@ SIMPLE = {"rangeSum": ("sm", "S", "0", "res += {}"), "rangeMin": ("mn", "T", Non
           "rangeXorQuery": ("xr", "T", "0", "res ^= {}"), "rangeAndQuery": ("an", "T", "-1", "res &= {}"),
           "rangeOrQuery": ("orr", "T", "0", "res |= {}")}
 _ = OK  # (the compatibility table lives in gen_treap_algebra)
+# stored-index variants: each node also keeps where its min / max sits (leftmost or rightmost on ties), so the index
+# comes out of the same single pass as the value. Only the trees that ask for one carry the arrays.
+IDX = {"mnL": ("mn", "rangeMinLeftmostIdx", "leftmost", "min"), "mnR": ("mn", "rangeMinRightmostIdx", "rightmost", "min"),
+       "mxL": ("mx", "rangeMaxLeftmostIdx", "leftmost", "max"), "mxR": ("mx", "rangeMaxRightmostIdx", "rightmost", "max")}
+IDX_FAMS = ("", "assign", "add")  # (a clamp / shrink update can move the min or max to positions a node can't see)
 
 
 class SegSpec(Spec):
-    def __init__(self, mods, fam, ups):
+    def __init__(self, mods, fam, ups, idx=()):
         super().__init__(mods, fam, ups, False, False)
         m = set(mods)
+        self.idx = tuple(i for i in IDX if i in idx)  # (stored-index arrays, in IDX order)
         self.ops = sorted(set(POINT + ["getAll"] + [UOP[x] for x in self.ups] + [q for mod in mods for q in QOPS[mod]] +
-                              [op for op, (_, c) in SEARCH.items() if ("max" if c.startswith("G") else "min") in m]))
+                              [op for op, (_, c) in SEARCH.items() if ("max" if c.startswith("G") else "min") in m] +
+                              [IDX[i][1] for i in self.idx]))
         self.lazy = bool(self.ups)
         fl = [f[0] for f in self.fields()]
         self.vf = next((f for f in VALUE_FROM if f in fl and not (f == "g" and self.gdiff)), None)  # None: decode the hash
         tn = [t[0] for t in self.tags()]
         # which internal functions need the node's level s (its length 1 << s)
-        self.kAsg = self.asgTag and bool({"sm", "pre", "suf", "best", "npre", "nsuf", "nbest", "xr", "pr", "a00", "fh"} & set(fl))
+        self.kAsg = self.asgTag and bool({"sm", "pre", "suf", "best", "npre", "nsuf", "nbest", "xr", "pr", "a00", "fh"} & set(fl) or self.idx)
         self.kAdd = self.addTag and bool({"sm", "fh"} & set(fl))
         self.kAP = self.ap
         self.kXor = self.xorf
@@ -67,7 +74,8 @@ class SegSpec(Spec):
     def name(self):
         mods = "-".join(self.mods) or "plain"
         ups = "-".join(sorted(self.ups))
-        return ("beats-" if self.shrink else "lazy-seg-tree-" if self.lazy else "seg-tree-") + mods + (f"-updates-{ups}" if ups else "")
+        return ("beats-" if self.shrink else "lazy-seg-tree-" if self.lazy else "seg-tree-") + mods + (f"-updates-{ups}" if ups else "") + \
+            (f"-idx-{'-'.join(self.idx)}" if self.idx else "")
 
     def cls(self):
         return "ShrinkSegTree" if self.shrink else "LazySegTree" if self.lazy else "SegTree"
@@ -88,6 +96,16 @@ def variants():
             if key not in have:
                 have.add(key)
                 out.append(SegSpec(mods, fam, ups))
+    # the same trees with stored indices, one per choice of (none / leftmost / rightmost / both) for min and for max
+    for base in list(out):
+        if base.fam not in IDX_FAMS or not base.has("min", "max"):
+            continue
+        mins = [()] + ([("mnL",), ("mnR",), ("mnL", "mnR")] if base.has("min") else [])
+        maxs = [()] + ([("mxL",), ("mxR",), ("mxL", "mxR")] if base.has("max") else [])
+        for a in mins:
+            for b in maxs:
+                if a or b:
+                    out.append(SegSpec(base.mods, base.fam, base.ups, a + b))
     return out
 
 
@@ -112,7 +130,7 @@ def header(cm, s):
     lines += [f"  {op}: {cost(s, op)}" for op in s.ops] + [f"  build: {'N*log(U) ?' if s.has('gcd') else 'N'}", "@memory:",
                                                           "  layout: 2n-iterative"]
     other = (["PW[1*log(N)]"] + (["GS[1*log(N)]"] if s.G else [])) if s.has("hash") else []
-    lines += ["  node: " + " ".join(f"{f[0]}[2*N]" for f in fields), "  tags: " + (" ".join(f"{t[0]}[1*N]" for t in tags) or "none"),
+    lines += ["  node: " + " ".join([f"{f[0]}[2*N]" for f in fields] + [f"{i}[2*N]" for i in s.idx]), "  tags: " + (" ".join(f"{t[0]}[1*N]" for t in tags) or "none"),
               "  other: " + (" ".join(other) or "none"),
               "  note: leaves [n, 2n) hold each value's own aggregates" + ("; tags live on the N internal nodes only" if tags else "") +
               ("; hash powers are per level (a covering node of level s has 2^s leaves)" if other else "")]
@@ -126,7 +144,7 @@ def describe(s):
     return ((f"Shrink segment tree {MARK}: range updates ({ups}; mod / floor div / floor sqrt walk down every node whose max "
              "still changes, and each value can only shrink O(logU) times)" if s.shrink else
              f"Lazy segment tree {MARK}: range updates ({ups})" if s.lazy else f"Segment tree {MARK}: point updates") +
-            f" and range queries in O(logN); each node keeps {keeps} over its range. All indices 0-based, ranges inclusive "
+            f" and range queries in O(logN); each node keeps {keeps} over its range" + idx_desc(s) + ". All indices 0-based, ranges inclusive "
             "[l, r]; searches return -1 when nothing qualifies. Leaves tree[n..2n); a node used by a query or update is a "
             "perfect subtree of 2^s leaves (s = its level)" +
             (", and every internal node holds its pending tags (\"applied here, not yet to my children\"): an update pushes "
@@ -134,6 +152,14 @@ def describe(s):
              "its own pending tag" + ("; a pending add or xor folds into a pending assign" if s.asgTag and (s.addTag or s.xorf) else "") +
              ("; a pending arithmetic add sits after a pending assign" if s.asgTag and s.ap else "") + "." if s.tags() else
              "; an update rewrites a leaf, then its ancestors."))
+
+
+def idx_desc(s):
+    if not s.idx:
+        return ""
+    parts = [f"the {IDX[i][2]} index holding its {IDX[i][3]} ({i})" for i in s.idx]
+    return ", plus " + (", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]) + \
+        " (leaves hold their own index), so an index query is one pass like the value query"
 
 
 def leaf_py(s):
@@ -165,7 +191,7 @@ def bitsf(tn, e):
 def py(s):
     F, TG = s.fields(), s.tags()
     fl, tn = [f[0] for f in F], s.tn
-    names = ["n", "h"] + fl + [t[0] for t in TG] + (["PW"] if s.has("hash") else []) + (["GS"] if s.G else [])
+    names = ["n", "h"] + fl + list(s.idx) + [t[0] for t in TG] + (["PW"] if s.has("hash") else []) + (["GS"] if s.G else [])
     out = [header("#", s), "\n", wrap(describe(s), "#")]
     imports = (["import random"] if s.has("hash") else []) + (["from math import gcd"] if s.has("gcd") else []) + \
         (["from math import isqrt"] if s.shrink else [])
@@ -188,6 +214,8 @@ def py(s):
             "        n = self.n = len(arr)", "        self.h = n.bit_length()"]
     for f, e in leaf_py(s):
         init.append(f"        self.{f} = [0] * n + " + ("list(arr)" if e == "v" else f"[{e}] * n" if "v" not in e else f"[{e} for v in arr]"))
+    for i in s.idx:
+        init.append(f"        self.{i} = [0] * n + list(range(n))  # (leaf n + i holds index i)")
     for t in TG:
         init.append(f"        self.{t[0]} = [{t[2]}] * n")
     if s.has("hash"):
@@ -401,6 +429,33 @@ def py_public(s):
             c = _altJoin(c, (a00[t], a01[t], a10[t], a11[t]))
         return max(c[0], c[1])
 '''
+    for i in s.idx:
+        f, op, side, what = IDX[i]
+        c = "<" if what == "min" else ">"
+        # the left nodes come left to right, the right ones right to left, and every left node is left of every right
+        # one: keep the best of each side (ties: the leftmost wins on the left side by a strict compare, on the right
+        # side by a non-strict one; the rightmost the other way round), then pick between the two
+        cl, cr = (c, c + "=") if side == "leftmost" else (c + "=", c)
+        pick = f"li if ri < 0 or li >= 0 and lv {c}= rv else ri" if side == "leftmost" else f"ri if li < 0 or ri >= 0 and rv {c}= lv else li"
+        pub[op] = f'''    # O(logN) -- the {side} i in [l, r] where a[i] is the {what} of a[l..r]
+    def {op}(self, l, r):
+        n, F, I = self.n, self.{f}, self.{i}
+{P}        lv = rv = {"INF" if what == "min" else "NEG"}
+        li = ri = -1
+        lo, hi = l + n, r + n + 1
+        while lo < hi:
+            if lo & 1:
+                if li < 0 or F[lo] {cl} lv:
+                    lv, li = F[lo], I[lo]
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                if ri < 0 or F[hi] {cr} rv:
+                    rv, ri = F[hi], I[hi]
+            lo >>= 1
+            hi >>= 1
+        return {pick}
+'''
     psh = "                    self._push(t, s)\n                    s -= 1\n" if s.tags() and s.kPush else \
         "                    self._push(t)\n" if s.tags() else ""
     for op, (side, cmp) in SEARCH.items():
@@ -563,7 +618,21 @@ def py_pull(s):
             L.append("        self.sm[x] = self.sm[a] + self.sm[b]")
     for f, c in (("mn", "<"), ("mx", ">")):
         if f in fl:
-            L += [f"        u, w = self.{f}[a], self.{f}[b]", f"        self.{f}[x] = u if u {c} w else w"]
+            ix = [i for i in s.idx if IDX[i][0] == f]
+            L.append(f"        u, w = self.{f}[a], self.{f}[b]")
+            if not ix:
+                L.append(f"        self.{f}[x] = u if u {c} w else w")
+            elif len(ix) == 2:
+                iL, iR = ix
+                L += [f"        if u {c} w:", f"            self.{f}[x], self.{iL}[x], self.{iR}[x] = u, self.{iL}[a], self.{iR}[a]",
+                      f"        elif w {c} u:", f"            self.{f}[x], self.{iL}[x], self.{iR}[x] = w, self.{iL}[b], self.{iR}[b]",
+                      "        else:  # (a tie: the leftmost from the left child, the rightmost from the right one)",
+                      f"            self.{f}[x], self.{iL}[x], self.{iR}[x] = u, self.{iL}[a], self.{iR}[b]"]
+            else:
+                i = ix[0]
+                cond = f"u {c}= w" if IDX[i][2] == "leftmost" else f"u {c} w"  # (ties go to the left child for leftmost)
+                L += [f"        if {cond}:", f"            self.{f}[x], self.{i}[x] = u, self.{i}[a]", "        else:",
+                      f"            self.{f}[x], self.{i}[x] = w, self.{i}[b]"]
     if "fh" in fl:  # concatenation: H(X + Y) = H(X) * B^|Y| + H(Y); the backward hash reads right to left
         L += ["        k = self.PW[s - 1]", "        self.fh[x] = (self.fh[a] * k + self.fh[b]) % _HP",
               "        self.bh[x] = (self.bh[b] * k + self.bh[a]) % _HP"]
@@ -674,6 +743,19 @@ def cpp_shrink(s):
 '''
 
 
+def idx_assign_lines(s, me, n, end):
+    """every value under node x (level s, leaves x << s .. ((x + 1) << s) - 1) is now equal: its first index is the
+    leftmost min / max, its last the rightmost"""
+    L = [i for i in s.idx if IDX[i][2] == "leftmost"]
+    R = [i for i in s.idx if IDX[i][2] == "rightmost"]
+    out = []
+    if L:
+        out.append("        " + " = ".join(f"{me}{i}[x]" for i in L) + f" = (x << s) - {n}{end}")
+    if R:
+        out.append("        " + " = ".join(f"{me}{i}[x]" for i in R) + f" = ((x + 1) << s) - 1 - {n}{end}")
+    return out
+
+
 def call_py(s, fn, args):
     return f"self.{fn}(x, s, {args})" if takes_s(s, fn) else f"self.{fn}(x, {args})"
 
@@ -748,6 +830,7 @@ def py_internals(s):
             a.append("        self.pr[x] = self.sr[x] = self.br[x] = k")
         if "a00" in fl:
             a += ["        self.a00[x], self.a11[x] = v, -v", "        self.a01[x] = self.a10[x] = 0 if k > 1 else NEG"]
+        a += idx_assign_lines(s, "self.", "self.n", "")
         out.append(f"\n    def _setAssign(self, {ksig('_setAssign')}v):  # every value under node x becomes v\n" + "".join(y + "\n" for y in a))
         t = ["            self.asg[x], self.hasAsg[x] = v, 1"] + (["            self.add[x] = 0"] if s.addTag else []) + \
             (["            self.as_[x] = self.ad[x] = 0"] if s.ap else []) + (["            self.tx[x] = 0"] if s.xorf else [])
@@ -866,6 +949,8 @@ def cpp(s):
     out.append("    int n, h;\n")
     for f in F:
         out.append(f"    vector<{f[1]}> {f[0]};\n")
+    if s.idx:
+        out.append(f"    vector<int> {', '.join(s.idx)};  // the stored indices (leaf n + i holds i)\n")
     for t in TG:
         out.append(f"    vector<{t[1]}> {t[0]};\n")
     if s.has("hash"):
@@ -884,6 +969,10 @@ def cpp(s):
     for f, e in leaf_cpp(s):
         ident = next(x[3] for x in F if x[0] == f)
         init.append(f"        {f}.assign(2 * n, {ident});")
+    for i in s.idx:
+        init.append(f"        {i}.assign(2 * n, 0);")
+    if s.idx:
+        init.append("        for (int i = 0; i < n; i++) " + " = ".join(f"{i}[n + i]" for i in s.idx) + " = i;")
     for t in TG:
         init.append(f"        {t[0]}.assign(n, {t[3]});")
     lp = leaf_cpp(s)
@@ -928,6 +1017,29 @@ def cpp_public(s):
             if (hi & 1) {hi};
         }}
         return res;
+    }}
+'''
+    for i in s.idx:
+        f, op, side, what = IDX[i]
+        c = "<" if what == "min" else ">"
+        cl, cr = (c, c + "=") if side == "leftmost" else (c + "=", c)
+        pick = f"ri < 0 || (li >= 0 && lv {c}= rv) ? li : ri" if side == "leftmost" else f"li < 0 || (ri >= 0 && rv {c}= lv) ? ri : li"
+        pub[op] = f'''    // O(logN) -- the {side} i in [l, r] where a[i] is the {what} of a[l..r]
+    int {op}(int l, int r) {{
+{P}        // (left nodes come left to right, right ones right to left: keep the best of each side, then pick)
+        T lv{{}}, rv{{}};
+        int li = -1, ri = -1;
+        for (int lo = l + n, hi = r + n + 1; lo < hi; lo >>= 1, hi >>= 1) {{
+            if (lo & 1) {{
+                if (li < 0 || {f}[lo] {cl} lv) lv = {f}[lo], li = {i}[lo];
+                lo++;
+            }}
+            if (hi & 1) {{
+                --hi;
+                if (ri < 0 || {f}[hi] {cr} rv) rv = {f}[hi], ri = {i}[hi];
+            }}
+        }}
+        return {pick};
     }}
 '''
     cov = "        int ns[64]{}, ls[64]{}, c = cover(l, r, ns, ls);  // (zeroed: l <= r gives at least one node)\n"
@@ -1203,10 +1315,21 @@ def cpp_pull(s):
         L.append("        nbest[x] = min({nbest[a], nbest[b], nsuf[a] + npre[b]});")
     if "sm" in fl:
         L.append("        sm[x] = sm[a] + sm[b];")
-    if "mn" in fl:
-        L.append("        mn[x] = min(mn[a], mn[b]);")
-    if "mx" in fl:
-        L.append("        mx[x] = max(mx[a], mx[b]);")
+    for f, c in (("mn", "<"), ("mx", ">")):
+        if f not in fl:
+            continue
+        ix = [i for i in s.idx if IDX[i][0] == f]
+        if not ix:
+            L.append(f"        {f}[x] = {'min' if f == 'mn' else 'max'}({f}[a], {f}[b]);")
+        elif len(ix) == 2:
+            iL, iR = ix
+            L += [f"        if ({f}[a] {c} {f}[b]) {f}[x] = {f}[a], {iL}[x] = {iL}[a], {iR}[x] = {iR}[a];",
+                  f"        else if ({f}[b] {c} {f}[a]) {f}[x] = {f}[b], {iL}[x] = {iL}[b], {iR}[x] = {iR}[b];",
+                  f"        else {f}[x] = {f}[a], {iL}[x] = {iL}[a], {iR}[x] = {iR}[b];  // (a tie: leftmost from the left, rightmost from the right)"]
+        else:
+            i = ix[0]
+            cond = f"{f}[a] {c}= {f}[b]" if IDX[i][2] == "leftmost" else f"{f}[a] {c} {f}[b]"
+            L += [f"        if ({cond}) {f}[x] = {f}[a], {i}[x] = {i}[a];", f"        else {f}[x] = {f}[b], {i}[x] = {i}[b];"]
     if "fh" in fl:  # concatenation: H(X + Y) = H(X) * B^|Y| + H(Y); the backward hash reads right to left
         L += ["        fh[x] = hadd(hmul(fh[a], PW[s - 1]), fh[b]), bh[x] = hadd(hmul(bh[b], PW[s - 1]), bh[a]);"]
     if "xr" in fl:
@@ -1315,6 +1438,7 @@ def cpp_internals(s):
             a.append("pr[x] = sr[x] = br[x] = k;")
         if "a00" in fl:
             a.append("a00[x] = S(v), a11[x] = -S(v), a01[x] = a10[x] = k > 1 ? S(0) : NEG;")
+        a += [y.strip() for y in idx_assign_lines(s, "", "n", ";")]
         out.append(f"\n    void setAssign({ks('setAssign')}T v) {{  // every value under node x becomes v\n" + "".join(f"        {y}\n" for y in a) + "    }\n")
         t = ["asg[x] = v, hasAsg[x] = 1"] + (["add[x] = T(0)"] if s.addTag else []) + (["as_[x] = ad[x] = T(0)"] if s.ap else []) + \
             (["tx[x] = T(0)"] if s.xorf else [])
@@ -1468,7 +1592,7 @@ def main(only=None):
         os.makedirs(os.path.join(DIR, folder), exist_ok=True)
         write_template(os.path.join(DIR, folder, "template.py"), py_text)
         write_template(os.path.join(DIR, folder, "template.cpp"), cpp_text)
-        if not os.path.exists(os.path.join(DIR, folder, "sparse.py")):  # (else: a hand-written tree's, kept)
+        if not s.idx and not os.path.exists(os.path.join(DIR, folder, "sparse.py")):  # (else: a hand-written tree's, kept)
             import seg_algebra_sparse as SP
             desc = describe(s)
             write_template(os.path.join(DIR, folder, "sparse.py"), SP.py(s, py_text, py_internals(s), desc))

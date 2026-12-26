@@ -81,6 +81,7 @@ CHAR_SAFE = {
     "medianHigh", "countLtX", "countLteX", "countGtX", "countGteX", "countInValRange", "smallestGtX", "smallestGteX",
     "largestLtX", "largestLteX", "kthLtX", "kthLteX", "kthGtX", "kthGteX", "rangeReplace",
     "leftmostInValRange", "rightmostInValRange", "kthInValRange",
+    "rangeMinLeftmostIdx", "rangeMinRightmostIdx", "rangeMaxLeftmostIdx", "rangeMaxRightmostIdx",
 } | {f"{side}{c}X" for side in ("leftmost", "rightmost") for c in ("Gt", "Gte", "Lt", "Lte")}
 
 
@@ -355,6 +356,10 @@ BRUTE_QUERIES = {
     "rangeSumMod": ("lr", lambda a, l, r, c: sum(a[l:r + 1]) % c["mod"]),
     "rangeMin": ("lr", lambda a, l, r, c: min(a[l:r + 1])),
     "rangeMax": ("lr", lambda a, l, r, c: max(a[l:r + 1])),
+    "rangeMinLeftmostIdx": ("lr", lambda a, l, r, c: min(range(l, r + 1), key=lambda i: (a[i], i))),
+    "rangeMinRightmostIdx": ("lr", lambda a, l, r, c: min(range(l, r + 1), key=lambda i: (a[i], -i))),
+    "rangeMaxLeftmostIdx": ("lr", lambda a, l, r, c: max(range(l, r + 1), key=lambda i: (a[i], -i))),
+    "rangeMaxRightmostIdx": ("lr", lambda a, l, r, c: max(range(l, r + 1), key=lambda i: (a[i], i))),
     "rangeGcd": ("lr", lambda a, l, r, c: reduce(math.gcd, (abs(v) for v in a[l:r + 1]), 0)),
     "rangeAndQuery": ("lr", lambda a, l, r, c: reduce(lambda x, y: x & y, a[l:r + 1])),
     "rangeOrQuery": ("lr", lambda a, l, r, c: reduce(lambda x, y: x | y, a[l:r + 1])),
@@ -623,6 +628,8 @@ def domain(folder, ops):
         return (lambda r: r.randint(0, 2)), (lambda r: r.randint(-1, 1)), [], ctx
     if "costMonoIncreasing" in ops:
         return (lambda r: r.randint(0, 50)), small, [], ctx
+    if {"rangeMinLeftmostIdx", "rangeMinRightmostIdx", "rangeMaxLeftmostIdx", "rangeMaxRightmostIdx"} & set(ops):
+        return (lambda r: r.randint(-4, 4)), (lambda r: r.randint(-2, 2)), [], ctx  # (few values: many ties)
     return (lambda r: r.randint(-50, 50)), small, [], ctx
 
 

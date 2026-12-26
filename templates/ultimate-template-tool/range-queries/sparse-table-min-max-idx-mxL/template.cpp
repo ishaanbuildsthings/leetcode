@@ -1,0 +1,97 @@
+// Template by https://github.com/ishaanbuildsthings
+// https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/sparse-table-min-max-idx-mxL/template.cpp
+#include <bits/stdc++.h>
+using namespace std;
+using ll = long long;
+
+// @operations: maxAll minAll pointGet rangeMax rangeMaxLeftmostIdx rangeMin
+// @data-structure-type: sparse-table
+// @letters: same
+// @complexities:
+//   pointGet: 1
+//   rangeMax: 1
+//   rangeMaxLeftmostIdx: 1
+//   rangeMin: 1
+//   minAll: 1
+//   maxAll: 1
+//   build: N*log(N)
+// @memory:
+//   layout: none
+//   node: a[1*N] mn[1*N*log(N)] mxL[1*N*log(N)]
+//   tags: none
+//   other: none
+//   note: the array, then per aggregate log(N) levels of up to N entries; an aggregate with a stored index keeps positions instead of values
+
+// Static range min and max, plus the leftmost index of the max (mxL), all O(1). Level k of a table covers every
+// window of 2^k values; a range is the combine of the two largest power-of-two windows that fit, one starting at l
+// and one ending at r (they overlap, which is fine for these). An aggregate with a stored index keeps the position
+// of its min / max per window instead of the value, and reads the value from the array; on a tie the left window
+// wins for the leftmost index, the right one for the rightmost. No updates. All indices 0-based, ranges inclusive.
+// T is any integral type (int, long long, ...).
+template <typename T>
+struct SparseMinMaxIdx {
+    int n;
+    vector<T> a;
+    vector<vector<T>> mn;  // tab[k][i] = that aggregate of a[i .. i + 2^k - 1]
+    vector<vector<int>> mxL;  // idx[k][i] = where that min / max of a[i .. i + 2^k - 1] is
+
+    static T mnOf(T a, T b) { return a < b ? a : b; }
+    int mxLOf(int i, int j) const { return a[i] >= a[j] ? i : j; }  // (leftmost max)
+
+    // O(N log N)
+    explicit SparseMinMaxIdx(const vector<T>& arr) : n((int)arr.size()), a(arr) {
+        int levels = n ? 32 - __builtin_clz(n) : 1;
+        mn.assign(levels, vector<T>());
+        mn[0] = a;
+        mxL.assign(levels, vector<int>(n));
+        iota(mxL[0].begin(), mxL[0].end(), 0);
+        for (int k = 1; k < levels; k++) {
+            int half = 1 << (k - 1), len = n - (1 << k) + 1;
+            mn[k].resize(len);
+            for (int i = 0; i < len; i++) mn[k][i] = mnOf(mn[k - 1][i], mn[k - 1][i + half]);
+            mxL[k].resize(len);
+            for (int p = 0; p < len; p++) mxL[k][p] = mxLOf(mxL[k - 1][p], mxL[k - 1][p + half]);
+        }
+    }
+
+    // O(1) -- a[i]; needs 0 <= i < n, else throws out_of_range
+    T pointGet(int i) const {
+        if (i < 0 || i >= n) throw out_of_range("pointGet: needs 0 <= i < n");
+        return a[i];
+    }
+
+    // O(1) -- min of a[l..r]; needs 0 <= l <= r < n, else throws out_of_range
+    T rangeMin(int l, int r) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("rangeMin: needs 0 <= l <= r < n");
+        int k = 31 - __builtin_clz(r - l + 1);
+        return mnOf(mn[k][l], mn[k][r - (1 << k) + 1]);
+    }
+
+    // O(1) -- max of a[l..r]; needs 0 <= l <= r < n, else throws out_of_range
+    T rangeMax(int l, int r) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("rangeMax: needs 0 <= l <= r < n");
+        int k = 31 - __builtin_clz(r - l + 1);
+        return a[mxLOf(mxL[k][l], mxL[k][r - (1 << k) + 1])];
+    }
+
+    // O(1) -- the leftmost i in [l, r] where a[i] is the max of a[l..r]; needs 0 <= l <= r < n, else throws
+    // out_of_range
+    int rangeMaxLeftmostIdx(int l, int r) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("rangeMaxLeftmostIdx: needs 0 <= l <= r < n");
+        int k = 31 - __builtin_clz(r - l + 1);
+        return mxLOf(mxL[k][l], mxL[k][r - (1 << k) + 1]);
+    }
+
+    // O(1) -- min of the whole array a[0..n-1] (rangeMin(0, n - 1)); needs n >= 1, else throws out_of_range
+    auto minAll() {
+        if (n < 1) throw out_of_range("minAll: needs n >= 1");
+        return rangeMin(0, n - 1);
+    }
+
+    // O(1) -- max of the whole array a[0..n-1] (rangeMax(0, n - 1)); needs n >= 1, else throws out_of_range
+    auto maxAll() {
+        if (n < 1) throw out_of_range("maxAll: needs n >= 1");
+        return rangeMax(0, n - 1);
+    }
+
+};
