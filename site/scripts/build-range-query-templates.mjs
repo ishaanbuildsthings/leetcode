@@ -218,6 +218,9 @@ for (const name of ["monotonicStack.py", "monotonicStack.cpp"]) fs.copyFileSync(
 const mosDir = path.resolve(siteDir, "../templates/ultimate-template-tool/mos");
 fs.mkdirSync(path.join(publicDir, "_mos"));
 for (const name of ["mosAndHilbert.py", "mosAndHilbert.cpp", "mosWithUpdates.py", "mosWithUpdates.cpp"]) fs.copyFileSync(path.join(mosDir, name), path.join(publicDir, "_mos", name));
+const interactiveDir = path.resolve(siteDir, "../templates/ultimate-template-tool/interactive");
+fs.mkdirSync(path.join(publicDir, "_interactive"));
+for (const name of ["interactive.py", "interactive.cpp"]) fs.copyFileSync(path.join(interactiveDir, name), path.join(publicDir, "_interactive", name));
 const hashTablesDir = path.resolve(siteDir, "../templates/ultimate-template-tool/hash-tables");
 fs.mkdirSync(path.join(publicDir, "_hash-tables"));
 for (const name of ["hashSet.cpp", "hashMap.cpp"]) fs.copyFileSync(path.join(hashTablesDir, name), path.join(publicDir, "_hash-tables", name));

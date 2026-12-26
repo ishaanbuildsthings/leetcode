@@ -9,6 +9,7 @@ import { STACKS } from "@/lib/stacks";
 import { MOS } from "@/lib/mos";
 import { LIS } from "@/lib/lis";
 import { HASH_TABLES } from "@/lib/hash-tables";
+import { INTERACTIVE } from "@/lib/interactive";
 import { NEXT_PERMUTATION, PERMUTATION_RANK } from "@/lib/next-permutation";
 import { AuthProvider } from "@/contexts/AuthContext";
 
@@ -39,6 +40,7 @@ export default async function MiscTemplatesPage() {
         <Nav isDev={isDev} />
         <MiscTemplates title="Misc. templates" sections={[
             { title: "Hash Tables", items: HASH_TABLES },
+            { title: "Interactive", items: INTERACTIVE },
             { title: "Stacks", items: STACKS },
             { title: "Bisects", items: BISECTS },
             { title: "Mo's", items: MOS },
