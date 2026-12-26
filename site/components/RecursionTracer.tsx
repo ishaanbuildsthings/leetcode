@@ -21,6 +21,7 @@ import {
   type State,
   type TraceResult,
 } from "@/lib/tracer";
+import { COMPILE_WORKER_SOURCE, RUN_WORKER_SOURCE, crashText, instrument, lcMain, parseTrace } from "@/lib/cpp-tracer";
 
 const STORE_KEY = "recursion-tracer-v2";
 const MAX_CALLS = 5000; // calls recorded; the code keeps running past it
@@ -47,37 +48,43 @@ def solve():
 solve()
 `;
 const SAMPLE_INPUT = "4 5\n1 2 3 2\n";
+const SAMPLE_CPP = `#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    int n, k;
+    cin >> n >> k;
+    vector<int> a(n);
+    for (auto& x : a) cin >> x;
+
+    map<pair<int, int>, long long> memo;
+    // number of ways to pick items from a[i..] that sum to left
+    function<long long(int, int)> ways = [&](int i, int left) -> long long {
+        if (left == 0) return 1;
+        if (i == n || left < 0) return 0;
+        if (memo.count({i, left})) return memo[{i, left}];
+        return memo[{i, left}] = ways(i + 1, left - a[i]) + ways(i + 1, left);
+    };
+    cout << ways(0, k) << "\\n";
+}
+`;
+type Lang = "py" | "cpp";
+// pasting code sets the language toggle from what it looks like (the toggle can still be changed by hand)
+const detectLang = (code: string): Lang =>
+  /^\s*#\s*include\b|\bint\s+main\s*\(|\bsigned\s+main\s*\(|\busing\s+namespace\b|\bstd::|\bcout\s*<<|\bcin\s*>>|^\s*(public|private)\s*:|\bvector\s*<|\bfunction\s*</m.test(code)
+    ? "cpp"
+    : "py";
+const blobUrl = (src: string) => URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+// clang's messages, with the file name replaced by "line" and a cap on length
+const tidyClang = (s: string) => {
+  const t = s.replace(/a\.cpp:(\d+):(\d+):/g, "line $1:$2:").replace(/\.\/_tr\.hpp/g, "(tracer header)").trim();
+  return t.length > 6000 ? t.slice(0, 6000) + "\n…" : t;
+};
 
 type View = { x: number; y: number; w: number; h: number };
 type Status = "idle" | "loading" | "running" | "done";
 type Tab = "table" | "graph";
 type Sort = "deps" | "start" | "args";
-// File System Access API (Chrome/Edge); not in TypeScript's DOM types yet
-type FileHandle = {
-  name: string;
-  getFile(): Promise<File>;
-  queryPermission(o: { mode: "read" }): Promise<string>;
-  requestPermission(o: { mode: "read" }): Promise<string>;
-};
-
-// ---- IndexedDB: keeps the linked file's handle across reloads (localStorage can't hold it) ----
-function idb(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open("recursion-tracer", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("kv");
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  });
-}
-async function idbDo(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest) {
-  const db = await idb();
-  return new Promise<unknown>((res, rej) => {
-    const req = f(db.transaction("kv", mode).objectStore("kv"));
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error);
-  });
-}
-
 // hover text for a red state
 const redWhy = (s: State) =>
   s.err
@@ -102,12 +109,8 @@ export function RecursionTracer() {
   const [selected, setSelected] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>("start"); // call order
   const [showCalls, setShowCalls] = useState(true);
-
-  const [linked, setLinked] = useState<FileHandle | null>(null);
-  const [reconnect, setReconnect] = useState<FileHandle | null>(null);
-  const [autoRun, setAutoRun] = useState(true);
-  const [fileNote, setFileNote] = useState<string | null>(null);
-  const [canLink, setCanLink] = useState(false); // set after mount, so server and client HTML match
+  const [lang, setLang] = useState<Lang>("py");
+  const [phase, setPhase] = useState(""); // C++: loading the compiler / compiling / running
 
   const lcMode = /^class\s+Solution\b/m.test(code);
 
@@ -119,26 +122,17 @@ export function RecursionTracer() {
         setCode(s.code ?? SAMPLE_CODE);
         setStdin(s.stdin ?? "");
         setFns(s.fns ?? "");
-        setAutoRun(s.autoRun ?? true);
+        setLang(s.lang === "cpp" ? "cpp" : "py");
       }
     } catch {}
     setLoaded(true);
-    setCanLink("showOpenFilePicker" in window);
-    idbDo("readonly", (st) => st.get("file"))
-      .then(async (h) => {
-        const handle = h as FileHandle | undefined;
-        if (!handle) return;
-        if ((await handle.queryPermission({ mode: "read" })) === "granted") setLinked(handle);
-        else setReconnect(handle);
-      })
-      .catch(() => {});
   }, []);
   useEffect(() => {
-    if (loaded) localStorage.setItem(STORE_KEY, JSON.stringify({ code, stdin, fns, autoRun }));
-  }, [loaded, code, stdin, fns, autoRun]);
+    if (loaded) localStorage.setItem(STORE_KEY, JSON.stringify({ code, stdin, fns, lang }));
+  }, [loaded, code, stdin, fns, lang]);
 
   // ---- running (a Web Worker, so an infinite loop can be killed) ----
-  const latest = useRef({ code, stdin, fns });
+  const latest = useRef({ code, stdin, fns, lang });
   const workerRef = useRef<Worker | null>(null);
   const runId = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -149,16 +143,152 @@ export function RecursionTracer() {
     workerRef.current = null;
     clearTimeout(timer.current);
   };
-  useEffect(() => killWorker, []);
+  // C++: the compiler worker stays loaded between runs; each run gets its own worker, killed at the time limit
+  const cppCompile = useRef<Worker | null>(null);
+  const cppRun = useRef<Worker | null>(null);
+  const compileId = useRef(0);
+  const compilerReady = useRef(false);
+  useEffect(
+    () => () => {
+      killWorker();
+      cppCompile.current?.terminate();
+      cppRun.current?.terminate();
+    },
+    [],
+  );
 
   const fail = (msg: string) => {
     killWorker();
+    if (/Maximum call stack size exceeded/i.test(msg))
+      msg =
+        "The browser ran out of stack: the recursion went too deep. Plain recursion can go about 1500 levels here, " +
+        "but calls that pass through C code (an untraced @cache, map, sorted(key=...)) use up the stack much sooner. " +
+        "Try a smaller input.";
     setFatal(msg);
     setResult(null);
     setStatus("done");
   };
 
+  const failCpp = (msg: string) => {
+    setFatal(msg);
+    setResult(null);
+    setStatus("done");
+    setPhase("");
+  };
+
+  const compileCpp = (src: string, lc: boolean) =>
+    new Promise<{ wasm?: Uint8Array; stderr: string; fatal?: string }>((resolve) => {
+      if (!cppCompile.current) cppCompile.current = new Worker(blobUrl(COMPILE_WORKER_SOURCE), { type: "module" });
+      const w = cppCompile.current;
+      const cid = ++compileId.current;
+      const drop = () => {
+        w.terminate();
+        if (cppCompile.current === w) cppCompile.current = null;
+      };
+      w.onmessage = (e) => {
+        const m = e.data;
+        if (m.id !== cid) return;
+        if (m.type === "progress") setPhase(`Loading the C++ compiler… ${m.pct}%`);
+        else if (m.type === "compiled") resolve({ wasm: m.wasm, stderr: m.stderr });
+        else if (m.type === "compileError") resolve({ stderr: m.stderr });
+        else if (m.type === "fatal") {
+          drop();
+          resolve({ stderr: "", fatal: m.message });
+        }
+      };
+      w.onerror = (e) => {
+        drop();
+        resolve({ stderr: "", fatal: e.message || "The C++ compiler didn't load (it is downloaded from cdn.jsdelivr.net)." });
+      };
+      w.postMessage({ id: cid, origin: window.location.origin, code: src, lc });
+    });
+
+  const runCpp = () => {
+    const id = ++runId.current;
+    const l = latest.current;
+    cppRun.current?.terminate();
+    cppRun.current = null;
+    clearTimeout(timer.current);
+    let ins: ReturnType<typeof instrument>;
+    let main = "";
+    try {
+      ins = instrument(l.code, l.fns);
+      if (ins.lc) main = lcMain(ins.lc, l.stdin);
+    } catch (e) {
+      failCpp(String((e as Error).message ?? e));
+      return;
+    }
+    setFatal(null);
+    setStatus(compilerReady.current ? "running" : "loading");
+    setPhase(compilerReady.current ? "Compiling…" : "Loading the C++ compiler…");
+    (async () => {
+      const c = await compileCpp(ins.code + main, !!ins.lc);
+      if (id !== runId.current) return;
+      if (c.fatal) return failCpp(c.fatal);
+      compilerReady.current = true;
+      if (!c.wasm) {
+        // your code's error, or the tracer's rewrite? compiling the code as written tells them apart
+        setPhase("Compiling…");
+        const orig = await compileCpp(l.code + main, !!ins.lc);
+        if (id !== runId.current) return;
+        return failCpp(
+          orig.wasm
+            ? "Your code compiles, but the tracer's rewrite of it doesn't (a tracer bug: try naming fewer functions to trace).\n\n" + tidyClang(c.stderr)
+            : tidyClang(orig.stderr || c.stderr),
+        );
+      }
+      setStatus("running");
+      setPhase("Running…");
+      const w = new Worker(blobUrl(RUN_WORKER_SOURCE));
+      cppRun.current = w;
+      let out = "", err = "", tr = "";
+      const finish = (crash: string | null, stopped: string | null, ms: number) => {
+        clearTimeout(timer.current);
+        w.terminate();
+        if (cppRun.current === w) cppRun.current = null;
+        if (id !== runId.current) return;
+        const p = parseTrace(tr, stopped ? "stopped" : crash ? "crash" : null);
+        setResult({
+          calls: p.calls,
+          total: p.total,
+          stdout: (() => {
+            const e = err.replace(/^.*libc\+\+ Hardening assertion.*\n?/gm, ""); // already in the error box
+            return out + (e ? (out && !out.endsWith("\n") ? "\n" : "") + e : "");
+          })(),
+          error: stopped ?? (crash ? crashText(crash, err) : null),
+          lc: ins.lc?.method ?? null,
+          cases: p.cases,
+          traced: ins.traced,
+          globals: ins.globals,
+          missing: ins.missing,
+          ms,
+        });
+        setFatal(null);
+        setSelected(null);
+        setGroupIdx(0);
+        setStatus("done");
+        setPhase("");
+      };
+      w.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "chunk") {
+          out += m.out;
+          err += m.err;
+          tr += m.trace;
+        } else if (m.type === "started")
+          timer.current = setTimeout(
+            () => finish(null, `Stopped after ${TIMEOUT_S} s: an infinite loop, or too slow. The calls so far are shown.`, TIMEOUT_S * 1000),
+            TIMEOUT_S * 1000,
+          );
+        else if (m.type === "done") finish(m.crash, null, m.ms);
+      };
+      w.onerror = (e) => finish(e.message || "the program's worker crashed", null, 0);
+      w.postMessage({ id, wasm: c.wasm, stdin: ins.lc ? "" : l.stdin, maxOut: 200000 });
+    })();
+  };
+
   const run = () => {
+    if (latest.current.lang === "cpp") return runCpp();
     if (statusRef.current === "running") killWorker(); // a previous run is still going: start over
     if (!workerRef.current) {
       const url = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: "text/javascript" }));
@@ -197,59 +327,6 @@ export function RecursionTracer() {
       maxCalls: MAX_CALLS,
     });
   };
-  const runRef = useRef(run);
-
-  // ---- linked file: re-read every second, rerun when it changes ----
-  const autoRunRef = useRef(autoRun);
-  useEffect(() => {
-    if (!linked) return;
-    let last = -1;
-    let alive = true;
-    const tick = async () => {
-      try {
-        const f = await linked.getFile();
-        if (!alive || f.lastModified === last) return;
-        const first = last === -1;
-        last = f.lastModified;
-        const text = await f.text();
-        setCode(text);
-        latest.current.code = text;
-        if (first || autoRunRef.current) runRef.current();
-      } catch {
-        setLinked(null);
-        setFileNote("Lost access to the file. Link it again.");
-      }
-    };
-    tick();
-    const t = setInterval(tick, 1000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [linked]);
-
-  const linkFile = async () => {
-    try {
-      const [h] = await (window as unknown as { showOpenFilePicker: (o: object) => Promise<FileHandle[]> }).showOpenFilePicker({
-        types: [{ description: "Python", accept: { "text/x-python": [".py"] } }],
-      });
-      setFileNote(null);
-      setReconnect(null);
-      setLinked(h);
-      idbDo("readwrite", (st) => st.put(h, "file")).catch(() => {});
-    } catch {} // picker cancelled
-  };
-  const unlink = () => {
-    setLinked(null);
-    setReconnect(null);
-    idbDo("readwrite", (st) => st.delete("file")).catch(() => {});
-  };
-  const doReconnect = async () => {
-    if (reconnect && (await reconnect.requestPermission({ mode: "read" })) === "granted") {
-      setLinked(reconnect);
-      setReconnect(null);
-    }
-  };
 
   // ---- derived ----
   const groups = useMemo(() => (result ? buildGroups(result.calls, !!result.lc) : []), [result]);
@@ -264,6 +341,15 @@ export function RecursionTracer() {
     return { raised, mixed };
   }, [group]);
   const sel = selected && group ? group.states.get(selected) ?? null : null;
+  // emergent note: a global DP called again per test merges the tests, which shows up as "different answers"
+  const mergedTests = useMemo(() => {
+    if (!result || result.lc || !group || groups.length > 1 || bad.mixed === 0) return null;
+    for (const fn of result.globals ?? []) {
+      const tops = result.calls.filter((c) => c.fn === fn && c.p === -1).length;
+      if (tops >= 2) return fn;
+    }
+    return null;
+  }, [result, group, groups.length, bad.mixed]);
 
 
   const rows = useMemo(() => {
@@ -302,10 +388,8 @@ export function RecursionTracer() {
 
   // keep the refs that callbacks and timers read in sync with the latest render
   useEffect(() => {
-    latest.current = { code, stdin, fns };
+    latest.current = { code, stdin, fns, lang };
     statusRef.current = status;
-    runRef.current = run;
-    autoRunRef.current = autoRun;
     viewRef.current = view;
   });
 
@@ -357,38 +441,41 @@ export function RecursionTracer() {
       {/* ---- left: code + input ---- */}
       <div className="flex w-full shrink-0 flex-col gap-3 lg:w-[420px]">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-foreground">Python code</span>
-          <div className="ml-auto flex items-center gap-2 text-xs">
-            {linked ? (
-              <>
-                <span className="text-muted-foreground">
-                  linked: <span className="font-mono text-foreground">{linked.name}</span>
-                </span>
-                <button onClick={unlink} className="text-muted-foreground underline hover:text-foreground">
-                  unlink
-                </button>
-              </>
-            ) : reconnect ? (
-              <button onClick={doReconnect} className={btn}>
-                Reconnect {reconnect.name}
+          <span className="text-sm font-semibold text-foreground">{lang === "cpp" ? "C++ code" : "Python code"}</span>
+          <div
+            className="ml-auto flex overflow-hidden rounded-md border border-border text-xs"
+            title="Pasting code sets this from what the code looks like"
+          >
+            {(["py", "cpp"] as const).map((l) => (
+              <button
+                key={l}
+                onClick={() => setLang(l)}
+                className={`px-2.5 py-1 ${lang === l ? "bg-[hsl(var(--primary))] text-white" : "hover:bg-muted"}`}
+              >
+                {l === "cpp" ? "C++" : "Python"}
               </button>
-            ) : canLink ? (
-              <button onClick={linkFile} className={btn} title="Pick a .py file on your computer; the page re-reads it every second">
-                Link a local file…
-              </button>
-            ) : null}
+            ))}
           </div>
+          <button
+            onClick={() => {
+              setCode(lang === "cpp" ? SAMPLE_CPP : SAMPLE_CODE);
+              setStdin(SAMPLE_INPUT);
+            }}
+            className="text-xs text-muted-foreground underline hover:text-foreground"
+            title="Replace the code box with an example in the selected language"
+          >
+            example
+          </button>
         </div>
-        {linked && (
-          <label className="-mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" checked={autoRun} onChange={(e) => setAutoRun(e.target.checked)} />
-            Rerun when the file is saved (edit it in your own editor)
-          </label>
-        )}
-        {fileNote && <p className="-mt-2 text-xs text-red-600">{fileNote}</p>}
         <textarea
           value={code}
           onChange={(e) => setCode(e.target.value)}
+          onPaste={(e) => {
+            const ta = e.currentTarget;
+            const pasted = e.clipboardData.getData("text");
+            const next = code.slice(0, ta.selectionStart) + pasted + code.slice(ta.selectionEnd);
+            if (pasted.trim()) setLang(detectLang(next));
+          }}
           onKeyDown={(e) => {
             if (e.key !== "Tab" || e.shiftKey) return;
             e.preventDefault();
@@ -397,15 +484,14 @@ export function RecursionTracer() {
             setCode(code.slice(0, a) + "    " + code.slice(b));
             requestAnimationFrame(() => ta.setSelectionRange(a + 4, a + 4));
           }}
-          readOnly={!!linked}
           spellCheck={false}
           rows={18}
-          className={`w-full rounded-md border border-border bg-card p-2 font-mono text-[13px] leading-5 text-foreground ${linked ? "opacity-80" : ""}`}
+          className={`w-full rounded-md border border-border bg-card p-2 font-mono text-[13px] leading-5 text-foreground`}
         />
         <label className="text-sm font-semibold text-foreground">
           {lcMode ? "Test cases" : "Input"}{" "}
           <span className="font-normal text-muted-foreground">
-            {lcMode ? "(LeetCode format; class Solution found)" : "(what input() / sys.stdin reads)"}
+            {lcMode ? "(LeetCode format; class Solution found)" : lang === "cpp" ? "(what cin / scanf reads)" : "(what input() / sys.stdin reads)"}
           </span>
           <textarea
             value={stdin}
@@ -440,13 +526,15 @@ export function RecursionTracer() {
             disabled={status === "loading"}
             className="rounded-md bg-[hsl(var(--primary))] px-5 py-1.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
           >
-            {status === "loading" ? "Loading Python…" : status === "running" ? "Running…" : "Run"}
+            {lang === "cpp" && phase ? phase : status === "loading" ? "Loading Python…" : status === "running" ? "Running…" : "Run"}
           </button>
           {result && !busy && <span className="text-xs text-muted-foreground">ran in {result.ms} ms</span>}
         </div>
         <p className="text-xs text-muted-foreground">
-          Runs in this browser tab; your code isn&apos;t uploaded. The first run downloads Python (~10 MB), which takes a
-          few seconds.
+          Runs in this browser tab; your code isn&apos;t uploaded.{" "}
+          {lang === "cpp"
+            ? "The first run downloads the C++ compiler (clang, ~20 MB, then cached). C++ exceptions aren't supported."
+            : "The first run downloads Python (~10 MB), which takes a few seconds."}
         </p>
 
         {fatal && <pre className="whitespace-pre-wrap rounded-md border border-red-300 bg-red-50 p-2 text-xs text-red-700">{fatal}</pre>}
@@ -523,6 +611,15 @@ export function RecursionTracer() {
           )}
         </div>
         {result?.missing.length ? <p className="text-xs text-red-600">Not found: {result.missing.join(", ")}.</p> : null}
+        {mergedTests && (
+          <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+            If your input has more than one test, some red states may not be a bug:{" "}
+            <span className="font-mono">{mergedTests}</span> is defined once, at the top level, so the states of every test are
+            mixed together here, and a state whose answer differs between tests shows as red even when the code is right. To
+            see one test at a time, define <span className="font-mono">{mergedTests}</span> inside the function that handles a
+            test (like solve()), or put a single test in the Input box.
+          </p>
+        )}
         {result && result.traced.length === 0 && (
           <p className="text-xs text-red-600">No function calls itself, so nothing was traced. Name one in Functions to trace.</p>
         )}

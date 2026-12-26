@@ -12,12 +12,13 @@ export type ParsedEdges = {
   error?: string;
 };
 
-// "1 0" / "1 0 3" lines, or LeetCode style [[1,0],[2,3]]. A line with one token is a node with no edges.
+// "1 0" / "1 0 3" lines, LeetCode style [[1,0],[2,3]], or a printed Python list [(1, 0), (2, 3)].
+// A line with one token is a node with no edges.
 export function parseEdges(text: string): ParsedEdges {
   const rows: { tokens: string[]; line: number }[] = [];
-  if (text.includes("[")) {
-    // [[1,0,3],[2,3,1]]: every innermost [...] is one row (a lone [ ] around everything is ignored)
-    const inner = [...text.matchAll(/\[([^[\]]*)\]/g)];
+  if (/[[(]/.test(text)) {
+    // [[1,0,3],[2,3,1]] or [(1, 0, 3), ...]: every innermost [...] / (...) is one row (a lone [ ] around everything is ignored)
+    const inner = [...text.matchAll(ROW)];
     inner.forEach((m, i) => {
       const tokens = m[1].split(",").map((t) => t.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
       if (tokens.length) rows.push({ tokens, line: i + 1 });
@@ -58,6 +59,9 @@ export function parseEdges(text: string): ParsedEdges {
   return { nodes: sortLabels(order), edges, weighted: threes > 0 };
 }
 
+// one innermost bracketed row: [1,0] or (1, 0)
+const ROW = /[[(]([^[\]()]*)[\])]/g;
+
 const isNum = (s: string) => /^-?\d+(\.\d+)?$/.test(s);
 
 // numeric labels in numeric order; anything else keeps the order it first appeared in
@@ -82,10 +86,10 @@ function shiftRow(row: string, d: number, sep: RegExp, count: (tokens: number) =
   return parts.join("");
 }
 
-// edges: "a b" / "a b w" rows (a lone node too), or [[a,b,w],...]; rows with other lengths are left alone
+// edges: "a b" / "a b w" rows (a lone node too), or [[a,b,w],...] / [(a, b, w), ...]; rows with other lengths are left alone
 export function shiftEdgesText(text: string, d: number): string {
   const nodesIn = (n: number) => (n <= 3 ? Math.min(n, 2) : 0);
-  if (text.includes("[")) return text.replace(/\[([^[\]]*)\]/g, (_, inner: string) => `[${shiftRow(inner, d, /(,)/, nodesIn)}]`);
+  if (/[[(]/.test(text)) return text.replace(ROW, (all: string, inner: string) => all[0] + shiftRow(inner, d, /(,)/, nodesIn) + all[all.length - 1]);
   return text.split("\n").map((line) => shiftRow(line, d, /([\s,]+)/, nodesIn)).join("\n");
 }
 

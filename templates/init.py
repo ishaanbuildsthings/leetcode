@@ -22,7 +22,7 @@ def LII():
 # ====================================================
 
 cannotUseSideEffects_AutoCache = True
-# DEFAULT FOR DP. Start here
+# Easiest to use for DP, if faster needed use manualCache one
 #
 # @cannotUseSideEffects_AutoCache            
 # def dp(i, j): # auto hashes with a hashmap, sparse / any hashable args

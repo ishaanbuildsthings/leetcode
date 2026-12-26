@@ -44,8 +44,8 @@ const PICKER_PAGES = [
   { href: "/templates/geometry", label: "Geometry" },
   { href: "/templates/misc", label: "Misc." },
   { href: "/templates/golden-references", label: "Golden References" },
-  { href: "/templates/visualizer", label: "Visualizer" },
-  { href: "/templates/tracer", label: "Tracer" },
+  { href: "/templates/visualizer", label: "Graph visualizer" },
+  { href: "/templates/tracer", label: "DP debugger" },
 ];
 
 // the picker tabs, with the page's controls (children) at the right end of the same row

@@ -6,7 +6,7 @@ import { RecursionTracer } from "@/components/RecursionTracer";
 import { AuthProvider } from "@/contexts/AuthContext";
 
 export const metadata = {
-  title: "Recursion Tracer — LeetGoat",
+  title: "DP Debugger — LeetGoat",
 };
 
 export default async function TracerPage() {
@@ -31,7 +31,7 @@ export default async function TracerPage() {
         <Nav isDev={isDev} />
         <main className="mx-auto max-w-[1800px] px-6 pb-16 pt-16 font-[family-name:var(--font-dm-sans)]">
           <div className="sticky top-16 z-30 -mx-6 bg-background px-6 pt-2">
-            <h1 className="sr-only">Recursion tracer</h1>
+            <h1 className="sr-only">DP debugger</h1>
             <PickerTabs />
           </div>
           <RecursionTracer />

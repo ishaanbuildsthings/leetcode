@@ -26,6 +26,7 @@ export type TraceResult = {
   cases: { call: string; result: string | null }[];
   traced: string[];
   missing: string[];
+  globals?: string[]; // traced functions defined once, at the top level (not inside solve() etc.)
   ms: number;
 };
 
@@ -102,7 +103,7 @@ export function buildGroups(calls: Call[], lc: boolean): Group[] {
     const id = gid(c);
     let g = groups.get(id);
     if (!g) {
-      const label = lc ? `test case ${c.c + 1}` : `run ${groups.size + 1}`;
+      const label = lc ? `test case ${c.c + 1}` : `test ${groups.size + 1}`;
       groups.set(id, (g = { id, label, states: new Map(), order: [] }));
     }
     const key = keyOf(c);

@@ -214,7 +214,7 @@ export function GraphVisualizer() {
             spellCheck={false}
             rows={12}
             className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-sm text-foreground"
-            placeholder={"1 0\n2 3\n5 6\n\nor  1 0 3  (weighted)\nor  [[1,0],[2,3]]"}
+            placeholder={"1 0\n2 3\n5 6\n\nor  1 0 3  (weighted)\nor  [[1,0],[2,3]]\nor  [(1, 0), (2, 3)]"}
           />
         </label>
         <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
