@@ -1,5 +1,5 @@
 import sys
-from math import inf
+from math import inf, ceil
 from collections import defaultdict, deque, Counter
 import itertools
 import random
