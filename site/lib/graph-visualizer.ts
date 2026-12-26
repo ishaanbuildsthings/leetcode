@@ -93,30 +93,13 @@ export function shiftEdgesText(text: string, d: number): string {
   return text.split("\n").map((line) => shiftRow(line, d, /([\s,]+)/, nodesIn)).join("\n");
 }
 
-// values: only the "node value" form names nodes, so only it changes (a plain list is by position)
-export function shiftValuesText(text: string, d: number): string {
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  const pairLines = !text.includes("[") && lines.length > 1 && lines.every((l) => l.split(/[\s,]+/).length === 2);
-  return pairLines ? text.split("\n").map((line) => shiftRow(line, d, /([\s,]+)/, (n) => (n === 2 ? 1 : 0))).join("\n") : text;
-}
-
 export type ParsedValues = { values: Map<string, string>; note?: string; error?: string };
 
-// Optional node values. Two forms:
-//   "node value" on every line (2+ lines)  -> that node gets that value
-//   a plain list "5 3 8" or [5,3,8]        -> value i goes to node i; 0-indexed if some node is 0, else 1-indexed
+// Optional node values: a list "5 3 8" or [5,3,8] (spaces, commas or new lines between them); value i goes to
+// node i, 0-indexed if some node is 0, else 1-indexed
 export function parseValues(text: string, nodes: string[]): ParsedValues {
   const values = new Map<string, string>();
   if (!text.trim()) return { values };
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  const pairLines = !text.includes("[") && lines.length > 1 && lines.every((l) => l.split(/[\s,]+/).length === 2);
-  if (pairLines) {
-    for (const l of lines) {
-      const [node, val] = l.split(/[\s,]+/);
-      values.set(node, val);
-    }
-    return { values, note: `${values.size} values given as "node value"` };
-  }
   const tokens = text.replace(/[[\]]/g, " ").split(/[\s,]+/).map((t) => t.replace(/^["']|["']$/g, "")).filter(Boolean);
   const base = nodes.includes("0") || !nodes.length ? 0 : 1;
   tokens.forEach((t, i) => values.set(String(i + base), t));

@@ -23,7 +23,6 @@ import {
 } from "@/lib/tracer";
 import { COMPILE_WORKER_SOURCE, RUN_WORKER_SOURCE, crashText, instrument, lcMain, parseTrace } from "@/lib/cpp-tracer";
 
-const STORE_KEY = "recursion-tracer-v2";
 const MAX_CALLS = 5000; // calls recorded; the code keeps running past it
 const MAX_GRAPH_STATES = 1500;
 const TIMEOUT_S = 10;
@@ -99,7 +98,6 @@ export function RecursionTracer() {
   const [code, setCode] = useState(SAMPLE_CODE);
   const [stdin, setStdin] = useState(SAMPLE_INPUT);
   const [fns, setFns] = useState("");
-  const [loaded, setLoaded] = useState(false);
 
   const [status, setStatus] = useState<Status>("idle");
   const [result, setResult] = useState<TraceResult | null>(null);
@@ -107,6 +105,8 @@ export function RecursionTracer() {
   const [tab, setTab] = useState<Tab>("table");
   const [groupIdx, setGroupIdx] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  // states the user marked while hunting the bug, keyed "group id|state"; cleared on each run
+  const [marks, setMarks] = useState<Map<string, Mark>>(new Map());
   const [sort, setSort] = useState<Sort>("start"); // call order
   const [showCalls, setShowCalls] = useState(true);
   const [lang, setLang] = useState<Lang>("py");
@@ -114,22 +114,12 @@ export function RecursionTracer() {
 
   const lcMode = /^class\s+Solution\b/m.test(code);
 
-  // ---- persistence ----
+  // nothing is saved: a fresh load always starts with the example; drop what older versions stored
   useEffect(() => {
     try {
-      const s = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null");
-      if (s) {
-        setCode(s.code ?? SAMPLE_CODE);
-        setStdin(s.stdin ?? "");
-        setFns(s.fns ?? "");
-        setLang(s.lang === "cpp" ? "cpp" : "py");
-      }
+      localStorage.removeItem("recursion-tracer-v2");
     } catch {}
-    setLoaded(true);
   }, []);
-  useEffect(() => {
-    if (loaded) localStorage.setItem(STORE_KEY, JSON.stringify({ code, stdin, fns, lang }));
-  }, [loaded, code, stdin, fns, lang]);
 
   // ---- running (a Web Worker, so an infinite loop can be killed) ----
   const latest = useRef({ code, stdin, fns, lang });
@@ -266,6 +256,7 @@ export function RecursionTracer() {
         setFatal(null);
         setSelected(null);
         setGroupIdx(0);
+        setMarks(new Map());
         setStatus("done");
         setPhase("");
       };
@@ -308,6 +299,7 @@ export function RecursionTracer() {
           setFatal(null);
           setSelected(null);
           setGroupIdx(0);
+          setMarks(new Map());
           setStatus("done");
         } else if (m.type === "fatal") fail(m.message);
       };
@@ -341,6 +333,31 @@ export function RecursionTracer() {
     return { raised, mixed };
   }, [group]);
   const sel = selected && group ? group.states.get(selected) ?? null : null;
+  const markOf = (k: string): Mark | undefined => (group ? marks.get(`${group.id}|${k}`) : undefined);
+  const setMark = (k: string, m: Mark | null) =>
+    setMarks((old) => {
+      const next = new Map(old);
+      const id = `${group!.id}|${k}`;
+      if (m) next.set(id, m);
+      else next.delete(id);
+      return next;
+    });
+  // shift-click: unmarked -> wrong -> right -> unmarked
+  const cycleMark = (k: string) => {
+    const m = markOf(k);
+    setMark(k, !m ? "wrong" : m === "wrong" ? "right" : null);
+  };
+  const markCount = group ? [...marks.keys()].filter((id) => id.startsWith(`${group.id}|`)).length : 0;
+  // marked wrong, and everything it calls is marked right: the bug is in this state's own line
+  const culprit = useMemo(() => {
+    if (!group) return null;
+    for (const k of group.order) {
+      if (marks.get(`${group.id}|${k}`) !== "wrong") continue;
+      const st = group.states.get(k)!;
+      if (st.uses.every((u) => marks.get(`${group.id}|${u}`) === "right")) return st;
+    }
+    return null;
+  }, [group, marks]);
   // emergent note: a global DP called again per test merges the tests, which shows up as "different answers"
   const mergedTests = useMemo(() => {
     if (!result || result.lc || !group || groups.length > 1 || bad.mixed === 0) return null;
@@ -434,7 +451,9 @@ export function RecursionTracer() {
   };
 
   const busy = status === "loading" || status === "running";
-  const neighbours = new Set(sel ? [...sel.uses, ...sel.usedBy] : []);
+  // rows next to the selected one get a word tag (not a colour): background colour is only for the user's marks
+  const callees = new Set(sel ? sel.uses : []);
+  const callers = new Set(sel ? sel.usedBy : []);
 
   return (
     <div className="mt-4 flex flex-col gap-4 lg:flex-row">
@@ -611,6 +630,28 @@ export function RecursionTracer() {
           )}
         </div>
         {result?.missing.length ? <p className="text-xs text-red-600">Not found: {result.missing.join(", ")}.</p> : null}
+        {group && (
+          <p className="text-xs text-muted-foreground">
+            {tab === "graph" ? "Click" : "Shift-click"} a state to mark it{" "}
+            <span className="font-semibold text-red-600">wrong</span>, again for{" "}
+            <span className="font-semibold text-green-700">right</span>, again to clear.
+            {markCount > 0 && (
+              <button onClick={() => setMarks(new Map())} className="ml-2 underline hover:text-foreground">
+                clear {markCount} mark{markCount === 1 ? "" : "s"}
+              </button>
+            )}
+          </p>
+        )}
+        {culprit && (
+          <p className="rounded-md border border-red-300 bg-red-50 p-2 text-xs text-red-900">
+            <button onClick={() => pick(culprit.key)} className="font-mono font-semibold underline">
+              {culprit.key}
+            </button>{" "}
+            {culprit.uses.length
+              ? "is marked wrong, but every state it calls is marked right, so the bug is in how it combines them: its own transition line."
+              : "is marked wrong and calls no other state, so its base case returns the wrong value."}
+          </p>
+        )}
         {mergedTests && (
           <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
             If your input has more than one test, some red states may not be a bug:{" "}
@@ -662,10 +703,24 @@ export function RecursionTracer() {
                           key={s.key}
                           data-row={s.key}
                           title={redWhy(s)}
-                          onClick={() => pick(s.key)}
-                          className={`cursor-pointer border-t border-border ${selected === s.key ? "bg-[hsl(var(--primary)/0.12)]" : neighbours.has(s.key) ? "bg-muted/60" : "hover:bg-muted"} ${isBad(s) ? "text-red-600" : "text-foreground"}`}
+                          onClick={(e) => (e.shiftKey ? cycleMark(s.key) : pick(s.key))}
+                          className={`cursor-pointer border-t border-border ${markOf(s.key) === "wrong" ? "bg-red-100" : markOf(s.key) === "right" ? "bg-green-100" : "hover:bg-muted"} ${selected === s.key ? "outline outline-2 -outline-offset-2 outline-[hsl(var(--primary))]" : ""} ${isBad(s) ? "text-red-600" : "text-foreground"}`}
                         >
-                          <td className="px-2 py-1">{s.key}</td>
+                          <td className="whitespace-nowrap px-2 py-1">
+                            {markOf(s.key) && <MarkIcon m={markOf(s.key)!} />}
+                            {s.key}
+                            {selected === s.key ? (
+                              <span className="ml-2 font-sans text-[10.5px] font-semibold text-[hsl(var(--primary))]">selected</span>
+                            ) : callees.has(s.key) ? (
+                              <span className="ml-2 font-sans text-[10.5px] text-muted-foreground" title="the selected state calls this one">
+                                ↓ it calls
+                              </span>
+                            ) : callers.has(s.key) ? (
+                              <span className="ml-2 font-sans text-[10.5px] text-muted-foreground" title="this one calls the selected state">
+                                ↑ calls it
+                              </span>
+                            ) : null}
+                          </td>
                           <td className="px-2 py-1 font-semibold">{answerText(s)}</td>
                           <td className="px-2 py-1 font-normal text-muted-foreground">
                             {!s.uses.length ? (
@@ -738,7 +793,8 @@ export function RecursionTracer() {
                   onPointerUp={() => {
                     const d = drag.current;
                     drag.current = null;
-                    if (d && !d.moved) setSelected(d.target);
+                    if (!d || d.moved) return;
+                    if (d.target) cycleMark(d.target); // in the graph a click only marks
                   }}
                   onPointerCancel={() => (drag.current = null)}
                   className="h-[66vh] w-full touch-none select-none rounded-md border border-border bg-card"
@@ -754,7 +810,7 @@ export function RecursionTracer() {
                   </defs>
                   {graph.edges.map(([from, to]) => {
                     const a = graph.pos.get(from)!, b = graph.pos.get(to)!;
-                    const hl = selected === from || selected === to;
+                    const hl = false; // no selection in the graph
                     const up = b.y < a.y; // an arrow to a state placed above (rare: cycles in calls)
                     const y1 = up ? a.y : a.y + NODE_H, y2 = up ? b.y + NODE_H : b.y;
                     const m = (y1 + y2) / 2;
@@ -773,7 +829,8 @@ export function RecursionTracer() {
                     const s = group!.states.get(k)!;
                     const p = graph.pos.get(k)!;
                     const red = isBad(s);
-                    const isSel = selected === k;
+                    const isSel = false; // the graph doesn't select: clicks mark
+                    const mk = markOf(k);
                     return (
                       <g key={k} data-state={k} style={{ cursor: "pointer" }}>
                         <title>{`${s.key} = ${answerText(s)}${redWhy(s) ? `\n${redWhy(s)}` : ""}`}</title>
@@ -783,14 +840,14 @@ export function RecursionTracer() {
                           width={p.w}
                           height={NODE_H}
                           rx={6}
-                          fill={isSel ? "hsl(var(--primary) / 0.15)" : "hsl(var(--background))"}
-                          stroke={isSel ? "hsl(var(--primary))" : red ? "#dc2626" : "hsl(var(--border))"}
-                          strokeWidth={isSel ? 2.5 : red ? 2 : 1.2}
+                          fill={mk ? MARK[mk].fill : isSel ? "hsl(var(--primary) / 0.15)" : "hsl(var(--background))"}
+                          stroke={isSel ? "hsl(var(--primary))" : mk ? MARK[mk].ink : red ? "#dc2626" : "hsl(var(--border))"}
+                          strokeWidth={isSel ? 2.5 : mk || red ? 2 : 1.2}
                         />
                         <text x={p.x} y={p.y + 16} textAnchor="middle" fontSize={12} className="fill-foreground font-mono">
                           {stateLabel(s)}
                         </text>
-                        <text x={p.x} y={p.y + 32} textAnchor="middle" fontSize={12} fontWeight={600} className="font-mono" fill={red ? "#dc2626" : "hsl(var(--primary))"}>
+                        <text x={p.x} y={p.y + 32} textAnchor="middle" fontSize={12} fontWeight={600} className="font-mono" fill={mk ? MARK[mk].ink : red ? "#dc2626" : "hsl(var(--primary))"}>
                           {valueLabel(s)}
                         </text>
                       </g>
@@ -800,18 +857,56 @@ export function RecursionTracer() {
               </div>
             )}
           </div>
-          {sel && group && <Details s={sel} group={group} pick={pick} close={() => setSelected(null)} />}
+          {sel && group && tab === "table" && (
+            <Details
+              s={sel}
+              group={group}
+              pick={pick}
+              close={() => setSelected(null)}
+              mark={markOf(sel.key)}
+              setMark={(m) => setMark(sel.key, m)}
+              markOf={markOf}
+            />
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function Details({ s, group, pick, close }: { s: State; group: Group; pick: (k: string) => void; close: () => void }) {
+type Mark = "right" | "wrong";
+const MARK = {
+  wrong: { fill: "#fee2e2", ink: "#dc2626" },
+  right: { fill: "#dcfce7", ink: "#15803d" },
+} as const;
+const MarkIcon = ({ m }: { m: Mark }) => (
+  <span className="mr-1 font-bold" style={{ color: MARK[m].ink }} title={`you marked this ${m}`}>
+    {m === "right" ? "✓" : "✗"}
+  </span>
+);
+
+function Details({
+  s,
+  group,
+  pick,
+  close,
+  mark,
+  setMark,
+  markOf,
+}: {
+  s: State;
+  group: Group;
+  pick: (k: string) => void;
+  close: () => void;
+  mark: Mark | undefined;
+  setMark: (m: Mark | null) => void;
+  markOf: (k: string) => Mark | undefined;
+}) {
   const item = (k: string) => {
     const t = group.states.get(k)!;
     return (
       <li key={k}>
+        {markOf(k) && <MarkIcon m={markOf(k)!} />}
         <button onClick={() => pick(k)} className={`font-mono hover:underline ${isBad(t) ? "text-red-600" : "text-[hsl(var(--primary))]"}`}>
           {t.key}
         </button>{" "}
@@ -831,6 +926,18 @@ function Details({ s, group, pick, close }: { s: State; group: Group; pick: (k: 
         </button>
       </div>
       <div className="mt-1 text-xs text-muted-foreground">called {s.calls} time{s.calls === 1 ? "" : "s"}</div>
+      <div className="mt-2 flex gap-1.5 text-xs">
+        {(["wrong", "right"] as const).map((m) => (
+          <button
+            key={m}
+            onClick={() => setMark(mark === m ? null : m)}
+            className="rounded border px-2 py-0.5 font-semibold"
+            style={mark === m ? { background: MARK[m].ink, borderColor: MARK[m].ink, color: "white" } : { borderColor: MARK[m].ink, color: MARK[m].ink }}
+          >
+            {mark === m ? `marked ${m}` : `mark ${m}`}
+          </button>
+        ))}
+      </div>
       {s.err && <p className="mt-1 text-xs text-red-600">This call raised an error (see the message on the left).</p>}
       {s.values.length > 1 && (
         <p className="mt-1 text-xs text-red-600">

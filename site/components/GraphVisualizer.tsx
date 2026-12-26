@@ -12,7 +12,6 @@ import {
   parseEdges,
   parseValues,
   shiftEdgesText,
-  shiftValuesText,
   sortLabels,
   type Layout,
   type Point,
@@ -59,7 +58,6 @@ export function GraphVisualizer() {
   const values = useMemo(() => parseValues(valuesText, parsed.nodes), [valuesText, parsed.nodes]);
   const shiftBy = (d: number) => {
     setEdgesText((t) => shiftEdgesText(t, d));
-    setValuesText((t) => shiftValuesText(t, d));
     setShift((s) => s + d);
   };
   // nodes that only appear in the values list are real nodes with no edges
@@ -116,7 +114,9 @@ export function GraphVisualizer() {
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
   const viewRef = useRef(view);
-  viewRef.current = view;
+  useEffect(() => {
+    viewRef.current = view; // the wheel listener reads the latest view
+  });
 
   // svg units per screen pixel (the svg keeps its aspect ratio, so the larger ratio wins)
   const unitsPerPx = () => {
@@ -204,7 +204,14 @@ export function GraphVisualizer() {
       <div className="flex w-full flex-col gap-3 lg:w-80 lg:shrink-0">
         <label className="text-sm font-semibold text-foreground">
           Edges
-          <span className="ml-1 font-normal text-muted-foreground">(a b, or a b w if weighted)</span>
+          {/* the formats stay visible: a placeholder disappears as soon as the box has text (and it is saved) */}
+          <Formats
+            items={[
+              { title: "one per line", example: "1 2\n3 4" },
+              { title: "weighted", example: "1 2 10\n2 3 5" },
+              { title: "a list", example: "[[1,2],[2,3]]\n[(1,2),(2,3)]\n[[1,2,10],…] | weighted\n[(1,2,10),…] | weighted" },
+            ]}
+          />
           <textarea
             value={edgesText}
             onChange={(e) => {
@@ -214,7 +221,7 @@ export function GraphVisualizer() {
             spellCheck={false}
             rows={12}
             className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-sm text-foreground"
-            placeholder={"1 0\n2 3\n5 6\n\nor  1 0 3  (weighted)\nor  [[1,0],[2,3]]\nor  [(1, 0), (2, 3)]"}
+            placeholder={"1 0\n2 3\n5 6"}
           />
         </label>
         <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
@@ -252,13 +259,19 @@ export function GraphVisualizer() {
         <label className="text-sm font-semibold text-foreground">
           Node values
           <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
+          <Formats
+            items={[
+              { title: "in node order", example: "5 3 8", note: "1st node gets 5" },
+              { title: "a list", example: "[5,3,8]", note: "same, in node order" },
+            ]}
+          />
           <textarea
             value={valuesText}
             onChange={(e) => setValuesText(e.target.value)}
             spellCheck={false}
             rows={5}
             className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-sm text-foreground"
-            placeholder={"5 3 8 1 ...  (value i → node i)\nor one \"node value\" per line\nor [5,3,8,1]"}
+            placeholder={"5 3 8 1"}
           />
         </label>
         {values.note && <p className="text-xs text-muted-foreground">{values.note}</p>}
@@ -514,4 +527,30 @@ function edgeGeometry(p: Point, q: Point, ru: number, rv: number, self: boolean,
     d: `M${s.x},${s.y} Q${c.x},${c.y} ${e.x},${e.y}`,
     label: { x: 0.25 * s.x + 0.5 * c.x + 0.25 * e.x, y: 0.25 * s.y + 0.5 * c.y + 0.25 * e.y },
   };
+}
+
+// accepted input formats, shown as small examples side by side; an example line "text | note" gets a small grey note
+function Formats({ items }: { items: { title: string; example: string; note?: string }[] }) {
+  return (
+    <span className="mt-1 grid grid-cols-[1fr_1fr_1.5fr] gap-2 font-normal">
+      {items.map((f) => (
+        <span key={f.title} className="block">
+          <span className="block text-[11px] text-muted-foreground">{f.title}</span>
+          <span className="block whitespace-pre rounded border border-border bg-muted/40 px-1.5 py-1 font-mono text-[11px] leading-4 text-foreground">
+            {/* "text | note": the note is shown small and grey after the line */}
+            {f.example.split("\n").map((line, i) => {
+              const [text, note] = line.split(" | ");
+              return (
+                <span key={i} className="block">
+                  {text}
+                  {note && <span className="ml-1.5 font-sans text-[10px] text-muted-foreground">{note}</span>}
+                </span>
+              );
+            })}
+          </span>
+          {f.note && <span className="block text-[10.5px] leading-4 text-muted-foreground">{f.note}</span>}
+        </span>
+      ))}
+    </span>
+  );
 }
