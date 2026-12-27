@@ -48,3 +48,6 @@ docs/STRATEGY.md
 # copies of templates/ultimate-template-tool/sets for `next dev` (npm run gen:sets): prod fetches those files from GitHub
 /public/set-templates/
 public/range-query-templates.building/
+
+# the DP debugger's offline copies of Pyodide and clang (npm run fetch:offline): ~116 MB, never committed
+/public/vendor/

@@ -11,7 +11,8 @@
     "gen:range-queries-2d": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-range-2d-templates.mjs",
     "gen:sets": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-set-templates.mjs",
     "gen:union-find": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-union-find-templates.mjs",
-    "gen:tree-queries": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-tree-query-templates.mjs"
+    "gen:tree-queries": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-tree-query-templates.mjs",
+    "fetch:offline": "node scripts/fetch-offline.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.2.0",

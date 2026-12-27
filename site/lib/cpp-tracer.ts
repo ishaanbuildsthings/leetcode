@@ -11,6 +11,8 @@ import type { Call, TraceResult } from "@/lib/tracer";
 
 export const CLANG_VERSION = "22.0.0-git20695-13";
 export const CLANG_BUNDLE = `https://cdn.jsdelivr.net/npm/@yowasp/clang@${CLANG_VERSION}/gen/bundle.js`;
+// this site's own copy (public/vendor, filled by `npm run fetch:offline`): tried first, so the debugger works offline
+export const CLANG_LOCAL = `/vendor/clang/${CLANG_VERSION}/gen/bundle.js`;
 
 // ---------------------------------------------------------------- tokens
 
@@ -689,11 +691,14 @@ export function parseTrace(traceText: string, ended: "crash" | "stopped" | null)
 
 // Compiles in a module worker (the clang bundle is an ES module). Kept alive between runs: loading clang is the slow part.
 export const COMPILE_WORKER_SOURCE = `
-import { runClang } from "${CLANG_BUNDLE}";
-let headers = null;
+let runClang = null, headers = null;
 self.onmessage = async (e) => {
   const m = e.data;
   try {
+    if (!runClang) {
+      try { ({ runClang } = await import(m.origin + "${CLANG_LOCAL}")); }
+      catch { ({ runClang } = await import("${CLANG_BUNDLE}")); }
+    }
     if (!headers) {
       const get = async (p) => (await fetch(m.origin + "/tracer-cpp/" + p)).text();
       headers = { "_tr.hpp": await get("tr.hpp"), "_lc.hpp": await get("lc.hpp"), bits: { "stdc++.h": await get("bits/stdc++.h") } };

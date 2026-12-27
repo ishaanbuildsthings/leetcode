@@ -175,8 +175,11 @@ export function layoutStates(g: Group): GraphLayout {
   return { pos, edges, width, height };
 }
 
-// The worker loads Pyodide (Python compiled to WebAssembly) from the CDN, then the harness from this site.
-export const PYODIDE_BASE = "https://cdn.jsdelivr.net/pyodide/v0.29.3/full/";
+// The worker loads Pyodide (Python compiled to WebAssembly), then the harness from this site. It tries this site's own
+// copy first (public/vendor, filled by `npm run fetch:offline`, so the debugger works offline), then the CDN.
+export const PYODIDE_VERSION = "0.29.3";
+export const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
+export const PYODIDE_LOCAL = `/vendor/pyodide/${PYODIDE_VERSION}/`;
 
 export const WORKER_SOURCE = `
 let py = null, ready = null;
@@ -184,8 +187,9 @@ self.onmessage = async (e) => {
   const m = e.data;
   try {
     if (!ready) ready = (async () => {
-      importScripts(m.base + "pyodide.js");
-      py = await loadPyodide({ indexURL: m.base });
+      let base = m.base;
+      try { importScripts(m.local + "pyodide.js"); base = m.local; } catch { importScripts(m.base + "pyodide.js"); }
+      py = await loadPyodide({ indexURL: base });
       const src = await (await fetch(m.harnessUrl)).text();
       py.runPython(src);
     })();

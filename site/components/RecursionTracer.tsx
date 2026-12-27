@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   NODE_H,
   PYODIDE_BASE,
+  PYODIDE_LOCAL,
   WORKER_SOURCE,
   answerText,
   buildGroups,
@@ -188,7 +189,7 @@ export function RecursionTracer() {
       };
       w.onerror = (e) => {
         drop();
-        resolve({ stderr: "", fatal: e.message || "The C++ compiler didn't load (it is downloaded from cdn.jsdelivr.net)." });
+        resolve({ stderr: "", fatal: e.message || "The C++ compiler didn't load (from this site's copy, or else cdn.jsdelivr.net)." });
       };
       w.postMessage({ id: cid, origin: window.location.origin, code: src, lc });
     });
@@ -312,6 +313,7 @@ export function RecursionTracer() {
     workerRef.current.postMessage({
       id,
       base: PYODIDE_BASE,
+      local: `${window.location.origin}${PYODIDE_LOCAL}`,
       harnessUrl: `${window.location.origin}/tracer-harness.py`,
       code: l.code,
       stdin: l.stdin,
