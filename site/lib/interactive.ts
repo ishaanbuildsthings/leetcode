@@ -15,5 +15,7 @@ export const INTERACTIVE: FillIn[] = [
       ["answer(...): print the final answer, flush", "1"],
     ],
     githubUrl: GITHUB,
+    usage: { py: "python3 fileName.py\npypy3 fileName.py" },
+    usageLabel: "Start the interactive",
   },
 ];

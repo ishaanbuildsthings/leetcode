@@ -189,6 +189,8 @@ export type FillIn = {
   // (optional) hand-written usage code per language, shown as the drawer's "Usage" block (instead of the line read
   // from the class): for templates used through their own syntax, like the hash tables
   usage?: Partial<Record<TemplateLang, string>>;
+  // (optional) the heading over that block, when "Usage" doesn't fit (interactive: "Start the interactive")
+  usageLabel?: string;
 };
 
 // a section of a templates tab without a picker
@@ -1076,7 +1078,7 @@ export function FillInDrawer({
           )}
           {fillIn.usage?.[lang] && (
             <div className="border-b border-border px-4 py-3 text-xs">
-              <p className="mb-1.5 font-semibold text-foreground">Usage</p>
+              <p className="mb-1.5 font-semibold text-foreground">{fillIn.usageLabel ?? "Usage"}</p>
               <pre className="overflow-x-auto rounded-md bg-card p-3 font-mono text-[11px] leading-relaxed text-foreground">
                 {fillIn.usage[lang]}
               </pre>
