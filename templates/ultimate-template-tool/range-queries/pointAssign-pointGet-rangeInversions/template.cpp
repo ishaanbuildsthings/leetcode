@@ -4,10 +4,11 @@
 using namespace std;
 using ll = long long;
 
-// @operations: pointAssign pointGet rangeInversions
+// @operations: getAll pointAssign pointGet rangeInversions
 // @data-structure-type: sqrt
 // @values: offline
 // @complexities:
+//   getAll: N
 //   pointAssign: sqrt(N)*log(N)
 //   pointGet: 1
 //   rangeInversions: sqrt(N)*log(N)
@@ -93,6 +94,9 @@ struct RangeInversionsWithUpdates {
             }
         }
     }
+
+    // O(N) -- the whole array, a copy
+    vector<T> getAll() const { return arr; }
 
     // O(1) -- a[i]; needs 0 <= i < n, else throws out_of_range
     T pointGet(int i) const {

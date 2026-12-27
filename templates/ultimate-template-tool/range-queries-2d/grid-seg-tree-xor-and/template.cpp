@@ -2,11 +2,12 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-seg-tree-xor-and/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: andAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectXor xorAll
+// @operations: andAll getAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectXor xorAll
 // @data-structure-type: seg-tree
 // @input: grid
 // @complexities:
 //   andAll: 1
+//   getAll: R*C
 //   pointAdd: log(R)*log(C)
 //   pointAssign: log(R)*log(C)
 //   pointChmax: log(R)*log(C)
@@ -120,6 +121,13 @@ struct SegTree2D {
     LEETCODE_NO_SANITIZE T pointGet(int r, int c) const {
         if (r < 0 || r >= R || c < 0 || c >= C) throw out_of_range("pointGet: needs 0 <= r < R and 0 <= c < C");
         return T(xr[(r + R) * W + c + C]);
+    }
+
+    // O(R * C) -- the whole grid, R rows of C values
+    vector<vector<T>> getAll() const {
+        vector<vector<T>> res(R, vector<T>(C));
+        for (int r = 0; r < R; r++) for (int c = 0; c < C; c++) res[r][c] = T(xr[(r + R) * W + c + C]);
+        return res;
     }
 
     // O(log R * log C) -- the cell at (r, c) becomes v (it may go down as well as up); needs 0 <= r < R and 0 <= c < C,

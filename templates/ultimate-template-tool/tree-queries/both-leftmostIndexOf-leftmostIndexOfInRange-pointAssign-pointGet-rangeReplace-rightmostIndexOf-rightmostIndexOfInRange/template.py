@@ -1,13 +1,14 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeNearestAncestorEqX edgePathFirstEqX edgePathLastEqX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeGetAll edgeNearestAncestorEqX edgePathFirstEqX edgePathLastEqX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeGetAll nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: position-trees
 # @complexities:
 #   countAtDepthInSubtree: log(N)
 #   depth: 1
 #   edgeAssign: log(N) amortized
 #   edgeGet: log(N)
+#   edgeGetAll: N*log(N)
 #   edgeNearestAncestorEqX: log^2(N)
 #   edgePathFirstEqX: log^2(N)
 #   edgePathLastEqX: log^2(N)
@@ -21,6 +22,7 @@
 #   nextNodeOnPath: log(N)
 #   nodeAssign: log(N) amortized
 #   nodeGet: log(N)
+#   nodeGetAll: N*log(N)
 #   nodeNearestAncestorEqX: log^2(N)
 #   nodePathFirstEqX: log^2(N)
 #   nodePathLastEqX: log^2(N)
@@ -410,6 +412,15 @@ class Tree:
             self._bad("nodeAssign", node)
         self.nodeSeg.pointAssign(self.pos[node], x)
 
+    # O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    # 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(log^2 n) -- nearest ancestor of node (node included) with val = x (-1 if none)
     def nodeNearestAncestorEqX(self, node, x):
         if not self.lo <= node <= self.hi:
@@ -482,6 +493,11 @@ class Tree:
     # O(log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     def edgeAssign(self, a, b, w):
         self.edgeSeg.pointAssign(self._edge("edgeAssign", a, b), w)
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- nearest edge above node (toward the root) with weight = x, as its lower end (-1 if none)
     def edgeNearestAncestorEqX(self, node, x):

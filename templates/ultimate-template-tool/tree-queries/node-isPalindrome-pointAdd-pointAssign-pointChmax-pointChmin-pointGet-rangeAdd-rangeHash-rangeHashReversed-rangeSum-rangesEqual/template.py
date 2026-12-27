@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-isPalindrome-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAdd-rangeHash-rangeHashReversed-rangeSum-rangesEqual/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/isPalindrome-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAdd-rangeHash-rangeHashReversed-rangeSum-rangesEqual/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathAdd nodePathHash nodePathHashReversed nodePathIsPalindrome nodePathSum nodePathsEqual nodeSubtreeAdd nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathAdd nodePathHash nodePathHashReversed nodePathIsPalindrome nodePathSum nodePathsEqual nodeSubtreeAdd nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: lazy-seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -19,6 +19,7 @@
 #   nodeChmax: log(N)
 #   nodeChmin: log(N)
 #   nodeGet: log(N)
+#   nodeGetAll: N
 #   nodePathAdd: log^2(N)
 #   nodePathHash: log^2(N)
 #   nodePathHashReversed: log^2(N)
@@ -271,6 +272,43 @@ class LazySegTree:
             raise IndexError("hashAllReversed: needs n >= 1")
         return self.rangeHashReversed(0, self.n - 1)
 
+    # O(log^2(N)) -- how many values match going right from a[i] and a[j]: the largest k with
+    # a[i..i+k-1] == a[j..j+k-1] (0 when a[i] != a[j]; i == j gives n - i): a binary search on k, log N calls of
+    # rangesEqual; needs 0 <= i < n and 0 <= j < n, else raises IndexError
+    def longestCommonPrefix(self, i, j):
+        n = self.n
+        if not (0 <= i < n and 0 <= j < n):
+            raise IndexError(f"longestCommonPrefix: needs 0 <= i < n and 0 <= j < n, got i = {i}, j = {j}, n = {n}")
+        lo, hi = 0, n - max(i, j)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.rangesEqual(i, i + mid - 1, j, j + mid - 1):
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    # O(log^2(N)) -- compares a[l1..r1] with a[l2..r2] lexicographically: 1 if the first is greater, 0 if they are
+    # equal, -1 if it is smaller (a proper prefix is the smaller one), not a bool: a binary search for the first
+    # difference (log N calls of rangesEqual), then pointGet on both sides of it; needs
+    # 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, else IndexError
+    def isLexicographicallyGreater(self, l1, r1, l2, r2):
+        if not (0 <= l1 <= r1 < self.n and 0 <= l2 <= r2 < self.n):
+            raise IndexError(f"isLexicographicallyGreater: needs 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, got "
+                             f"l1 = {l1}, r1 = {r1}, l2 = {l2}, r2 = {r2}, n = {self.n}")
+        len1, len2 = r1 - l1 + 1, r2 - l2 + 1
+        shorter = min(len1, len2)
+        lo, hi = 0, shorter
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self.rangesEqual(l1, l1 + mid - 1, l2, l2 + mid - 1):
+                lo = mid
+            else:
+                hi = mid - 1
+        if lo == shorter:
+            return (len1 > len2) - (len1 < len2)
+        return 1 if self.pointGet(l1 + lo) > self.pointGet(l2 + lo) else -1
+
     # ---- internals ----
 
     def _setLeaf(self, p, v):  # leaf p holds v alone
@@ -491,6 +529,14 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeChmin", node)
         self.seg.pointChmin(self.pos[node], x)
+
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n) -- val += x for every node on the path a..b
     def nodePathAdd(self, a, b, x):

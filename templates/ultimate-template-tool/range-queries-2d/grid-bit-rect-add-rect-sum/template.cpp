@@ -2,10 +2,11 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-bit-rect-add-rect-sum/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: pointAdd pointAssign pointChmax pointChmin pointGet rectAdd rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
+// @operations: getAll pointAdd pointAssign pointChmax pointChmin pointGet rectAdd rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
 // @data-structure-type: BIT
 // @input: grid
 // @complexities:
+//   getAll: R*C
 //   pointAdd: log(R)*log(C)
 //   pointAssign: log(R)*log(C)
 //   pointChmax: log(R)*log(C)
@@ -159,6 +160,22 @@ struct RectAddRectSumFenwick2D {
     LEETCODE_NO_SANITIZE T pointGet(int r, int c) const {
         if (r < 0 || r >= R || c < 0 || c >= C) throw out_of_range("pointGet: needs 0 <= r < R and 0 <= c < C");
         return T(get(r, c));
+    }
+
+    // O(R * C) -- the whole grid, R rows of C values. Each entry of the marks' tree covers a block of marks; adding
+    // the block before it in its row, then in its column, turns it into every mark above-left: the cell's value
+    vector<vector<T>> getAll() const {
+        vector<S> p = b1;
+        for (int r = 1; r <= R; r++)
+            for (int c = 1; c <= C; c++)
+                if (int j = c - (c & -c)) p[r * W + c] += p[r * W + j];
+        for (int r = 1; r <= R; r++)
+            if (int i = r - (r & -r))
+                for (int c = 1; c <= C; c++) p[r * W + c] += p[i * W + c];
+        vector<vector<T>> res(R, vector<T>(C));
+        for (int r = 0; r < R; r++)
+            for (int c = 0; c < C; c++) res[r][c] = T(p[(r + 1) * W + c + 1]);
+        return res;
     }
 
     // O(log R * log C) -- the cell at (r, c) becomes v; needs 0 <= r < R and 0 <= c < C, else throws out_of_range

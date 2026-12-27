@@ -1,13 +1,14 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-sqrt-tries-xor/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/sqrt-tries-xor/template.py
-# @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgePathAssign edgePathCountGtX edgePathCountGteX edgePathCountInValRange edgePathCountLtX edgePathCountLteX edgePathCountOccurrences edgePathLargestLtX edgePathLargestLteX edgePathMax edgePathMaxXorAgainstX edgePathMin edgePathMinXorAgainstX edgePathSmallestGtX edgePathSmallestGteX edgePathXORApply edgeSubtreeAssign edgeSubtreeCountGtX edgeSubtreeCountGteX edgeSubtreeCountInValRange edgeSubtreeCountLtX edgeSubtreeCountLteX edgeSubtreeCountOccurrences edgeSubtreeKthSmallest edgeSubtreeLargestLtX edgeSubtreeLargestLteX edgeSubtreeMax edgeSubtreeMaxXorAgainstX edgeSubtreeMin edgeSubtreeMinXorAgainstX edgeSubtreeSmallestGtX edgeSubtreeSmallestGteX edgeSubtreeXORApply isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodePathAssign nodePathCountGtX nodePathCountGteX nodePathCountInValRange nodePathCountLtX nodePathCountLteX nodePathCountOccurrences nodePathLargestLtX nodePathLargestLteX nodePathMax nodePathMaxXorAgainstX nodePathMin nodePathMinXorAgainstX nodePathSmallestGtX nodePathSmallestGteX nodePathXORApply nodeSubtreeAssign nodeSubtreeCountGtX nodeSubtreeCountGteX nodeSubtreeCountInValRange nodeSubtreeCountLtX nodeSubtreeCountLteX nodeSubtreeCountOccurrences nodeSubtreeKthSmallest nodeSubtreeLargestLtX nodeSubtreeLargestLteX nodeSubtreeMax nodeSubtreeMaxXorAgainstX nodeSubtreeMin nodeSubtreeMinXorAgainstX nodeSubtreeSmallestGtX nodeSubtreeSmallestGteX nodeSubtreeXORApply parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeGetAll edgePathAssign edgePathCountGtX edgePathCountGteX edgePathCountInValRange edgePathCountLtX edgePathCountLteX edgePathCountOccurrences edgePathLargestLtX edgePathLargestLteX edgePathMax edgePathMaxXorAgainstX edgePathMin edgePathMinXorAgainstX edgePathSmallestGtX edgePathSmallestGteX edgePathXORApply edgeSubtreeAssign edgeSubtreeCountGtX edgeSubtreeCountGteX edgeSubtreeCountInValRange edgeSubtreeCountLtX edgeSubtreeCountLteX edgeSubtreeCountOccurrences edgeSubtreeKthSmallest edgeSubtreeLargestLtX edgeSubtreeLargestLteX edgeSubtreeMax edgeSubtreeMaxXorAgainstX edgeSubtreeMin edgeSubtreeMinXorAgainstX edgeSubtreeSmallestGtX edgeSubtreeSmallestGteX edgeSubtreeXORApply isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeGetAll nodePathAssign nodePathCountGtX nodePathCountGteX nodePathCountInValRange nodePathCountLtX nodePathCountLteX nodePathCountOccurrences nodePathLargestLtX nodePathLargestLteX nodePathMax nodePathMaxXorAgainstX nodePathMin nodePathMinXorAgainstX nodePathSmallestGtX nodePathSmallestGteX nodePathXORApply nodeSubtreeAssign nodeSubtreeCountGtX nodeSubtreeCountGteX nodeSubtreeCountInValRange nodeSubtreeCountLtX nodeSubtreeCountLteX nodeSubtreeCountOccurrences nodeSubtreeKthSmallest nodeSubtreeLargestLtX nodeSubtreeLargestLteX nodeSubtreeMax nodeSubtreeMaxXorAgainstX nodeSubtreeMin nodeSubtreeMinXorAgainstX nodeSubtreeSmallestGtX nodeSubtreeSmallestGteX nodeSubtreeXORApply parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: sqrt-tries
 # @complexities:
 #   countAtDepthInSubtree: log(N)
 #   depth: 1
 #   edgeAssign: sqrt(N)*log(U)
 #   edgeGet: 1
+#   edgeGetAll: N
 #   edgePathAssign: sqrt(N)*log(U)*log(N)
 #   edgePathCountGtX: sqrt(N)*log(U)*log(N)
 #   edgePathCountGteX: sqrt(N)*log(U)*log(N)
@@ -51,6 +52,7 @@
 #   nextNodeOnPath: log(N)
 #   nodeAssign: sqrt(N)*log(U)
 #   nodeGet: 1
+#   nodeGetAll: N
 #   nodePathAssign: sqrt(N)*log(U)*log(N)
 #   nodePathCountGtX: sqrt(N)*log(U)*log(N)
 #   nodePathCountGteX: sqrt(N)*log(U)*log(N)
@@ -738,6 +740,14 @@ class Tree:
             self._bad("nodeAssign", node)
         self.nodeSeg.pointAssign(self.pos[node], x)
 
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(sqrt(n) * log U * log n) -- val = x for every node on the path a..b
     def nodePathAssign(self, a, b, x):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
@@ -1170,6 +1180,11 @@ class Tree:
     # O(sqrt(n) * log U) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     def edgeAssign(self, a, b, w):
         self.edgeSeg.pointAssign(self._edge("edgeAssign", a, b), w)
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(sqrt(n) * log U * log n) -- weight = w for every edge on the path a..b
     def edgePathAssign(self, a, b, w):

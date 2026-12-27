@@ -100,7 +100,7 @@ def cpp_lists(walk, size, first_node, pad=""):
 
 # ------------------------------------------------------------------------------------------------ seg tree of seg trees
 def seg_ops(aggs):
-    ops = ["pointGet", "pointAssign", "pointAdd", "pointChmax", "pointChmin"]
+    ops = ["pointGet", "getAll", "pointAssign", "pointAdd", "pointChmax", "pointChmin"]
     for k in aggs:
         ops += [AGGS[k].rect, AGGS[k].all]
         if k in ("min", "max", "sum"):
@@ -116,7 +116,9 @@ def seg_tree(aggs):
     ops = seg_ops(aggs)
     costs = {}
     for op in ops:
-        if op.endswith("All"):
+        if op == "getAll":
+            costs[op] = "N"
+        elif op.endswith("All"):
             costs[op] = "1"
         elif op == "pointGet":
             costs[op] = "log(N)"
@@ -228,6 +230,8 @@ def seg_tree(aggs):
     is_empty = "cur is None"
     py.append(f"    # O(log N) -- the value at (x, y){', None if it was never set' if mm else ''}; {POINT_RULE_PY}")
     py += ["    def pointGet(self, x, y):", '        return self.vals[self._index(x, y, "pointGet")]', ""]
+    py += ["    # O(N) -- every point given, as (x, y, value), sorted by x then y" + (" (value None if it was never set)" if mm else ""),
+           "    def getAll(self):", "        return [(x, y, v) for (x, y), v in zip(self.pts, self.vals)]", ""]
     upd = "O(log^2 N)" + (" gcds" if "gcd" in aggs else "")
     if_empty = "; an empty point becomes v" if mm else ""
     py += indent(wrap_comment(f"{upd} -- the point (x, y) becomes v (it may go down as well as up); {POINT_RULE_PY}", "#"))
@@ -329,6 +333,11 @@ def seg_tree(aggs):
     cpp += indent(wrap_comment(f"O(log N) -- the value at (x, y){', ' + rd_none + ' if it was never set' if mm else ''}; {POINT_RULE_CPP}", "//"))
     cpp += ["    T pointGet(ll x, ll y) const {", '        int i = indexOf(x, y, "pointGet");',
             f"        return isSet[i] ? vals[i] : {rd_none};" if mm else "        return vals[i];", "    }", ""]
+    cpp += ["    // O(N) -- every point given, as {x, y, value}, sorted by x then y" + (f" (value {rd_none} if it was never set)" if mm else ""),
+            "    vector<tuple<ll, ll, T>> getAll() const {", "        vector<tuple<ll, ll, T>> res;", "        res.reserve(pts.size());",
+            "        for (size_t i = 0; i < pts.size(); i++)",
+            f"            res.emplace_back(pts[i].first, pts[i].second, {'isSet[i] ? vals[i] : ' + rd_none if mm else 'vals[i]'});",
+            "        return res;", "    }", ""]
     cpp += indent(wrap_comment(f"{upd} -- the point (x, y) becomes v (it may go down as well as up); {POINT_RULE_CPP}", "//"))
     cpp += ["    void pointAssign(ll x, ll y, T v) {", '        int i = indexOf(x, y, "pointAssign");', "        vals[i] = v;"]
     if mm:
@@ -417,10 +426,10 @@ def bit_sum(aggs):
     A = [AGGS[k] for k in aggs]
     sym = {"sum": "+", "xor": "^"}
     words = " and ".join(a.word for a in A)
-    ops = ["pointGet", "pointAssign", "pointAdd", "pointChmax", "pointChmin"] + [x for a in A for x in (a.rect, a.all)]
+    ops = ["pointGet", "getAll", "pointAssign", "pointAdd", "pointChmax", "pointChmin"] + [x for a in A for x in (a.rect, a.all)]
     ops += [f"sum{n}" for n, _, _ in CORNERS] if "sum" in aggs else []
     costs = {op: "log^2(N)" for op in ops}
-    costs.update({"pointGet": "log(N)", **{a.all: "1" for a in A}})
+    costs.update({"pointGet": "log(N)", "getAll": "N", **{a.all: "1" for a in A}})
     memory = {"layout": "none", "node": " ".join(f"{a.arr}[1*N*log(N)]" for a in A),
               "other": "ys[1*N*log(N)] pts[2*N] vals[1*N] xs[1*N] off[1*N] cnt[1*N]",
               "note": "every point's y is listed in each of the O(log N) Fenwick x-nodes covering it; an x-node's own Fenwick tree is as long as its list"}
@@ -455,6 +464,8 @@ def bit_sum(aggs):
                       "        k &= k - 1", "    i &= i - 1", "return res"], 2) + [""]
     py.append(f"    # O(log N) -- the value at (x, y); {POINT_RULE_PY}")
     py += ["    def pointGet(self, x, y):", '        return self.vals[self._index(x, y, "pointGet")]', ""]
+    py += ["    # O(N) -- every point given, as (x, y, value), sorted by x then y",
+           "    def getAll(self):", "        return [(x, y, v) for (x, y), v in zip(self.pts, self.vals)]", ""]
     for name, text, lines in (
         ("pointAssign", "the point (x, y) becomes v", ["self._set(i, x, y, v)"]),
         ("pointAdd", "adds v to the point (x, y)", ["self._set(i, x, y, self.vals[i] + v)"]),
@@ -512,6 +523,10 @@ def bit_sum(aggs):
         cpp += ["    }", ""]
     cpp.append(f"    // O(log N) -- the value at (x, y); {POINT_RULE_CPP}")
     cpp += ["    T pointGet(ll x, ll y) const {", '        return vals[indexOf(x, y, "pointGet")];', "    }", ""]
+    cpp += ["    // O(N) -- every point given, as {x, y, value}, sorted by x then y",
+            "    vector<tuple<ll, ll, T>> getAll() const {", "        vector<tuple<ll, ll, T>> res;", "        res.reserve(pts.size());",
+            "        for (size_t i = 0; i < pts.size(); i++) res.emplace_back(pts[i].first, pts[i].second, vals[i]);",
+            "        return res;", "    }", ""]
     for name, text, body in (
         ("pointAssign", "the point (x, y) becomes v", "setPoint(i, x, y, v);"),
         ("pointAdd", "adds v to the point (x, y)", "setPoint(i, x, y, T(vals[i] + v));"),

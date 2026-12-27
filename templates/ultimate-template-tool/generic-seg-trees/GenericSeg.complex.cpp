@@ -97,6 +97,9 @@ struct Seg {
         return t[1];
     }
 
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(n - 1)}; O(N), where n pointGets cost N log N
+    vector<Node> getAll() { return vector<Node>(t.begin() + cap, t.begin() + cap + n); }
+
     // ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
     // Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
     // O(log N) calls to ok and combine.

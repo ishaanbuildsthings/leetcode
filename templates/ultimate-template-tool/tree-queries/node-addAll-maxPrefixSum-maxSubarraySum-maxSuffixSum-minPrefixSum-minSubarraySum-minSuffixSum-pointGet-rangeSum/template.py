@@ -1,0 +1,846 @@
+# Template by https://github.com/ishaanbuildsthings
+# https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-addAll-maxPrefixSum-maxSubarraySum-maxSuffixSum-minPrefixSum-minSubarraySum-minSuffixSum-pointGet-rangeSum/template.py
+# The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/addAll-maxPrefixSum-maxSubarraySum-maxSuffixSum-minPrefixSum-minSubarraySum-minSuffixSum-pointGet-rangeSum/template.py
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeGet nodeGetAll nodePathMaxPrefixSum nodePathMaxSubarraySum nodePathMaxSuffixSum nodePathMinPrefixSum nodePathMinSubarraySum nodePathMinSuffixSum nodePathSum nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @data-structure-type: hull-tree
+# @complexities:
+#   countAtDepthInSubtree: log(N)
+#   depth: 1
+#   isAncestor: 1
+#   isOnPath: log(N)
+#   kthAncestor: log(N)
+#   kthNodeOnPath: log(N)
+#   lca: log(N)
+#   lcaRootedAt: log(N)
+#   median: log(N)
+#   nextNodeOnPath: log(N)
+#   nodeGet: 1
+#   nodeGetAll: N
+#   nodePathMaxPrefixSum: log^3(N)
+#   nodePathMaxSubarraySum: log^3(N)
+#   nodePathMaxSuffixSum: log^3(N)
+#   nodePathMinPrefixSum: log^3(N)
+#   nodePathMinSubarraySum: log^3(N)
+#   nodePathMinSuffixSum: log^3(N)
+#   nodePathSum: log(N)
+#   nodeSubtreeSum: 1
+#   parent: 1
+#   parentRootedAt: log(N)
+#   pathIntersection: log(N)
+#   pathNodes: K+log(N)
+#   subtreeSize: 1
+#   subtreeSizeRootedAt: log(N)
+#   unweightedDist: log(N)
+#   unweightedDistBetweenPaths: log(N)
+#   unweightedDistToPath: log(N)
+#   build: N*log(N)
+# @memory:
+#   layout: pow2-iterative
+#   node: Q[1*N] maxPreJ[1*N*log(N)] maxSufJ[1*N*log(N)] maxBestK[1*N*log(N)] maxBestV[1*N*log(N)] maxSizes[6*N] minPreJ[1*N*log(N)] minSufJ[1*N*log(N)] minBestK[1*N*log(N)] minBestV[1*N*log(N)] minSizes[6*N]
+#   tags: none
+#   other: par[1*N] dep[1*N] sz[1*N] head[1*N] pos[1*N] order[1*N] depthPos[1*N] depthStart[1*N]
+#   note: Q: prefix sums as built; per side and level, every node's prefix / suffix hull points (as indices into Q) and subarray hull points (length, sum), plus per node the three hull sizes
+
+# @operations: addAll getAll maxPrefixSum maxSubarraySum maxSuffixSum minPrefixSum minSubarraySum minSuffixSum pointGet rangeSum sumAll
+# @data-structure-type: hull-tree
+# @complexities:
+#   addAll: 1
+#   getAll: N
+#   maxPrefixSum: log^2(N)
+#   maxSubarraySum: log^2(N)
+#   maxSuffixSum: log^2(N)
+#   minPrefixSum: log^2(N)
+#   minSubarraySum: log^2(N)
+#   minSuffixSum: log^2(N)
+#   pointGet: 1
+#   rangeSum: 1
+#   sumAll: 1
+#   build: N*log(N)
+# @memory:
+#   layout: pow2-iterative
+#   node: Q[1*N] maxPreJ[1*N*log(N)] maxSufJ[1*N*log(N)] maxBestK[1*N*log(N)] maxBestV[1*N*log(N)] maxSizes[6*N] minPreJ[1*N*log(N)] minSufJ[1*N*log(N)] minBestK[1*N*log(N)] minBestV[1*N*log(N)] minSizes[6*N]
+#   tags: none
+#   other: none
+#   note: Q: prefix sums as built; per side and level, every node's prefix / suffix hull points (as indices into Q) and subarray hull points (length, sum), plus per node the three hull sizes
+
+# Best subarray / prefix / suffix sum of any range with addAll (any sign): O(1) adds, O(log^2 N) queries.
+# Why: if every element gained t, a sum of length k gained t * k, so a node's best subarray sum is the max over k of
+# best[k] + t * k: the upper hull of the points (k, best[k]) answers that by binary search for any t. Every seg tree
+# node keeps that hull, built from its children: its best of each length is in the left child, in the right child, or a
+# suffix of the left plus a prefix of the right, and the hull of that last part is the Minkowski sum of the children's
+# suffix and prefix hulls. A prefix of a node ending at j is Q[j] - Q[start] (Q: prefix sums of the array you built
+# with), so its prefix hull is the hull of the points (j, Q[j]); the suffix hull uses (j, -Q[j]). A query splits l..r
+# into O(log N) nodes and asks each one's hulls. Node x at level s keeps its hulls in level s's lists, from index
+# (its first index). The min side keeps every sum negated, so it takes maxes too. Values: any numbers (Python ints never
+# overflow).
+
+
+class SubarraySumHullTree:
+    __slots__ = ("n", "size", "log", "Q", "t", "sides")
+
+    # O(N log N)
+    def __init__(self, arr):
+        n = self.n = len(arr)
+        size, log = 1, 0
+        while size < n:
+            size *= 2
+            log += 1
+        self.size, self.log = size, log
+        self.Q = Q = [0] * (n + 1)  # Q[j] = arr[0] + ... + arr[j - 1]
+        for i, v in enumerate(arr):
+            Q[i + 1] = Q[i] + v
+        self.t = 0  # the total of every addAll so far
+        self.sides = [self._side(1), self._side(-1)]  # the max side, then the min side (kept negated)
+        for side in self.sides:
+            self._build(side)
+
+    def _side(self, sg):
+        # (sg, preJ, sufJ, bestK, bestV, preC, sufC, bestC): per level the hull points, per node counts
+        L, n, nodes = self.log + 1, self.n, 2 * self.size
+        return (sg, [[0] * n for _ in range(L)], [[0] * n for _ in range(L)], [[0] * n for _ in range(L)],
+                [[0] * n for _ in range(L)], [0] * nodes, [0] * nodes, [0] * nodes)
+
+    @staticmethod
+    def _hull(pts):  # the upper hull of points (k, v) sorted by k (for equal k, the last one counts)
+        h = []
+        for k, v in pts:
+            if h and h[-1][0] == k:
+                h.pop()
+            while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (v - h[-2][1]) - (h[-1][1] - h[-2][1]) * (k - h[-2][0]) >= 0:
+                h.pop()
+            h.append((k, v))
+        return h
+
+    @staticmethod
+    def _mink(P, Q):  # the Minkowski sum of two upper hulls: take the steeper next edge of the two each step
+        i = j = 0
+        out = [(P[0][0] + Q[0][0], P[0][1] + Q[0][1])]
+        while i < len(P) - 1 or j < len(Q) - 1:
+            if j == len(Q) - 1 or i < len(P) - 1 and \
+                    (P[i + 1][1] - P[i][1]) * (Q[j + 1][0] - Q[j][0]) >= (Q[j + 1][1] - Q[j][1]) * (P[i + 1][0]
+                        - P[i][0]):
+                i += 1
+            else:
+                j += 1
+            out.append((P[i][0] + Q[j][0], P[i][1] + Q[j][1]))
+        return out
+
+    def _hullJ(self, lo, hi, w):  # the upper hull of the points (j, w * Q[j]) for lo <= j <= hi, as a list of j
+        Q, h = self.Q, []
+        for j in range(lo, hi + 1):
+            while len(h) >= 2 and (h[-1] - h[-2]) * (w * Q[j] - w * Q[h[-2]]) - (w * Q[h[-1]] - w * Q[h[-2]]) * (j
+                - h[-2]) >= 0:
+                h.pop()
+            h.append(j)
+        return h
+
+    def _build(self, side):
+        sg, preJ, sufJ, bestK, bestV, preC, sufC, bestC = side
+        size, n, Q = self.size, self.n, self.Q
+        hull, mink = self._hull, self._mink
+        for s in range(self.log + 1):
+            for x in range(size >> s, (2 * size) >> s):
+                st = (x << s) - size
+                if st >= n:
+                    continue
+                en = min(st + (1 << s), n) - 1
+                p = self._hullJ(st + 1, en + 1, sg)  # prefixes st..j-1: Q[j] - Q[st]
+                q = self._hullJ(st, en, -sg)  # suffixes j..en: Q[en + 1] - Q[j]
+                preJ[s][st:st + len(p)], preC[x] = p, len(p)
+                sufJ[s][st:st + len(q)], sufC[x] = q, len(q)
+                if s == 0:
+                    best = [(1, sg * (Q[st + 1] - Q[st]))]
+                elif st + (1 << (s - 1)) >= n:  # nothing on the right: the left child's hull
+                    c = bestC[2 * x]
+                    best = list(zip(bestK[s - 1][st:st + c], bestV[s - 1][st:st + c]))
+                else:  # the left child's, the right child's, and (a suffix of the left) + (a prefix of the right)
+                    m, c = st + (1 << (s - 1)), bestC[2 * x]
+                    left = list(zip(bestK[s - 1][st:st + c], bestV[s - 1][st:st + c]))
+                    c = bestC[2 * x + 1]
+                    right = list(zip(bestK[s - 1][m:m + c], bestV[s - 1][m:m + c]))
+                    sJ = sufJ[s - 1][st:st + sufC[2 * x]]
+                    sufs = [(m - j, sg * (Q[m] - Q[j])) for j in reversed(sJ)]  # by length, shortest first
+                    pJ = preJ[s - 1][m:m + preC[2 * x + 1]]
+                    pres = [(j - m, sg * (Q[j] - Q[m])) for j in pJ]
+                    best = hull(sorted(left + right + mink(sufs, pres)))
+                bestK[s][st:st + len(best)] = [k for k, _ in best]
+                bestV[s][st:st + len(best)] = [v for _, v in best]
+                bestC[x] = len(best)
+
+    def _peakJ(self, J, lo, hi, w, u):  # max of w * Q[j] + u * j over the hull points J[lo..hi]
+        Q = self.Q
+        while lo < hi:  # along the hull the value gets better, then stops: find where
+            m = (lo + hi) // 2
+            i, j = J[m], J[m + 1]
+            if w * (Q[j] - Q[i]) + u * (j - i) > 0:
+                lo = m + 1
+            else:
+                hi = m
+        j = J[lo]
+        return w * Q[j] + u * j
+
+    def _node(self, x, s, side):  # node x's (total, best prefix, best suffix, best subarray on this side), now
+        sg, preJ, sufJ, bestK, bestV, preC, sufC, bestC = side
+        Q, t = self.Q, self.t
+        st = (x << s) - self.size
+        en = st + (1 << s) - 1
+        u = sg * t
+        pre = self._peakJ(preJ[s], st, st + preC[x] - 1, sg, u) - sg * Q[st] - u * st
+        suf = sg * Q[en + 1] + u * (en + 1) + self._peakJ(sufJ[s], st, st + sufC[x] - 1, -sg, -u)
+        K, V = bestK[s], bestV[s]
+        lo, hi = st, st + bestC[x] - 1
+        while lo < hi:
+            m = (lo + hi) // 2
+            if V[m + 1] - V[m] + u * (K[m + 1] - K[m]) > 0:
+                lo = m + 1
+            else:
+                hi = m
+        return Q[en + 1] - Q[st] + t * (en + 1 - st), pre, suf, V[lo] + u * K[lo]
+
+    def _query(self, l, r, side, k):  # best prefix (k 1), suffix (2) or subarray (3) sum of l..r on this side
+        sg, size = side[0], self.size
+        left, right = [], []
+        lo, hi, s = l + size, r + size + 1, 0
+        while lo < hi:  # the O(log N) nodes covering l..r, left to right
+            if lo & 1:
+                left.append((lo, s))
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                right.append((hi, s))
+            lo, hi, s = lo >> 1, hi >> 1, s + 1
+        res = None
+        for x, s in left + right[::-1]:
+            g = self._node(x, s, side)
+            res = g if res is None else (res[0] + g[0], max(res[1], sg * res[0] + g[1]), max(g[2], sg * g[0] + res[2]),
+                                         max(res[3], g[3], res[2] + g[1]))
+        return res[k]
+
+    # O(1) -- a[i] += v for every i (any sign)
+    def addAll(self, v):
+        self.t += v
+
+    # O(1) -- a[i]; needs 0 <= i < n, else IndexError
+    def pointGet(self, i):
+        if not 0 <= i < self.n:
+            raise IndexError(f"pointGet: needs 0 <= i < n, got i = {i}, n = {self.n}")
+        return self.Q[i + 1] - self.Q[i] + self.t
+
+    # O(1) -- a[l] + ... + a[r]; needs 0 <= l <= r < n, else IndexError
+    def rangeSum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rangeSum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self.Q[r + 1] - self.Q[l] + self.t * (r - l + 1)
+
+    # O(1) -- a[0] + ... + a[n - 1]
+    def sumAll(self):
+        return self.Q[self.n] + self.t * self.n
+
+    # O(log^2 N) -- max sum of a non-empty subarray of a[l..r]; needs 0 <= l <= r < n, else IndexError
+    def maxSubarraySum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"maxSubarraySum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self._query(l, r, self.sides[0], 3)
+
+    # O(log^2 N) -- max of a[l] + ... + a[i] over l <= i <= r; needs 0 <= l <= r < n, else IndexError
+    def maxPrefixSum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"maxPrefixSum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self._query(l, r, self.sides[0], 1)
+
+    # O(log^2 N) -- max of a[i] + ... + a[r] over l <= i <= r; needs 0 <= l <= r < n, else IndexError
+    def maxSuffixSum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"maxSuffixSum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self._query(l, r, self.sides[0], 2)
+
+    # O(log^2 N) -- min sum of a non-empty subarray of a[l..r]; needs 0 <= l <= r < n, else IndexError
+    def minSubarraySum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"minSubarraySum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return -self._query(l, r, self.sides[-1], 3)
+
+    # O(log^2 N) -- min of a[l] + ... + a[i] over l <= i <= r; needs 0 <= l <= r < n, else IndexError
+    def minPrefixSum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"minPrefixSum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return -self._query(l, r, self.sides[-1], 1)
+
+    # O(log^2 N) -- min of a[i] + ... + a[r] over l <= i <= r; needs 0 <= l <= r < n, else IndexError
+    def minSuffixSum(self, l, r):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"minSuffixSum: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return -self._query(l, r, self.sides[-1], 2)
+
+    # O(N) -- the whole array as it is now
+    def getAll(self):
+        return [self.Q[i + 1] - self.Q[i] + self.t for i in range(self.n)]
+
+
+from bisect import bisect_left
+
+
+# tree = Tree(edges, root, vals)
+#
+# edges: the tree's n - 1 edges. Whether nodes are 0..n-1 or 1..n is detected automatically from the edge list
+#        (smallest label is 0 -> 0..n-1, otherwise 1..n; with no edges, from root)
+#   [(a, b), ...]        e.g. [(0, 1), (1, 2)]
+#   [(a, b, w), ...]     also accepted: the weights are ignored here
+# root: the root node (required), e.g. 0 or 1.
+# vals: the node values, vals[node] is node's value
+#   nodes 0..n-1: length n        e.g. n = 3: [10, 20, 30]         node 0 -> 10
+#   nodes 1..n:   length n + 1    e.g. n = 3: [0, 10, 20, 30]      vals[0] is ignored, node 1 -> 10
+#
+#   Tree([(0, 1), (1, 2)], 0, [10, 20, 30])       # nodes 0..2, rooted at 0
+#   Tree([(1, 2), (2, 3)], 1, [0, 10, 20, 30])    # nodes 1..3, rooted at 1
+#
+# Nodes go in and come out with your labels, and -1 means "no such node". A label that is not in the tree raises
+# IndexError. A path a..b includes both a and b. Nothing recurses, so a 10^6-node chain is fine.
+#
+# How it works: one heavy-light pass gives every node a position, so that each heavy chain and each subtree is one
+# stretch of positions (pos[node] .. pos[node] + sz[node] - 1). The values sit in the range structure above
+# (SubarraySumHullTree) in position order: a subtree is one range of it, and a path a..b is O(log n) ranges, one per
+# chain it crosses.
+class Tree:
+    # O(n * log n) -- builds the layout and the range structure; raises ValueError when the edges are not one tree on
+    # nodes 0..n-1 or 1..n, or vals has the wrong length
+    def __init__(self, edges, root, vals):
+        n = len(edges) + 1
+        lo = float("inf")
+        for e in edges:
+            if len(e) != 2 and len(e) != 3:
+                raise ValueError(f"Tree: every edge needs 2 or 3 numbers, (a, b) or (a, b, w), got {e}")
+            if e[0] < lo:
+                lo = e[0]
+            if e[1] < lo:
+                lo = e[1]
+        if not edges:
+            lo = root
+        if lo != 0 and lo != 1:
+            raise ValueError(f"Tree: nodes must be labeled 0..n-1 or 1..n, but the smallest label is {lo}")
+        hi = lo + n - 1
+        if not lo <= root <= hi:
+            raise ValueError(f"Tree: root must be one of the nodes {lo}..{hi}, got {root}")
+        adj = [[] for _ in range(hi + 1)]
+        for e in edges:
+            a, b = e[0], e[1]
+            if a > hi or b > hi:
+                raise ValueError(f"Tree: {n - 1} edges means the nodes are {lo}..{hi}, got the edge ({a}, {b})")
+            adj[a].append(b)
+            adj[b].append(a)
+
+        # parents and depths, top down (par is -2 until a node is reached)
+        par = [-2] * (hi + 1)
+        dep = [0] * (hi + 1)
+        par[root] = -1
+        bfs = [root]
+        for v in bfs:
+            d = dep[v] + 1
+            for u in adj[v]:
+                if par[u] == -2:
+                    par[u] = v
+                    dep[u] = d
+                    bfs.append(u)
+        if len(bfs) != n:
+            raise ValueError("Tree: the edges do not form one tree (some node cannot be reached from root)")
+
+        # subtree sizes bottom up, then each node's heavy child (the one with the biggest subtree)
+        sz = [1] * (hi + 1)
+        for i in range(n - 1, 0, -1):
+            v = bfs[i]
+            sz[par[v]] += sz[v]
+        heavy = [-1] * (hi + 1)
+        for i in range(1, n):
+            v = bfs[i]
+            p = par[v]
+            if heavy[p] == -1 or sz[v] > sz[heavy[p]]:
+                heavy[p] = v
+
+        # positions: a preorder that always steps into the heavy child first, so a heavy chain is one stretch
+        head = [0] * (hi + 1)  # the top node of each node's chain
+        pos = [0] * (hi + 1)
+        order = [0] * n  # order[pos[v]] = v
+        head[root] = root
+        stack = [root]
+        t = 0
+        while stack:
+            v = stack.pop()
+            pos[v] = t
+            order[t] = v
+            t += 1
+            h = heavy[v]
+            p = par[v]
+            for u in adj[v]:
+                if u != p and u != h:
+                    head[u] = u
+                    stack.append(u)
+            if h != -1:  # pushed last, so it is popped next
+                head[h] = head[v]
+                stack.append(h)
+
+        # depthPos[depthStart[d] : depthStart[d + 1]] = the positions of the nodes at depth d, increasing
+        maxDep = dep[bfs[-1]]
+        depthStart = [0] * (maxDep + 2)
+        for v in bfs:
+            depthStart[dep[v] + 1] += 1
+        for d in range(maxDep + 1):
+            depthStart[d + 1] += depthStart[d]
+        at = depthStart[:]
+        depthPos = [0] * n
+        for i in range(n):
+            d = dep[order[i]]
+            depthPos[at[d]] = i
+            at[d] += 1
+
+        self.n, self.lo, self.hi, self.root = n, lo, hi, root
+        self.par, self.dep, self.sz, self.head, self.pos, self.order = par, dep, sz, head, pos, order
+        self.depthStart, self.depthPos = depthStart, depthPos
+        if len(vals) != hi + 1:
+            raise ValueError(f"Tree: vals[node] is node's value, so nodes {lo}..{hi} need len(vals) = {hi + 1}"
+                             f"{' (vals[0] is ignored)' if lo else ''}, got {len(vals)}")
+        self.seg = SubarraySumHullTree([vals[v] for v in order])  # the values, in position order
+
+    # O(1) -- val(node)
+    def nodeGet(self, node):
+        if not self.lo <= node <= self.hi:
+            self._bad("nodeGet", node)
+        return self.seg.pointGet(self.pos[node])
+
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
+    # O(log n) -- sum of the node values on the path a..b
+    def nodePathSum(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodePathSum", a, b)
+        head, par, dep, pos, query = self.head, self.par, self.dep, self.pos, self.seg.rangeSum
+        res = 0
+        while head[a] != head[b]:
+            if dep[head[a]] < dep[head[b]]:
+                a, b = b, a
+            res += query(pos[head[a]], pos[a])
+            a = par[head[a]]
+        l, r = pos[a], pos[b]
+        if l > r:
+            l, r = r, l
+        res += query(l, r)
+        return res
+
+    # O(log^3 n) -- max sum of a non-empty stretch of the path a..b
+    def nodePathMaxSubarraySum(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodePathMaxSubarraySum", a, b)
+        head, par, dep, pos, seg = self.head, self.par, self.dep, self.pos, self.seg
+        total, starting, ending, inside = seg.rangeSum, seg.maxPrefixSum, seg.maxSuffixSum, seg.maxSubarraySum
+        best = tail = float("-inf")  # the best stretch so far; the best one ending at the last node walked
+        downs = []  # the chain pieces on b's side, bottom first (walked last, top first)
+        while head[a] != head[b]:
+            if dep[head[a]] >= dep[head[b]]:
+                l, r = pos[head[a]], pos[a]
+                s, inner = total(l, r), inside(l, r)
+                if inner > best:
+                    best = inner
+                v = tail + ending(l, r)
+                if v > best:
+                    best = v
+                v = starting(l, r)
+                tail = v if v > tail + s else tail + s
+                a = par[head[a]]
+            else:
+                downs.append(b)
+                b = par[head[b]]
+        if pos[a] >= pos[b]:  # the piece holding the lca: b is the top
+            l, r = pos[b], pos[a]
+            s, inner = total(l, r), inside(l, r)
+            if inner > best:
+                best = inner
+            v = tail + ending(l, r)
+            if v > best:
+                best = v
+            v = starting(l, r)
+            tail = v if v > tail + s else tail + s
+        else:
+            l, r = pos[a], pos[b]
+            s, inner = total(l, r), inside(l, r)
+            if inner > best:
+                best = inner
+            v = tail + starting(l, r)
+            if v > best:
+                best = v
+            v = ending(l, r)
+            tail = v if v > tail + s else tail + s
+        for d in reversed(downs):
+            l, r = pos[head[d]], pos[d]
+            s, inner = total(l, r), inside(l, r)
+            if inner > best:
+                best = inner
+            v = tail + starting(l, r)
+            if v > best:
+                best = v
+            v = ending(l, r)
+            tail = v if v > tail + s else tail + s
+        return best
+
+    # O(log^3 n) -- min sum of a non-empty stretch of the path a..b
+    def nodePathMinSubarraySum(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodePathMinSubarraySum", a, b)
+        head, par, dep, pos, seg = self.head, self.par, self.dep, self.pos, self.seg
+        total, starting, ending, inside = seg.rangeSum, seg.minPrefixSum, seg.minSuffixSum, seg.minSubarraySum
+        best = tail = float("inf")  # the best stretch so far; the best one ending at the last node walked
+        downs = []  # the chain pieces on b's side, bottom first (walked last, top first)
+        while head[a] != head[b]:
+            if dep[head[a]] >= dep[head[b]]:
+                l, r = pos[head[a]], pos[a]
+                s, inner = total(l, r), inside(l, r)
+                if inner < best:
+                    best = inner
+                v = tail + ending(l, r)
+                if v < best:
+                    best = v
+                v = starting(l, r)
+                tail = v if v < tail + s else tail + s
+                a = par[head[a]]
+            else:
+                downs.append(b)
+                b = par[head[b]]
+        if pos[a] >= pos[b]:  # the piece holding the lca: b is the top
+            l, r = pos[b], pos[a]
+            s, inner = total(l, r), inside(l, r)
+            if inner < best:
+                best = inner
+            v = tail + ending(l, r)
+            if v < best:
+                best = v
+            v = starting(l, r)
+            tail = v if v < tail + s else tail + s
+        else:
+            l, r = pos[a], pos[b]
+            s, inner = total(l, r), inside(l, r)
+            if inner < best:
+                best = inner
+            v = tail + starting(l, r)
+            if v < best:
+                best = v
+            v = ending(l, r)
+            tail = v if v < tail + s else tail + s
+        for d in reversed(downs):
+            l, r = pos[head[d]], pos[d]
+            s, inner = total(l, r), inside(l, r)
+            if inner < best:
+                best = inner
+            v = tail + starting(l, r)
+            if v < best:
+                best = v
+            v = ending(l, r)
+            tail = v if v < tail + s else tail + s
+        return best
+
+    def _maxPrefixSum(self, a, b):
+        head, par, dep, pos = self.head, self.par, self.dep, self.pos
+        starting, ending, total = self.seg.maxPrefixSum, self.seg.maxSuffixSum, self.seg.rangeSum
+        run, best = 0, float("-inf")  # the sum of the pieces already walked; the best prefix so far
+        downs = []  # the chain pieces on b's side, bottom first (walked last, top first)
+        while head[a] != head[b]:
+            if dep[head[a]] >= dep[head[b]]:
+                l, r = pos[head[a]], pos[a]
+                v = run + ending(l, r)
+                if v > best:
+                    best = v
+                run += total(l, r)
+                a = par[head[a]]
+            else:
+                downs.append(b)
+                b = par[head[b]]
+        if pos[a] >= pos[b]:  # the piece holding the lca: b is the top
+            l, r = pos[b], pos[a]
+            v = run + ending(l, r)
+            if v > best:
+                best = v
+            run += total(l, r)
+        else:
+            l, r = pos[a], pos[b]
+            v = run + starting(l, r)
+            if v > best:
+                best = v
+            run += total(l, r)
+        for d in reversed(downs):
+            l, r = pos[head[d]], pos[d]
+            v = run + starting(l, r)
+            if v > best:
+                best = v
+            run += total(l, r)
+        return best
+
+    # O(log^3 n) -- max sum of a prefix of the path a -> b (a stretch starting at a)
+    def nodePathMaxPrefixSum(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodePathMaxPrefixSum", a, b)
+        return self._maxPrefixSum(a, b)
+
+    # O(log^3 n) -- max sum of a suffix of the path a -> b (a stretch ending at b)
+    def nodePathMaxSuffixSum(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodePathMaxSuffixSum", a, b)
+        return self._maxPrefixSum(b, a)
+
+    def _minPrefixSum(self, a, b):
+        head, par, dep, pos = self.head, self.par, self.dep, self.pos
+        starting, ending, total = self.seg.minPrefixSum, self.seg.minSuffixSum, self.seg.rangeSum
+        run, best = 0, float("inf")  # the sum of the pieces already walked; the best prefix so far
+        downs = []  # the chain pieces on b's side, bottom first (walked last, top first)
+        while head[a] != head[b]:
+            if dep[head[a]] >= dep[head[b]]:
+                l, r = pos[head[a]], pos[a]
+                v = run + ending(l, r)
+                if v < best:
+                    best = v
+                run += total(l, r)
+                a = par[head[a]]
+            else:
+                downs.append(b)
+                b = par[head[b]]
+        if pos[a] >= pos[b]:  # the piece holding the lca: b is the top
+            l, r = pos[b], pos[a]
+            v = run + ending(l, r)
+            if v < best:
+                best = v
+            run += total(l, r)
+        else:
+            l, r = pos[a], pos[b]
+            v = run + starting(l, r)
+            if v < best:
+                best = v
+            run += total(l, r)
+        for d in reversed(downs):
+            l, r = pos[head[d]], pos[d]
+            v = run + starting(l, r)
+            if v < best:
+                best = v
+            run += total(l, r)
+        return best
+
+    # O(log^3 n) -- min sum of a prefix of the path a -> b (a stretch starting at a)
+    def nodePathMinPrefixSum(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodePathMinPrefixSum", a, b)
+        return self._minPrefixSum(a, b)
+
+    # O(log^3 n) -- min sum of a suffix of the path a -> b (a stretch ending at b)
+    def nodePathMinSuffixSum(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodePathMinSuffixSum", a, b)
+        return self._minPrefixSum(b, a)
+
+    # O(1) -- sum of the node values in node's subtree
+    def nodeSubtreeSum(self, node):
+        if not self.lo <= node <= self.hi:
+            self._bad("nodeSubtreeSum", node)
+        l = self.pos[node]
+        return self.seg.rangeSum(l, l + self.sz[node] - 1)
+
+    def _bad(self, name, *nodes):
+        raise IndexError(f"{name}: needs {self.lo} <= node <= {self.hi}, got {', '.join(map(str, nodes))}")
+
+    def _lca(self, a, b):
+        head, par, dep = self.head, self.par, self.dep
+        while head[a] != head[b]:
+            if dep[head[a]] > dep[head[b]]:
+                a = par[head[a]]
+            else:
+                b = par[head[b]]
+        return a if dep[a] < dep[b] else b
+
+    # the node k steps above node (k <= its depth): a whole chain at a time
+    def _kth(self, node, k):
+        head, pos, par = self.head, self.pos, self.par
+        while True:
+            h = head[node]
+            d = pos[node] - pos[h]
+            if k <= d:
+                return self.order[pos[node] - k]
+            k -= d + 1
+            node = par[h]
+
+    def _dist(self, a, b):
+        dep = self.dep
+        return dep[a] + dep[b] - 2 * dep[self._lca(a, b)]
+
+    # of the three pairwise lcas two are equal and the third, the deeper one, is the median
+    def _median(self, a, b, c):
+        dep = self.dep
+        x, y, z = self._lca(a, b), self._lca(a, c), self._lca(b, c)
+        if dep[y] > dep[x]:
+            x = y
+        return z if dep[z] > dep[x] else x
+
+    def _isAncestor(self, a, b):
+        return self.pos[a] <= self.pos[b] < self.pos[a] + self.sz[a]
+
+    def _onPath(self, a, b, node):
+        return self._isAncestor(self._lca(a, b), node) and (self._isAncestor(node, a) or self._isAncestor(node, b))
+
+    # the neighbor of a on the way to b (a != b): the child holding b when b is below a, else a's parent
+    def _next(self, a, b):
+        if self._isAncestor(a, b):
+            return self._kth(b, self.dep[b] - self.dep[a] - 1)
+        return self.par[a]
+
+    # O(log n) -- lowest common ancestor of a and b
+    def lca(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("lca", a, b)
+        return self._lca(a, b)
+
+    # O(log n) -- number of edges on the path a..b
+    def unweightedDist(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("unweightedDist", a, b)
+        return self.dep[a] + self.dep[b] - 2 * self.dep[self._lca(a, b)]
+
+    # O(1) -- edges from the root to node (the root is depth 0)
+    def depth(self, node):
+        if not self.lo <= node <= self.hi:
+            self._bad("depth", node)
+        return self.dep[node]
+
+    # O(1) -- node's parent (-1 for the root)
+    def parent(self, node):
+        if not self.lo <= node <= self.hi:
+            self._bad("parent", node)
+        return self.par[node]
+
+    # O(log n) -- the node k steps above node (k = 0 is node itself; -1 if that is past the root); needs k >= 0
+    def kthAncestor(self, node, k):
+        if not self.lo <= node <= self.hi:
+            self._bad("kthAncestor", node)
+        if k < 0:
+            raise IndexError(f"kthAncestor: needs k >= 0, got {k}")
+        return self._kth(node, k) if k <= self.dep[node] else -1
+
+    # O(1) -- is a an ancestor of b? (True when a == b)
+    def isAncestor(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("isAncestor", a, b)
+        return self.pos[a] <= self.pos[b] < self.pos[a] + self.sz[a]
+
+    # O(1) -- number of nodes in node's subtree (node included)
+    def subtreeSize(self, node):
+        if not self.lo <= node <= self.hi:
+            self._bad("subtreeSize", node)
+        return self.sz[node]
+
+    # O(log n) -- number of nodes in node's subtree at depth d (the root is depth 0); 0 when there are none
+    def countAtDepthInSubtree(self, node, d):
+        if not self.lo <= node <= self.hi:
+            self._bad("countAtDepthInSubtree", node)
+        if d < 0 or d + 1 >= len(self.depthStart):
+            return 0
+        s, e = self.depthStart[d], self.depthStart[d + 1]
+        l = self.pos[node]
+        return bisect_left(self.depthPos, l + self.sz[node], s, e) - bisect_left(self.depthPos, l, s, e)
+
+    # O(log n) -- lca of a and b if the tree were rooted at r instead
+    def lcaRootedAt(self, r, a, b):
+        if not (self.lo <= r <= self.hi and self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("lcaRootedAt", r, a, b)
+        return self._median(a, b, r)
+
+    # O(log n) -- node's parent if the tree were rooted at r (-1 when node == r)
+    def parentRootedAt(self, r, node):
+        if not (self.lo <= r <= self.hi and self.lo <= node <= self.hi):
+            self._bad("parentRootedAt", r, node)
+        return -1 if node == r else self._next(node, r)
+
+    # O(log n) -- size of node's subtree if the tree were rooted at r
+    def subtreeSizeRootedAt(self, r, node):
+        if not (self.lo <= r <= self.hi and self.lo <= node <= self.hi):
+            self._bad("subtreeSizeRootedAt", r, node)
+        if node == r:
+            return self.n
+        if self._isAncestor(node, r):  # r hangs below node: everything but the child holding r
+            return self.n - self.sz[self._kth(r, self.dep[r] - self.dep[node] - 1)]
+        return self.sz[node]
+
+    # O(log n) -- the kth node walking a -> b (k = 0 is a, k = unweightedDist(a, b) is b; -1 if k is past b); needs
+    # k >= 0
+    def kthNodeOnPath(self, a, b, k):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("kthNodeOnPath", a, b)
+        if k < 0:
+            raise IndexError(f"kthNodeOnPath: needs k >= 0, got {k}")
+        dep = self.dep
+        c = self._lca(a, b)
+        up = dep[a] - dep[c]
+        total = up + dep[b] - dep[c]
+        if k > total:
+            return -1
+        return self._kth(a, k) if k <= up else self._kth(b, total - k)
+
+    # O(log n) -- the neighbor of a one step toward b (-1 if a == b)
+    def nextNodeOnPath(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nextNodeOnPath", a, b)
+        return -1 if a == b else self._next(a, b)
+
+    # O(log n) -- does the path a..b pass through node? (a and b count)
+    def isOnPath(self, a, b, node):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi and self.lo <= node <= self.hi):
+            self._bad("isOnPath", a, b, node)
+        return self._onPath(a, b, node)
+
+    # O(log n) -- fewest edges from node to any node on the path a..b (0 if node is on it)
+    def unweightedDistToPath(self, a, b, node):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi and self.lo <= node <= self.hi):
+            self._bad("unweightedDistToPath", a, b, node)
+        return self._dist(node, self._median(a, b, node))
+
+    # O(log n) -- fewest edges between any node on path a..b and any node on path c..d (0 if they share a node)
+    def unweightedDistBetweenPaths(self, a, b, c, d):
+        lo, hi = self.lo, self.hi
+        if not (lo <= a <= hi and lo <= b <= hi and lo <= c <= hi and lo <= d <= hi):
+            self._bad("unweightedDistBetweenPaths", a, b, c, d)
+        p = self._median(a, b, c)  # where c's side meets the path a..b
+        if p != self._median(a, b, d):
+            return 0  # c and d meet it at different nodes, so c..d runs along it
+        return self._dist(p, self._median(c, d, p))
+
+    # O(log n) -- the one node that lies on all three paths between a, b and c
+    def median(self, a, b, c):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi and self.lo <= c <= self.hi):
+            self._bad("median", a, b, c)
+        return self._median(a, b, c)
+
+    # O(log n) -- the shared part of paths a..b and c..d as its two end nodes (p, q), p first walking a -> b; p == q
+    # if they share one node; (-1, -1) if they share none
+    def pathIntersection(self, a, b, c, d):
+        lo, hi = self.lo, self.hi
+        if not (lo <= a <= hi and lo <= b <= hi and lo <= c <= hi and lo <= d <= hi):
+            self._bad("pathIntersection", a, b, c, d)
+        p, q = self._median(a, b, c), self._median(a, b, d)  # where c's side and d's side meet the path a..b
+        if p == q:
+            return (p, p) if self._onPath(c, d, p) else (-1, -1)
+        return (p, q) if self._dist(a, p) < self._dist(a, q) else (q, p)
+
+    # O(K + log n) -- every node on the path a..b, in order from a (K = how many)
+    def pathNodes(self, a, b):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("pathNodes", a, b)
+        par = self.par
+        c = self._lca(a, b)
+        out = []
+        while a != c:
+            out.append(a)
+            a = par[a]
+        out.append(c)
+        tail = []
+        while b != c:
+            tail.append(b)
+            b = par[b]
+        tail.reverse()
+        return out + tail

@@ -2,13 +2,14 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-seg-tree-min-max-gcd-and-or/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: andAll gcdAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte minAll minGteGte minGteLte minLteGte minLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectGcd rectMax rectMin rectOr
+// @operations: andAll gcdAll getAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte minAll minGteGte minGteLte minLteGte minLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectGcd rectMax rectMin rectOr
 // @data-structure-type: seg-tree
 // @input: grid
 // @empty-cells: yes
 // @complexities:
 //   andAll: 1
 //   gcdAll: 1
+//   getAll: R*C
 //   maxAll: 1
 //   maxGteGte: log(R)*log(C)
 //   maxGteLte: log(R)*log(C)
@@ -171,6 +172,13 @@ struct SegTree2D {
     LEETCODE_NO_SANITIZE T pointGet(int r, int c) const {
         if (r < 0 || r >= R || c < 0 || c >= C) throw out_of_range("pointGet: needs 0 <= r < R and 0 <= c < C");
         return T(mx[(r + R) * W + c + C]);
+    }
+
+    // O(R * C) -- the whole grid, R rows of C values, NO_MAX for an empty cell
+    vector<vector<T>> getAll() const {
+        vector<vector<T>> res(R, vector<T>(C));
+        for (int r = 0; r < R; r++) for (int c = 0; c < C; c++) res[r][c] = T(mx[(r + R) * W + c + C]);
+        return res;
     }
 
     // O(log R * log C) gcds -- the cell at (r, c) becomes v (it may go down as well as up); needs 0 <= r < R and 0 <= c

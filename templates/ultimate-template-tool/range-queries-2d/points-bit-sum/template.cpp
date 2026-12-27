@@ -2,10 +2,11 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/points-bit-sum/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: pointAdd pointAssign pointChmax pointChmin pointGet rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
+// @operations: getAll pointAdd pointAssign pointChmax pointChmin pointGet rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
 // @data-structure-type: BIT
 // @input: points
 // @complexities:
+//   getAll: N
 //   pointAdd: log^2(N)
 //   pointAssign: log^2(N)
 //   pointChmax: log^2(N)
@@ -175,6 +176,14 @@ struct PointsFenwick2D {
     // O(log N) -- the value at (x, y); needs (x, y) to be one of the points given, else throws out_of_range
     LEETCODE_NO_SANITIZE T pointGet(ll x, ll y) const {
         return vals[indexOf(x, y, "pointGet")];
+    }
+
+    // O(N) -- every point given, as {x, y, value}, sorted by x then y
+    vector<tuple<ll, ll, T>> getAll() const {
+        vector<tuple<ll, ll, T>> res;
+        res.reserve(pts.size());
+        for (size_t i = 0; i < pts.size(); i++) res.emplace_back(pts[i].first, pts[i].second, vals[i]);
+        return res;
     }
 
     // O(log^2 N) -- the point (x, y) becomes v; needs (x, y) to be one of the points given, else throws out_of_range

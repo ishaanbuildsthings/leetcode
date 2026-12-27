@@ -1,13 +1,14 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/fast.cpp
-// @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeNearestAncestorEqX edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeNearestAncestorEqX nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodeSubtreeCountOccurrences parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeGetAll edgeNearestAncestorEqX edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeGetAll nodeNearestAncestorEqX nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodeSubtreeCountOccurrences parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: position-trees
 // @complexities:
 //   countAtDepthInSubtree: log(N)
 //   depth: 1
 //   edgeAssign: log(N) amortized
 //   edgeGet: log(N)
+//   edgeGetAll: N*log(N)
 //   edgeNearestAncestorEqX: log^2(N)
 //   edgePathCountOccurrences: log^2(N)
 //   edgePathFirstEqX: log^2(N)
@@ -23,6 +24,7 @@
 //   nextNodeOnPath: log(N)
 //   nodeAssign: log(N) amortized
 //   nodeGet: log(N)
+//   nodeGetAll: N*log(N)
 //   nodeNearestAncestorEqX: log^2(N)
 //   nodePathCountOccurrences: log^2(N)
 //   nodePathFirstEqX: log^2(N)
@@ -490,6 +492,15 @@ struct Tree {
         nodeSeg.pointAssign(pos[node], x);
     }
 
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = nodeSeg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
+    }
+
     // O(log^2 n) -- how many node values on the path a..b equal x
     LEETCODE_NO_SANITIZE auto nodePathCountOccurrences(int a, int b, const T& x) {
         if (a < lo || a > hi || b < lo || b > hi) bad("nodePathCountOccurrences");
@@ -590,6 +601,16 @@ struct Tree {
     // O(log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     LEETCODE_NO_SANITIZE void edgeAssign(int a, int b, const T& w) {
         edgeSeg.pointAssign(edgeAt("edgeAssign", a, b), w);
+    }
+
+    // O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = edgeSeg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(log^2 n) -- how many edge weights on the path a..b equal x; 0 when a == b (no edges)

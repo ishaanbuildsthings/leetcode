@@ -1,10 +1,11 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/points-seg-tree-and-or/template.py
-# @operations: andAll orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectOr
+# @operations: andAll getAll orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectOr
 # @data-structure-type: seg-tree
 # @input: points
 # @complexities:
 #   andAll: 1
+#   getAll: N
 #   orAll: 1
 #   pointAdd: log^2(N)
 #   pointAssign: log^2(N)
@@ -103,6 +104,10 @@ class PointsSegTree2D:
     # O(log N) -- the value at (x, y); needs (x, y) to be one of the points given, else IndexError
     def pointGet(self, x, y):
         return self.vals[self._index(x, y, "pointGet")]
+
+    # O(N) -- every point given, as (x, y, value), sorted by x then y
+    def getAll(self):
+        return [(x, y, v) for (x, y), v in zip(self.pts, self.vals)]
 
     # O(log^2 N) -- the point (x, y) becomes v (it may go down as well as up); needs (x, y) to be one of the points
     # given, else IndexError

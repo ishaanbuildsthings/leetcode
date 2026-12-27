@@ -10,7 +10,7 @@ path through both trees, and looks up the value written then.
 from lib2d import header, indent, wrap_comment, write
 
 FOLDER = "grid-rect-assign-point-get"
-OPS = ["pointAssign", "pointGet", "rectAssign"]
+OPS = ["getAll", "pointAssign", "pointGet", "rectAssign"]
 COST = "log(R)*log(C)"
 DOC = ("Rectangle assign and point get on an R x C grid, O(log R * log C) each. rectAssign(r1, c1, r2, c2, v) makes "
        "every cell of the rectangle v; pointGet(r, c) reads one cell. Every write gets the next timestamp, and a 2D "
@@ -108,7 +108,27 @@ def python():
            "                    best = s",
            "                pc >>= 1",
            "            pr >>= 1",
-           "        return self.vals[best]"]
+           "        return self.vals[best]",
+           ""]
+    py += indent(wrap_comment("O(R * C) -- the whole grid, R rows of C values. A cell's value is the newest timestamp on the nodes "
+                              "above it, so the timestamps are folded down the rows, then down each row's columns", "#"))
+    py += ["    def getAll(self):",
+           "        R, C, W, vals = self.R, self.C, self.W, self.vals",
+           "        down = self.stamp[:]  # down[row-node][column-node]: the newest timestamp there or on a row-node above",
+           "        for pr in range(2, 2 * R):",
+           "            base = pr * W",
+           "            up = (pr >> 1) * W",
+           "            for pc in range(1, W):",
+           "                if down[up + pc] > down[base + pc]:",
+           "                    down[base + pc] = down[up + pc]",
+           "        res = []",
+           "        for r in range(R):",
+           "            base = (r + R) * W",
+           "            for pc in range(2, W):  # then down this row's columns",
+           "                if down[base + (pc >> 1)] > down[base + pc]:",
+           "                    down[base + pc] = down[base + (pc >> 1)]",
+           "            res.append([vals[down[i]] for i in range(base + C, base + W)])",
+           "        return res"]
     return py
 
 
@@ -180,12 +200,31 @@ def cpp():
           "        }",
           "        return vals[best];",
           "    }",
+          ""]
+    c += indent(wrap_comment("O(R * C) -- the whole grid, R rows of C values. A cell's value is the newest timestamp on the nodes "
+                             "above it, so the timestamps are folded down the rows, then down each row's columns", "//"))
+    c += ["    vector<vector<T>> getAll() const {",
+          "        vector<int> down = stamp;  // down[row-node][column-node]: the newest timestamp there or on a row-node above",
+          "        for (int pr = 2; pr < 2 * R; pr++) {",
+          "            int* d = down.data() + (size_t)pr * W;",
+          "            const int* up = down.data() + (size_t)(pr >> 1) * W;",
+          "            for (int pc = 1; pc < W; pc++) d[pc] = max(d[pc], up[pc]);",
+          "        }",
+          "        vector<vector<T>> res(R, vector<T>(C));",
+          "        for (int r = 0; r < R; r++) {",
+          "            int* d = down.data() + (size_t)(r + R) * W;",
+          "            for (int pc = 2; pc < W; pc++) d[pc] = max(d[pc], d[pc >> 1]);  // then down this row's columns",
+          "            for (int c = 0; c < C; c++) res[r][c] = vals[d[C + c]];",
+          "        }",
+          "        return res;",
+          "    }",
           "};"]
     return c
 
 
 def main():
     costs = {op: COST for op in OPS}
+    costs["getAll"] = "R*C"
     args = (OPS, "seg-tree-kept-tags", costs, "R*C", MEMORY, "grid")
     write(FOLDER, header(FOLDER, "py", *args) + python(), header(FOLDER, "cpp", *args) + cpp())
     print("grid rect assign: 1 folder")

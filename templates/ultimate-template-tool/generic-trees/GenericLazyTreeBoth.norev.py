@@ -136,6 +136,12 @@ class _LazySeg:
             self._push(k >> j)
         return self.t[k]
 
+    # every item, in order (hands every waiting tag down first)
+    def getAll(self):
+        for k in range(1, self.cap):
+            self._push(k)
+        return self.t[self.cap:self.cap + self.n]
+
     # item i becomes data
     def set(self, i, data):
         k = self.cap + i
@@ -343,6 +349,14 @@ class Tree:
         p = self.pos[node]
         self.nodeSeg.update(p, p, tag)
 
+    # O(n) -- every node's data, shaped like vals: res[node] is node's data (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(log^2 n) -- the data of the nodes on the path a..b
     def nodePathQuery(self, a, b):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
@@ -429,6 +443,11 @@ class Tree:
         v = self._edge("edgeUpdate", a, b)
         p = self.pos[v] - 1
         self.edgeSeg.update(p, p, tag)
+
+    # O(n) -- every edge as (parent, child, data), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v] - 1]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- the data of the edges on the path a..b; raises IndexError when a == b (no edges)
     def edgePathQuery(self, a, b):

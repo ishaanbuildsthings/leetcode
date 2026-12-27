@@ -34,7 +34,15 @@ int main() {
    int kind = R() % 16;
    if (kind == 0) { Node g = s.pointGet(l + off); CK(g, ns[l], "pointGet"); }
    else if (kind == 1) { CK(s.rangeQuery(l + off, r + off), fold(ns, l, r), "rangeQuery"); }
-   else if (kind == 2) { CK(s.rangeQueryAll(), fold(ns, 0, m - 1), "rangeQueryAll"); }
+   else if (kind == 2) { CK(s.rangeQueryAll(), fold(ns, 0, m - 1), "rangeQueryAll");
+#if DYNAMIC
+     size_t made = s.t.size(); auto pieces = s.getAllPieces(); if (s.t.size() != made) { cout << "MISMATCH getAllPieces made nodes\n"; return 1; }
+     long long at = off; for (auto& [pl, pr, pn] : pieces) { if (pl != at) { cout << "MISMATCH pieces not contiguous\n"; return 1; } CK(pn, fold(ns, pl - off, pr - off), "getAllPieces"); at = pr + 1; }
+     if (at != off + m) { cout << "MISMATCH pieces do not cover lo..hi\n"; return 1; }
+#elif !STATIC
+     auto all = s.getAll(); if ((int)all.size() != m) { cout << "MISMATCH getAll size\n"; return 1; } for (int i = 0; i < m; i++) CK(all[i], ns[i], "getAll");
+#endif
+   }
 #if !STATIC
    else if (kind == 3) { RawVal v = value(); s.pointAssign(l + off, v); ns[l] = LF(v, l + off); }
 #endif
@@ -55,7 +63,8 @@ int main() {
    else if (kind == 14) { auto [x, y, z] = s.trisect(l, r); x.merge(y); x.merge(z); s = x; }
 #if PERSISTENT
    else if (kind == 15) { if (olds.size() < 12) { if (R() % 2) olds.push_back({s.copy(), ns}); else olds.push_back({s.copy(l, r), vector<Node>(ns.begin() + l, ns.begin() + r + 1)}); }
-     else { auto& o = olds[R() % olds.size()]; CK(o.first.rangeQueryAll(), fold(o.second, 0, (int)o.second.size() - 1), "old version"); } }
+     else { auto& o = olds[R() % olds.size()]; CK(o.first.rangeQueryAll(), fold(o.second, 0, (int)o.second.size() - 1), "old version");
+       auto all = o.first.getAll(); for (int i = 0; i < (int)o.second.size(); i++) CK(all[i], o.second[i], "old version getAll"); } }
 #endif
 #endif
   }

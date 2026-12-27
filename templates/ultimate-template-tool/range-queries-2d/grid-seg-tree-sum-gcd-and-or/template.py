@@ -1,11 +1,12 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-seg-tree-sum-gcd-and-or/template.py
-# @operations: andAll gcdAll orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectGcd rectOr rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
+# @operations: andAll gcdAll getAll orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectGcd rectOr rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
 # @data-structure-type: seg-tree
 # @input: grid
 # @complexities:
 #   andAll: 1
 #   gcdAll: 1
+#   getAll: R*C
 #   orAll: 1
 #   pointAdd: log(R)*log(C)*log(U) ?
 #   pointAssign: log(R)*log(C)*log(U) ?
@@ -110,6 +111,15 @@ class SegTree2D:
             raise IndexError(f"pointGet: needs 0 <= r < R and 0 <= c < C, got r = {r}, c = {c}, R = {self.R}, "
                              f"C = {self.C}")
         return self.sm[(r + self.R) * self.W + c + self.C]
+
+    # O(R * C) -- the whole grid, R rows of C values
+    def getAll(self):
+        R, C, W, a = self.R, self.C, self.W, self.sm
+        res = []
+        for r in range(R):
+            at = (r + R) * W + C
+            res.append(a[at:at + C])
+        return res
 
     # O(log R * log C) gcds -- the cell at (r, c) becomes v (it may go down as well as up); needs 0 <= r < R and 0 <= c
     # < C, else IndexError

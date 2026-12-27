@@ -141,6 +141,23 @@ PY_SEG = '''class Seg:
         if self.n == 0:
             raise IndexError("rangeQueryAll: needs n >= 1")
         return self.tree[1]
+
+    # every element's node, left to right: [pointGet(0), ..., pointGet(n - 1)]; O(N), where n pointGets cost N log N
+    def getAll(self):
+        res = []
+
+        def walk(nodeI, tl, tr):
+            if tl == tr:
+                res.append(self.tree[nodeI])
+            else:
+                tm = (tl + tr) // 2
+                walk(2 * nodeI, tl, tm)
+                walk(2 * nodeI + 1, tm + 1, tr)
+
+        if self.n:
+            walk(1, 0, self.n - 1)
+        self._show(f"getAll() -> {len(res)} nodes")
+        return res
 '''
 
 PY_LAZY = '''class LazySeg:
@@ -310,6 +327,25 @@ PY_LAZY = '''class LazySeg:
         if self.n == 0:
             raise IndexError("rangeQueryAll: needs n >= 1")
         return self.tree[1]
+
+    # every element's node, left to right: [pointGet(0), ..., pointGet(n - 1)]; O(N), where n pointGets cost N log N.
+    # Pushes every pending tag down to the leaves first
+    def getAll(self):
+        res = []
+
+        def walk(nodeI, tl, tr):
+            if tl == tr:
+                res.append(self.tree[nodeI])
+            else:
+                self._pushDown(nodeI, tl, tr)
+                tm = (tl + tr) // 2
+                walk(2 * nodeI, tl, tm)
+                walk(2 * nodeI + 1, tm + 1, tr)
+
+        if self.n:
+            walk(1, 0, self.n - 1)
+        self._show(f"getAll() -> {len(res)} nodes")
+        return res
 
     # tag applied to every element of a[l..r]; needs 0 <= l <= r < n, else IndexError
     def rangeUpdate(self, l, r, tag):
@@ -509,6 +545,22 @@ def cpp_tree(lazy):
     Node rangeQueryAll() {
         if (n == 0) throw out_of_range("rangeQueryAll: needs n >= 1");
         return tree[1];
+    }
+
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(n - 1)}; O(N), where n pointGets cost N log N""" + (""".
+    // Pushes every pending tag down to the leaves first""" if lazy else "") + """
+    vector<Node> getAll() {
+        vector<Node> res;
+        auto walk = [&](auto&& self, int nodeI, int tl, int tr) -> void {
+            if (tl == tr) return void(res.push_back(tree[nodeI]));
+""" + ("""            _pushDown(nodeI, tl, tr);
+""" if lazy else "") + """            int tm = (tl + tr) / 2;
+            self(self, 2 * nodeI, tl, tm);
+            self(self, 2 * nodeI + 1, tm + 1, tr);
+        };
+        if (n) walk(walk, 1, 0, n - 1);
+        _show("getAll() -> " + to_string(res.size()) + " nodes");
+        return res;
     }
 """ + ("""
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < n, else out_of_range

@@ -2,12 +2,13 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/points-seg-tree-gcd-and-or/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: andAll gcdAll orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectGcd rectOr
+// @operations: andAll gcdAll getAll orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectGcd rectOr
 // @data-structure-type: seg-tree
 // @input: points
 // @complexities:
 //   andAll: 1
 //   gcdAll: 1
+//   getAll: N
 //   orAll: 1
 //   pointAdd: log^2(N)*log(U) ?
 //   pointAssign: log^2(N)*log(U) ?
@@ -187,6 +188,15 @@ struct PointsSegTree2D {
     LEETCODE_NO_SANITIZE T pointGet(ll x, ll y) const {
         int i = indexOf(x, y, "pointGet");
         return vals[i];
+    }
+
+    // O(N) -- every point given, as {x, y, value}, sorted by x then y
+    vector<tuple<ll, ll, T>> getAll() const {
+        vector<tuple<ll, ll, T>> res;
+        res.reserve(pts.size());
+        for (size_t i = 0; i < pts.size(); i++)
+            res.emplace_back(pts[i].first, pts[i].second, vals[i]);
+        return res;
     }
 
     // O(log^2 N) gcds -- the point (x, y) becomes v (it may go down as well as up); needs (x, y) to be one of the

@@ -40,9 +40,10 @@ LEETCODE_NO_SANITIZE Node combine(const Node& left, const Node& right) {
     // return max(left, right);
 }
 
-// return a new node: this node after tag is applied to it this function is never called with a tag that never existed,
-// but tags can have things like pending false values or pending no-ops (for instance two lazy bools canceling) and we
-// still need to check for this and no-op (could just return original node)
+// return a new node: this node after tag is applied to it
+// this function is never called with a tag that never existed, but tags can have things like pending false values or
+// pending no-ops (for instance two lazy bools canceling) and we still need to check for this and no-op (could just
+// return original node)
 LEETCODE_NO_SANITIZE Node apply(Node node, const Tag& tag) {
     // return node + tag;  // (adding to every element raises the max by as much)
 }
@@ -73,9 +74,7 @@ struct HotVector : vector<U> {
     HotVector(vector<U>&& other) : vector<U>(move(other)) {}
 #ifdef __GLIBCXX__
     LEETCODE_NO_SANITIZE_INLINE typename vector<U>::reference operator[](size_t i) { return this->_M_impl._M_start[i]; }
-    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const {
-        return this->_M_impl._M_start[i];
-    }
+    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const { return this->_M_impl._M_start[i]; }
     LEETCODE_NO_SANITIZE_INLINE size_t size() const { return size_t(this->_M_impl._M_finish - this->_M_impl._M_start); }
 #endif
 };
@@ -169,6 +168,13 @@ struct LazySeg {
     LEETCODE_NO_SANITIZE Node rangeQueryAll() {
         if (n == 0) throw out_of_range("rangeQueryAll: needs n >= 1");
         return t[1];
+    }
+
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(n - 1)}; O(N), where n pointGets cost N log N.
+    // Pushes every pending tag down to the leaves first
+    LEETCODE_NO_SANITIZE vector<Node> getAll() {
+        for (int k = 1; k < cap; k++) push(k);
+        return vector<Node>(t.begin() + cap, t.begin() + cap + n);
     }
 
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < n, else out_of_range

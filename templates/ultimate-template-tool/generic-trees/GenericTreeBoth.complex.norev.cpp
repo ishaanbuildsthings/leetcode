@@ -127,6 +127,13 @@ struct NodeSeg {
     // the data of item i
     LEETCODE_NO_SANITIZE NodeData get(int i) { return t[cap + i]; }
 
+    // every item, in order
+    LEETCODE_NO_SANITIZE vector<NodeData> getAll() {
+        vector<NodeData> res(n);
+        for (int i = 0; i < n; i++) res[i] = t[cap + i];
+        return res;
+    }
+
     // item i becomes data
     LEETCODE_NO_SANITIZE void set(int i, const NodeData& data) {
         int k = cap + i;
@@ -173,6 +180,13 @@ struct EdgeSeg {
 
     // the data of item i
     LEETCODE_NO_SANITIZE EdgeData get(int i) { return t[cap + i]; }
+
+    // every item, in order
+    LEETCODE_NO_SANITIZE vector<EdgeData> getAll() {
+        vector<EdgeData> res(n);
+        for (int i = 0; i < n; i++) res[i] = t[cap + i];
+        return res;
+    }
 
     // item i becomes data
     LEETCODE_NO_SANITIZE void set(int i, const EdgeData& data) {
@@ -352,6 +366,14 @@ struct Tree {
         nodeSeg.set(pos[node], nodeLeaf(val, node));
     }
 
+    // O(n) -- every node's data, shaped like vals: res[node] is node's data (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE vector<NodeData> nodeGetAll() {
+        vector<NodeData> a = nodeSeg.getAll();
+        vector<NodeData> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
+    }
+
     // O(log^2 n) -- the data of the nodes on the path a..b
     LEETCODE_NO_SANITIZE NodeData nodePathQuery(int a, int b) {
         if (a < lo || a > hi || b < lo || b > hi) bad("nodePathQuery");
@@ -410,6 +432,16 @@ struct Tree {
     LEETCODE_NO_SANITIZE void edgeAssign(int a, int b, const EdgeVal& w) {
         int v = edgeAt("edgeAssign", a, b);
         edgeSeg.set(pos[v] - 1, edgeLeaf(w, par[v], v));
+    }
+
+    // O(n) -- every edge as (parent, child, data), sorted by child
+    LEETCODE_NO_SANITIZE vector<tuple<int, int, EdgeData>> edgeGetAll() {
+        vector<EdgeData> a = edgeSeg.getAll();
+        vector<tuple<int, int, EdgeData>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v] - 1]);
+        return res;
     }
 
     // O(log^2 n) -- the data of the edges on the path a..b; throws out_of_range when a == b (no edges)

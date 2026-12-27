@@ -251,6 +251,10 @@ class _Seg:
     def get(self, i):
         return self.t[self.cap + i]
 
+    # every item, in order
+    def getAll(self):
+        return self.t[self.cap:self.cap + self.n]
+
     # item i becomes data
     def set(self, i, data):
         t, combine = self.t, self.combine
@@ -335,6 +339,12 @@ class _LazySeg:
             self._push(k >> j)
         return self.t[k]
 
+    # every item, in order (hands every waiting tag down first)
+    def getAll(self):
+        for k in range(1, self.cap):
+            self._push(k)
+        return self.t[self.cap:self.cap + self.n]
+
     # item i becomes data
     def set(self, i, data):
         k = self.cap + i
@@ -412,6 +422,13 @@ struct @Seg@ {
 
     // the data of item i
     LEETCODE_NO_SANITIZE @Data@ get(int i) { return t[cap + i]; }
+
+    // every item, in order
+    LEETCODE_NO_SANITIZE vector<@Data@> getAll() {
+        vector<@Data@> res(n);
+        for (int i = 0; i < n; i++) res[i] = t[cap + i];
+        return res;
+    }
 
     // item i becomes data
     LEETCODE_NO_SANITIZE void set(int i, const @Data@& data) {
@@ -491,6 +508,14 @@ struct @Seg@ {
         int k = cap + i;
         for (int j = lg; j >= 1; j--) push(k >> j);
         return t[k];
+    }
+
+    // every item, in order (hands every waiting tag down first)
+    LEETCODE_NO_SANITIZE vector<@Data@> getAll() {
+        for (int k = 1; k < cap; k++) push(k);
+        vector<@Data@> res(n);
+        for (int i = 0; i < n; i++) res[i] = t[cap + i];
+        return res;
     }
 
     // item i becomes data
@@ -627,6 +652,32 @@ def ops(t, rev, lazy):
         add("log(N)", f"tag applied to {at}{either}", f"{t}Update(self, {sig_py}, tag)",
             p + f"        p = {v_py}\n        self.{seg}.update(p, p, tag)\n",
             f"void {t}Update({sig_cpp}, const {T}Tag& tag)", c + f"        int p = {v_cpp};\n        {seg}.update(p, p, tag);\n")
+
+    # ---- every node / edge at once
+    if edge:
+        add("N", "every edge as (parent, child, data), sorted by child", f"{t}GetAll(self)",
+            f"        a, par, pos = self.{seg}.getAll(), self.par, self.pos\n"
+            f"        return [(par[v], v, a[pos[v] - 1]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]\n",
+            f"vector<tuple<int, int, {D}>> {t}GetAll()",
+            f"        vector<{D}> a = {seg}.getAll();\n"
+            f"        vector<tuple<int, int, {D}>> res;\n"
+            f"        res.reserve(hi - lo);\n"
+            f"        for (int v = lo; v <= hi; v++)\n"
+            f"            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v] - 1]);\n"
+            f"        return res;\n")
+    else:
+        add("N", "every node's data, shaped like vals: res[node] is node's data (res[0] unused when nodes are 1..n)",
+            f"{t}GetAll(self)",
+            f"        a = self.{seg}.getAll()\n"
+            f"        res = [a[p] for p in self.pos]\n"
+            f"        if self.lo:\n"
+            f"            res[0] = None  # no node 0\n"
+            f"        return res\n",
+            f"vector<{D}> {t}GetAll()",
+            f"        vector<{D}> a = {seg}.getAll();\n"
+            f"        vector<{D}> res(hi + 1);\n"
+            f"        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];\n"
+            f"        return res;\n")
 
     # ---- a path
     join_py = f"res = piece if res is None else {t}Combine(res, piece)"

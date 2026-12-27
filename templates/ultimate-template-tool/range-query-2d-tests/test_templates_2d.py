@@ -215,8 +215,13 @@ class Brute:
                     cells[p] = min(cells.get(p, v), v)
             return "-"
         if op == "getAll":
+            if self.kind == "points":  # (x, y, value) for every distinct point given, sorted
+                return [(x, y, self.value((x, y))) for x, y in sorted(self.universe)]
+            if self.dims == 3:
+                (x0, x1), (y0, y1), (z0, z1) = self.bounds
+                return [[[self.value((x, y, z)) for z in range(z0, z1 + 1)] for y in range(y0, y1 + 1)] for x in range(x0, x1 + 1)]
             (r0, r1), (c0, c1) = self.bounds
-            return [[cells.get((r, c), self.empty_read) for c in range(c0, c1 + 1)] for r in range(r0, r1 + 1)]
+            return [[self.value((r, c)) for c in range(c0, c1 + 1)] for r in range(r0, r1 + 1)]
         if shape == "rectpair":
             if op == "hashAll":
                 return True
@@ -330,8 +335,18 @@ def token(res):
         return "T"
     if res is False:
         return "F"
-    if isinstance(res, list):
-        return " ".join("N" if v is None else str(v) for row in res for v in row)
+    if isinstance(res, (list, tuple)):  # a grid, a 3D grid, or (x, y, value) per point: flattened
+        flat = []
+
+        def walk(x):
+            if isinstance(x, (list, tuple)):
+                for y in x:
+                    walk(y)
+            else:
+                flat.append("N" if x is None else str(x))
+
+        walk(res)
+        return " ".join(flat)
     return str(res)
 
 
@@ -630,8 +645,15 @@ def cpp_driver(folder, tags, struct):
         elif result == "bool":
             L.append(f'                    puts(ds->{op}({call_args}) ? "T" : "F");')
         elif result == "grid":
+            none = none_check("pointGet", ops, source).replace("res == ", "x == ") if "pointGet" in ops else "false"
             L.append(f"                    auto g = ds->{op}();")
-            L.append('                    string s; for (auto& row : g) for (auto x : row) s += to_string((ll)x) + " ";')
+            L.append("                    auto cell = [&](auto x) { return " + none + ' ? string("N") : to_string((ll)x); };')
+            if kind == "points":
+                L.append('                    string s; for (auto& [px, py, x] : g) s += to_string((ll)px) + " " + to_string((ll)py) + " " + cell(x) + " ";')
+            elif kind == "grid-3d":
+                L.append('                    string s; for (auto& plane : g) for (auto& row : plane) for (auto x : row) s += cell(x) + " ";')
+            else:
+                L.append('                    string s; for (auto& row : g) for (auto x : row) s += cell(x) + " ";')
             L.append('                    if (!s.empty()) s.pop_back(); puts(s.c_str());')
         else:
             L.append(f"                    auto res = ds->{op}({call_args});")

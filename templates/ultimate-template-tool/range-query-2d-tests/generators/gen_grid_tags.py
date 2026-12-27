@@ -20,9 +20,10 @@ def kept_tags(kind):
     upd, pupd = f"rectCh{kind}", f"pointCh{kind}"
     ident_py = "NEG" if kind == "max" else "POS"
     none = a.none_cpp
-    ops = [upd, pupd, "pointGet", a.rect, a.all] + [f"{kind}{n}" for n, _, _ in CORNERS]
+    ops = [upd, pupd, "pointGet", "getAll", a.rect, a.all] + [f"{kind}{n}" for n, _, _ in CORNERS]
     costs = {op: "log(R)*log(C)" for op in ops}
     costs[a.all] = "1"
+    costs["getAll"] = "R*C"
     memory = {"layout": "2n-iterative", "node": "fullBest[4*R*C] partBest[4*R*C]", "tags": "fullTag[4*R*C] partTag[4*R*C]",
               "note": "per row-node two column trees (updates covering all of its rows; updates touching any of its rows), each "
                       "a tag array and a best-below array, 2R row-nodes by 2C column-nodes, flat"}
@@ -210,6 +211,33 @@ def kept_tags(kind):
     py += indent(wrap_comment(f"{cost} -- the value at (r, c), None if the cell is empty; {POINT_RULE_PY}", "#"))
     py.append("    def pointGet(self, r, c):")
     py += indent(py_point_check("pointGet") + ["return self._query(r, c, r, c)"], 2) + [""]
+    py += indent(wrap_comment("O(R * C) -- the whole grid, R rows of C values (None for an empty cell). A cell is its own value with "
+                              "every tag that covers it: the full-row tags of the row-nodes above it, on the column-nodes above it. "
+                              "Those are folded down the rows, then down each row's columns", "#"))
+    py.append("    def getAll(self):")
+    py += indent([
+        "R, C, W, full = self.R, self.C, self.W, self.fullBest",
+        f"down = self.fullTag[:]  # down[row-node][column-node]: the {'biggest' if kind == 'max' else 'smallest'} tag there or on a row-node above",
+        "for pr in range(2, 2 * R):",
+        "    base = pr * W",
+        "    up = (pr >> 1) * W",
+        "    for pc in range(1, W):",
+        "        x = down[up + pc]",
+        f"        if x {better} down[base + pc]:",
+        "            down[base + pc] = x",
+        "res = []",
+        "for r in range(R):",
+        "    base = (r + R) * W",
+        "    for pc in range(2, W):  # then down this row's columns",
+        "        x = down[base + (pc >> 1)]",
+        f"        if x {better} down[base + pc]:",
+        "            down[base + pc] = x",
+        "    row = []",
+        "    for i in range(base + C, base + W):",
+        f"        v = down[i] if down[i] {better} full[i] else full[i]",
+        f"        row.append(None if v == {ident_py} else v)",
+        "    res.append(row)",
+        "return res"], 2) + [""]
     py += indent(wrap_comment(f"{cost} -- {kind} of the set cells in rows r1..r2, columns c1..c2 (None if there are none); {RECT_RULE_PY}", "#"))
     py.append(f"    def {a.rect}(self, r1, c1, r2, c2):")
     py += indent(py_rect_check(a.rect) + ["return self._query(r1, c1, r2, c2)"], 2) + [""]
@@ -323,6 +351,28 @@ def kept_tags(kind):
     cpp += indent(wrap_comment(f"{cost} -- the value at (r, c), {none} if the cell is empty; {POINT_RULE_CPP}", "//"))
     cpp.append("    T pointGet(int r, int c) const {")
     cpp += indent(cpp_point_check("pointGet") + ["return query(r, c, r, c);"], 2) + ["    }", ""]
+    cpp += indent(wrap_comment(f"O(R * C) -- the whole grid, R rows of C values ({none} for an empty cell). A cell is its own value "
+                               "with every tag that covers it: the full-row tags of the row-nodes above it, on the column-nodes above "
+                               "it. Those are folded down the rows, then down each row's columns", "//"))
+    cpp.append("    vector<vector<T>> getAll() const {")
+    cpp += indent([
+        f"vector<T> down = fullTag;  // down[row-node][column-node]: the {'biggest' if kind == 'max' else 'smallest'} tag there or on a row-node above",
+        "for (int pr = 2; pr < 2 * R; pr++)",
+        "    for (int pc = 1; pc < W; pc++) {",
+        "        T x = down[(size_t)(pr >> 1) * W + pc];",
+        f"        if (x {better} down[(size_t)pr * W + pc]) down[(size_t)pr * W + pc] = x;",
+        "    }",
+        "vector<vector<T>> res(R, vector<T>(C));",
+        "for (int r = 0; r < R; r++) {",
+        "    size_t base = (size_t)(r + R) * W;",
+        "    for (int pc = 2; pc < W; pc++)  // then down this row's columns",
+        f"        if (down[base + (pc >> 1)] {better} down[base + pc]) down[base + pc] = down[base + (pc >> 1)];",
+        "    for (int c = 0; c < C; c++) {",
+        "        T x = down[base + C + c], y = fullBest[base + C + c];",
+        f"        res[r][c] = x {better} y ? x : y;",
+        "    }",
+        "}",
+        "return res;"], 2) + ["    }", ""]
     cpp += indent(wrap_comment(f"{cost} -- {kind} of the set cells in rows r1..r2, columns c1..c2 ({none} if there are none); {RECT_RULE_CPP}", "//"))
     cpp.append(f"    T {a.rect}(int r1, int c1, int r2, int c2) const {{")
     cpp += indent(cpp_rect_check(a.rect) + ["return query(r1, c1, r2, c2);"], 2) + ["    }", ""]

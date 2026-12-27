@@ -143,6 +143,13 @@ class LazySeg:
             raise IndexError("rangeQueryAll: needs n >= 1")
         return self.t[1]
 
+    # every element's node, left to right: [pointGet(0), ..., pointGet(n - 1)]; O(N), where n pointGets cost N log N.
+    # Pushes every pending tag down to the leaves first
+    def getAll(self):
+        for k in range(1, self.cap):
+            self._push(k)
+        return self.t[self.cap:self.cap + self.n]
+
     # tag applied to every element of a[l..r]; needs 0 <= l <= r < n, else IndexError
     def rangeUpdate(self, l, r, tag):
         if not 0 <= l <= r < self.n:

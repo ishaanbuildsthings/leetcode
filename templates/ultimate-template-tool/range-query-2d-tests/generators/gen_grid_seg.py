@@ -13,7 +13,7 @@ CLASS = "SegTree2D"
 
 
 def ops_of(aggs):
-    ops = ["pointGet", "pointAssign", "pointAdd", "pointChmax", "pointChmin"]
+    ops = ["pointGet", "getAll", "pointAssign", "pointAdd", "pointChmax", "pointChmin"]
     for k in aggs:
         ops += [AGGS[k].rect, AGGS[k].all]
         if k in ("min", "max", "sum"):
@@ -25,7 +25,9 @@ def costs_of(aggs):
     q = cost_note(aggs)
     costs = {}
     for op in ops_of(aggs):
-        if op == "pointGet" or op.endswith("All"):
+        if op == "getAll":
+            costs[op] = "R*C"
+        elif op == "pointGet" or op.endswith("All"):
             costs[op] = "1"
         elif op.startswith("point"):
             costs[op] = "log(R)*log(C)*log(U) ?" if q else "log(R)*log(C)"
@@ -171,6 +173,18 @@ def py_template(aggs):
         b += [f"cur = {leaf}", f"return None if {is_empty} else cur"]
     else:
         b.append(f"return {leaf}")
+    L += indent(b, 2)
+    L.append("")
+    L.append(f"    # O(R * C) -- the whole grid, R rows of C values{', None for an empty cell' if mm else ''}")
+    L.append("    def getAll(self):")
+    b = [f"R, C, W, a = self.R, self.C, self.W, self.{rd.arr}", "res = []", "for r in range(R):",
+         "    at = (r + R) * W + C"]
+    if is_empty:
+        empty = is_empty.split(" == ")[1]
+        b.append(f"    res.append([None if v == {empty} else v for v in a[at:at + C]])")
+    else:
+        b.append("    res.append(a[at:at + C])")
+    b.append("return res")
     L += indent(b, 2)
     L.append("")
 
@@ -340,6 +354,13 @@ def cpp_template(aggs):
     L.append("    T pointGet(int r, int c) const {")
     L.append("        " + point_check("pointGet"))
     L.append(f"        return T({leaf});")
+    L.append("    }")
+    L.append("")
+    L.append(f"    // O(R * C) -- the whole grid, R rows of C values{', ' + rd.none_words_cpp + ' for an empty cell' if mm else ''}")
+    L.append("    vector<vector<T>> getAll() const {")
+    L.append("        vector<vector<T>> res(R, vector<T>(C));")
+    L.append(f"        for (int r = 0; r < R; r++) for (int c = 0; c < C; c++) res[r][c] = T({leaf});")
+    L.append("        return res;")
     L.append("    }")
     L.append("")
     upd = "O(log R * log C)" + (" gcds" if "gcd" in aggs else "")

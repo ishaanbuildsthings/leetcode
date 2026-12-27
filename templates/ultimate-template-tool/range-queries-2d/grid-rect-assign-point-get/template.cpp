@@ -2,10 +2,11 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-rect-assign-point-get/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: pointAssign pointGet rectAssign
+// @operations: getAll pointAssign pointGet rectAssign
 // @data-structure-type: seg-tree-kept-tags
 // @input: grid
 // @complexities:
+//   getAll: R*C
 //   pointAssign: log(R)*log(C)
 //   pointGet: log(R)*log(C)
 //   rectAssign: log(R)*log(C)
@@ -48,6 +49,10 @@ struct HotVector : vector<U> {
     LEETCODE_NO_SANITIZE_INLINE size_t size() const { return size_t(this->_M_impl._M_finish - this->_M_impl._M_start); }
 #endif
 };
+
+// min / max that still inline with sanitizers skipped (std::min and std::max do not)
+template <typename A>
+LEETCODE_NO_SANITIZE_INLINE A hotMax(A a, A b) { return a < b ? b : a; }
 
 
 // Rectangle assign and point get on an R x C grid, O(log R * log C) each. rectAssign(r1, c1, r2, c2, v) makes every
@@ -124,5 +129,23 @@ struct RectAssignPointGet2D {
                 if (s[pc] > best) best = s[pc];
         }
         return vals[best];
+    }
+
+    // O(R * C) -- the whole grid, R rows of C values. A cell's value is the newest timestamp on the nodes above it, so
+    // the timestamps are folded down the rows, then down each row's columns
+    vector<vector<T>> getAll() const {
+        vector<int> down = stamp;  // down[row-node][column-node]: the newest timestamp there or on a row-node above
+        for (int pr = 2; pr < 2 * R; pr++) {
+            int* d = down.data() + (size_t)pr * W;
+            const int* up = down.data() + (size_t)(pr >> 1) * W;
+            for (int pc = 1; pc < W; pc++) d[pc] = hotMax(d[pc], up[pc]);
+        }
+        vector<vector<T>> res(R, vector<T>(C));
+        for (int r = 0; r < R; r++) {
+            int* d = down.data() + (size_t)(r + R) * W;
+            for (int pc = 2; pc < W; pc++) d[pc] = hotMax(d[pc], d[pc >> 1]);  // then down this row's columns
+            for (int c = 0; c < C; c++) res[r][c] = vals[d[C + c]];
+        }
+        return res;
     }
 };

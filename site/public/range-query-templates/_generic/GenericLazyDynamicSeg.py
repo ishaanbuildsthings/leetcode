@@ -168,6 +168,26 @@ class LazyDynamicSeg:
     def rangeQueryAll(self):
         return self.t[1]
 
+    # the whole array as pieces, left to right: a list of (l, r, node) covering lo..hi, where node is the node of a[l..r]
+    # (what rangeQuery(l, r) returns). l == r for an element changed on its own; a longer piece is a stretch the tree
+    # never split (untouched, or only ever updated as a whole), so it comes out in one piece instead of element by element.
+    # O(the number of nodes made), at most O(Q log U) after Q updates
+    def getAllPieces(self):
+        L, R = self.L, self.R
+        res = []
+
+        def walk(k, nl, nr):
+            if not k or nl == nr or not (L[k] or R[k]):
+                res.append((nl, nr, self._at(k, nl, nr)))
+                return
+            self._push(k, nl, nr)
+            m = (nl + nr) // 2
+            walk(L[k], nl, m)
+            walk(R[k], m + 1, nr)
+
+        walk(1, self.lo, self.hi)
+        return res
+
     # tag applied to every element of a[l..r]; needs lo <= l <= r <= hi, else IndexError
     def rangeUpdate(self, l, r, tag):
         if not self.lo <= l <= r <= self.hi:

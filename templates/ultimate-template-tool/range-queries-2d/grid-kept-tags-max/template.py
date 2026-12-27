@@ -1,10 +1,11 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-kept-tags-max/template.py
-# @operations: maxAll maxGteGte maxGteLte maxLteGte maxLteLte pointChmax pointGet rectChmax rectMax
+# @operations: getAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte pointChmax pointGet rectChmax rectMax
 # @data-structure-type: seg-tree-kept-tags
 # @input: grid
 # @empty-cells: yes
 # @complexities:
+#   getAll: R*C
 #   maxAll: 1
 #   maxGteGte: log(R)*log(C)
 #   maxGteLte: log(R)*log(C)
@@ -223,6 +224,33 @@ class RectChmaxRectMax2D:
             raise IndexError(f"pointGet: needs 0 <= r < R and 0 <= c < C, got r = {r}, c = {c}, R = {self.R}, "
                              f"C = {self.C}")
         return self._query(r, c, r, c)
+
+    # O(R * C) -- the whole grid, R rows of C values (None for an empty cell). A cell is its own value with every tag
+    # that covers it: the full-row tags of the row-nodes above it, on the column-nodes above it. Those are folded down
+    # the rows, then down each row's columns
+    def getAll(self):
+        R, C, W, full = self.R, self.C, self.W, self.fullBest
+        down = self.fullTag[:]  # down[row-node][column-node]: the biggest tag there or on a row-node above
+        for pr in range(2, 2 * R):
+            base = pr * W
+            up = (pr >> 1) * W
+            for pc in range(1, W):
+                x = down[up + pc]
+                if x > down[base + pc]:
+                    down[base + pc] = x
+        res = []
+        for r in range(R):
+            base = (r + R) * W
+            for pc in range(2, W):  # then down this row's columns
+                x = down[base + (pc >> 1)]
+                if x > down[base + pc]:
+                    down[base + pc] = x
+            row = []
+            for i in range(base + C, base + W):
+                v = down[i] if down[i] > full[i] else full[i]
+                row.append(None if v == NEG else v)
+            res.append(row)
+        return res
 
     # O(log R * log C) -- max of the set cells in rows r1..r2, columns c1..c2 (None if there are none); needs 0 <= r1 <=
     # r2 < R and 0 <= c1 <= c2 < C, else IndexError

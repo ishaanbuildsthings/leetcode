@@ -151,6 +151,23 @@ class Seg:
             raise IndexError("rangeQueryAll: needs n >= 1")
         return self.tree[1]
 
+    # every element's node, left to right: [pointGet(0), ..., pointGet(n - 1)]; O(N), where n pointGets cost N log N
+    def getAll(self):
+        res = []
+
+        def walk(nodeI, tl, tr):
+            if tl == tr:
+                res.append(self.tree[nodeI])
+            else:
+                tm = (tl + tr) // 2
+                walk(2 * nodeI, tl, tm)
+                walk(2 * nodeI + 1, tm + 1, tr)
+
+        if self.n:
+            walk(1, 0, self.n - 1)
+        self._show(f"getAll() -> {len(res)} nodes")
+        return res
+
     # ---- walks: firstFailRight / firstFailLeft (the site's walks checkbox) ----
     # Walks: grow a range from one fixed end and find where ok (the function you fill in at the top) stops holding.
     # O(log N) calls to ok and combine.

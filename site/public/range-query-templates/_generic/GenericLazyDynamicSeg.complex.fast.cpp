@@ -61,9 +61,10 @@ LEETCODE_NO_SANITIZE Node blank(long long lo, long long hi) {
     // return res;
 }
 
-// return a new node: this node after tag is applied to it this function is never called with a tag that never existed,
-// but tags can have things like pending false values or pending no-ops (for instance two lazy bools canceling) and we
-// still need to check for this and no-op (could just return original node)
+// return a new node: this node after tag is applied to it
+// this function is never called with a tag that never existed, but tags can have things like pending false values or
+// pending no-ops (for instance two lazy bools canceling) and we still need to check for this and no-op (could just
+// return original node)
 LEETCODE_NO_SANITIZE Node apply(Node node, const Tag& tag) {
     // This is NOT mutating since node is taken by value in the arg, we can also just make a new node if needed
     // if (tag.assign) {
@@ -107,9 +108,7 @@ struct HotVector : vector<U> {
     HotVector(vector<U>&& other) : vector<U>(move(other)) {}
 #ifdef __GLIBCXX__
     LEETCODE_NO_SANITIZE_INLINE typename vector<U>::reference operator[](size_t i) { return this->_M_impl._M_start[i]; }
-    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const {
-        return this->_M_impl._M_start[i];
-    }
+    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const { return this->_M_impl._M_start[i]; }
     LEETCODE_NO_SANITIZE_INLINE size_t size() const { return size_t(this->_M_impl._M_finish - this->_M_impl._M_start); }
 #endif
 };
@@ -221,6 +220,24 @@ struct LazyDynamicSeg {
     // the Node of the whole array
     LEETCODE_NO_SANITIZE Node rangeQueryAll() { return t[root]; }
 
+    // the whole array as pieces, left to right: {l, r, node} covering lo..hi, where node is the Node of a[l..r] (what
+    // rangeQuery(l, r) returns). l == r for an element changed on its own; a longer piece is a stretch the tree never
+    // split (untouched, or only ever updated as a whole), so it comes out in one piece instead of element by element.
+    // O(the number of nodes made), at most O(Q log U) after Q updates
+    //     for (auto& [l, r, node] : seg.getAllPieces()) ...
+    LEETCODE_NO_SANITIZE vector<tuple<long long, long long, Node>> getAllPieces() {
+        vector<tuple<long long, long long, Node>> res;
+        auto walk = [&](auto&& self, int k, long long nl, long long nr) -> void {
+            if (!k || nl == nr || !(L[k] || R[k])) return void(res.emplace_back(nl, nr, at(k, nl, nr)));
+            push(k, nl, nr);
+            long long m = mid(nl, nr);
+            self(self, L[k], nl, m);
+            self(self, R[k], m + 1, nr);
+        };
+        walk(walk, root, lo, hi);
+        return res;
+    }
+
     // tag applied to every element of a[l..r]; needs lo <= l <= r <= hi, else out_of_range
     LEETCODE_NO_SANITIZE void rangeUpdate(long long l, long long r, const Tag& tag) {
         if (l < lo || r > hi || l > r) throw out_of_range("rangeUpdate: needs lo <= l <= r <= hi");
@@ -266,8 +283,7 @@ struct LazyDynamicSeg {
     }
 
     // node k covers nl..nr (k = 0: never touched, every element there still blank)
-    LEETCODE_NO_SANITIZE long long walkRight(int k, long long nl, long long nr, long long l, const OkArg& x,
-        Node& acc, bool& got) {
+    LEETCODE_NO_SANITIZE long long walkRight(int k, long long nl, long long nr, long long l, const OkArg& x, Node& acc, bool& got) {
         if (nr < l) return hi + 1;  // all of it before l
         if (l <= nl) {  // all of it in range: absorb it whole if ok still holds
             Node node = at(k, nl, nr);
@@ -284,8 +300,7 @@ struct LazyDynamicSeg {
         return i <= hi ? i : walkRight(R[k], m + 1, nr, l, x, acc, got);
     }
 
-    LEETCODE_NO_SANITIZE long long walkLeft(int k, long long nl, long long nr, long long r, const OkArg& x, Node& acc,
-        bool& got) {
+    LEETCODE_NO_SANITIZE long long walkLeft(int k, long long nl, long long nr, long long r, const OkArg& x, Node& acc, bool& got) {
         if (nl > r) return lo - 1;  // all of it past r
         if (nr <= r) {  // all of it in range: absorb it whole if ok still holds
             Node node = at(k, nl, nr);

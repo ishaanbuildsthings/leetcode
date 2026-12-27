@@ -102,6 +102,12 @@ class _LazySeg:
             self._push(k >> j)
         return self.t[k]
 
+    # every item, in order (hands every waiting tag down first)
+    def getAll(self):
+        for k in range(1, self.cap):
+            self._push(k)
+        return self.t[self.cap:self.cap + self.n]
+
     # item i becomes data
     def set(self, i, data):
         k = self.cap + i
@@ -307,6 +313,11 @@ class Tree:
         v = self._edge("edgeUpdate", a, b)
         p = self.pos[v] - 1
         self.edgeSeg.update(p, p, tag)
+
+    # O(n) -- every edge as (parent, child, data), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v] - 1]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- the data of the edges on the path a..b, read a -> b; raises IndexError when a == b (no edges)
     def edgePathQuery(self, a, b):

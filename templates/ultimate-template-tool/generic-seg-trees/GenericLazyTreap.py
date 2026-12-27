@@ -276,6 +276,21 @@ class LazyTreap:
             raise IndexError("rangeQueryAll: needs size() >= 1")
         return LazyTreap._agg[self.root]
 
+    # every element's node, left to right: [pointGet(0), ..., pointGet(size() - 1)]; O(N), where size() pointGets
+    # cost N log N
+    def getAll(self):
+        L, R, me = LazyTreap._L, LazyTreap._R, LazyTreap._self
+        res, st, t = [], [], self.root
+        while st or t:
+            while t:
+                self._push(t)
+                st.append(t)
+                t = L[t]
+            t = st.pop()
+            res.append(me[t])
+            t = R[t]
+        return res
+
     # tag applied to every element of a[l..r]; needs 0 <= l <= r < size(), else IndexError
     def rangeUpdate(self, l, r, tag):
         if not 0 <= l <= r < self.size():

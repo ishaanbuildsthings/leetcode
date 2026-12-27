@@ -523,7 +523,7 @@ class Maker:
             self.odd.append(f"{full}: the range method takes {cpp_types} where ({', '.join(args)}) was expected")
             return
         params = list(nodes) + args
-        py = (comment("#", cost, self.text(doc, where, "py")) + f"    def {full}(self, {', '.join(params)}):\n"
+        py = (comment("#", cost, self.text(doc, where, "py")) + f"    def {full}({', '.join(['self'] + params)}):\n"
               + (py_check(full, nodes) if check else "") + py_body)
         decl = ", ".join([f"int {v}" for v in nodes] + [f"{ty} {a}" for ty, a in zip(cpp_types, args)])
         cpp = (comment("//", cost, self.text(doc, where, "cpp")) + f"    LEETCODE_NO_SANITIZE {cpp_ret} {full}({decl}) {{\n"
@@ -568,6 +568,33 @@ class Maker:
             self.add(suffix, args, self.cost(op), doc, f"        {ret}{call}\n", f"        {ret}{ccall};\n",
                      r.extra_types(op, 1), "auto" if suffix == "Get" else "void",
                      nodes=("a", "b") if self.edge else ("node",), check=not self.edge)
+
+    # ---- every value at once: the range structure's getAll, read back through pos
+    def get_all(self):
+        if not self.r.has("getAll"):
+            return
+        if self.edge:
+            py = ("        a, par, pos = self.seg.getAll(), self.par, self.pos\n"
+                  "        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]\n")
+            cpp = ("        auto a = seg.getAll();\n"
+                   "        vector<tuple<int, int, typename decltype(a)::value_type>> res;\n"
+                   "        res.reserve(hi - lo);\n"
+                   "        for (int v = lo; v <= hi; v++)\n"
+                   "            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);\n"
+                   "        return res;\n")
+            doc = "every edge as (parent, child, weight), sorted by child"
+        else:
+            py = ("        a = self.seg.getAll()\n"
+                  "        res = [a[p] for p in self.pos]\n"
+                  "        if self.lo:\n"
+                  "            res[0] = None  # no node 0\n"
+                  "        return res\n")
+            cpp = ("        auto a = seg.getAll();\n"
+                   "        vector<typename decltype(a)::value_type> res(hi + 1);\n"
+                   "        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];\n"
+                   "        return res;\n")
+            doc = "every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)"
+        self.add("GetAll", [], self.cost("getAll"), doc, py, cpp, [], nodes=(), check=False)
 
     # ---- a subtree: one range op (for edges: without the subtree's own top, whose position is the edge above it)
     def subtree(self):
@@ -920,6 +947,7 @@ class Maker:
 
     def build(self):
         self.point()
+        self.get_all()
         self.path_unordered()
         self.path_arith()
         self.subarray_sums()

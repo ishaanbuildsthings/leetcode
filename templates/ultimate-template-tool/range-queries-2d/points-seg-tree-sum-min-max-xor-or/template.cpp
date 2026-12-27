@@ -2,11 +2,12 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/points-seg-tree-sum-min-max-xor-or/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: maxAll maxGteGte maxGteLte maxLteGte maxLteLte minAll minGteGte minGteLte minLteGte minLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectMax rectMin rectOr rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
+// @operations: getAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte minAll minGteGte minGteLte minLteGte minLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectMax rectMin rectOr rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
 // @data-structure-type: seg-tree
 // @input: points
 // @empty-cells: yes
 // @complexities:
+//   getAll: N
 //   maxAll: 1
 //   maxGteGte: log^2(N)
 //   maxGteLte: log^2(N)
@@ -228,6 +229,16 @@ struct PointsSegTree2D {
     LEETCODE_NO_SANITIZE T pointGet(ll x, ll y) const {
         int i = indexOf(x, y, "pointGet");
         return isSet[i] ? vals[i] : NO_MAX;
+    }
+
+    // O(N) -- every point given, as {x, y, value}, sorted by x then y (value NO_MAX, automatically the smallest value
+    // of your type T, if it was never set)
+    vector<tuple<ll, ll, T>> getAll() const {
+        vector<tuple<ll, ll, T>> res;
+        res.reserve(pts.size());
+        for (size_t i = 0; i < pts.size(); i++)
+            res.emplace_back(pts[i].first, pts[i].second, isSet[i] ? vals[i] : NO_MAX);
+        return res;
     }
 
     // O(log^2 N) -- the point (x, y) becomes v (it may go down as well as up); needs (x, y) to be one of the points

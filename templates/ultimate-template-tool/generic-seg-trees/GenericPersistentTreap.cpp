@@ -235,6 +235,25 @@ struct PersistentTreap {
         return nd[root].agg;
     }
 
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(size() - 1)}; O(N), where size() pointGets
+    // cost N log N. Reads only, makes no copies
+    vector<Node> getAll() {
+        vector<Node> res;
+        res.reserve(size());
+        // flipped: a reverse pending from above
+        auto walk = [&](auto&& self, int t, bool flipped) -> void {
+            if (!t) return;
+            const Item& x = nd[t];
+            bool f = flipped ^ x.rev;
+            int A = flipped ? x.R : x.L, B = flipped ? x.L : x.R;
+            self(self, A, f);
+            res.push_back(x.self);
+            self(self, B, f);
+        };
+        walk(walk, root, false);
+        return res;
+    }
+
     // reverse a[l..r]; needs 0 <= l <= r < size(), else out_of_range
     void rangeReverse(long long l, long long r) {
         if (l < 0 || r >= size() || l > r) throw out_of_range("rangeReverse: needs 0 <= l <= r < size()");

@@ -253,6 +253,25 @@ class PersistentLazyTreap:
             raise IndexError("rangeQueryAll: needs size() >= 1")
         return PersistentLazyTreap._agg[self.root]
 
+    # every element's node, left to right: [pointGet(0), ..., pointGet(size() - 1)]; O(N), where size() pointGets
+    # cost N log N. Reads only, makes no copies
+    def getAll(self):
+        P = PersistentLazyTreap
+        none = P._NO_TAG
+        res = []
+
+        def walk(t, g):  # g: a tag (or _NO_TAG) pending from above
+            if not t:
+                return
+            own = P._lz[t]
+            cg = g if own is none else own if g is none else self.compose(own, g)
+            walk(P._L[t], cg)
+            res.append(P._self[t] if g is none else self.apply(P._self[t], g))
+            walk(P._R[t], cg)
+
+        walk(self.root, none)
+        return res
+
     # tag applied to every element of a[l..r]; needs 0 <= l <= r < size(), else IndexError
     def rangeUpdate(self, l, r, tag):
         if not 0 <= l <= r < self.size():

@@ -324,8 +324,43 @@ def norev_cpp(text, stem):
     return norev_walks(text, "cpp", lazy)
 
 
+def norev_getall(text, lang, lazy):
+    """the persistent treaps' getAll without rangeReverse: nothing is ever flipped, so the flipped argument goes"""
+    if lang == "py":
+        text = text.replace("        def walk(t, flipped, g):  # flipped, g: a reverse and a tag (or _NO_TAG) pending from above\n",
+                            "        def walk(t, g):  # g: a tag (or _NO_TAG) pending from above\n")
+        text = text.replace("        def walk(t, flipped):  # flipped: a reverse pending from above\n", "        def walk(t):\n")
+        text = text.replace("            f = flipped != P._rev[t]\n            own = P._lz[t]\n", "            own = P._lz[t]\n")
+        text = text.replace("            f = flipped != P._rev[t]\n            A, B = (P._R[t], P._L[t]) if flipped else (P._L[t], P._R[t])\n"
+                            "            walk(A, f)\n            res.append(P._self[t])\n            walk(B, f)\n",
+                            "            walk(P._L[t])\n            res.append(P._self[t])\n            walk(P._R[t])\n")
+        text = text.replace("            A, B = (P._R[t], P._L[t]) if flipped else (P._L[t], P._R[t])\n            walk(A, f, cg)\n",
+                            "            walk(P._L[t], cg)\n")
+        text = text.replace("            walk(B, f, cg)\n", "            walk(P._R[t], cg)\n")
+        text = text.replace("        walk(self.root, False, none)\n", "        walk(self.root, none)\n")
+        text = text.replace("        walk(self.root, False)\n", "        walk(self.root)\n")
+    else:
+        text = text.replace("        // flipped, g: a reverse and a tag (nullptr: none) pending from above\n"
+                            "        auto walk = [&](auto&& self, int t, bool flipped, const Tag* g) -> void {\n",
+                            "        // g: a tag (nullptr: none) pending from above\n"
+                            "        auto walk = [&](auto&& self, int t, const Tag* g) -> void {\n")
+        text = text.replace("        // flipped: a reverse pending from above\n        auto walk = [&](auto&& self, int t, bool flipped) -> void {\n",
+                            "        auto walk = [&](auto&& self, int t) -> void {\n")
+        text = text.replace("            bool f = flipped ^ x.rev;\n            Tag both;\n", "            Tag both;\n")
+        text = text.replace("            bool f = flipped ^ x.rev;\n            int A = flipped ? x.R : x.L, B = flipped ? x.L : x.R;\n"
+                            "            self(self, A, f);\n            res.push_back(x.self);\n            self(self, B, f);\n",
+                            "            self(self, x.L);\n            res.push_back(x.self);\n            self(self, x.R);\n")
+        text = text.replace("            int A = flipped ? x.R : x.L, B = flipped ? x.L : x.R;\n            self(self, A, f, cg);\n",
+                            "            self(self, x.L, cg);\n")
+        text = text.replace("            self(self, B, f, cg);\n", "            self(self, x.R, cg);\n")
+        text = text.replace("        walk(walk, root, false, nullptr);\n", "        walk(walk, root, nullptr);\n")
+        text = text.replace("        walk(walk, root, false);\n", "        walk(walk, root);\n")
+    return text
+
+
 def norev_walks(text, lang, lazy):
     """the persistent treaps' walks without rangeReverse: nothing is ever flipped, so the flipped argument goes"""
+    text = norev_getall(text, lang, lazy)
     if "---- walks" not in text:
         return text
     a = text.index("---- walks")

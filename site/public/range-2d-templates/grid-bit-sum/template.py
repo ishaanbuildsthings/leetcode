@@ -1,9 +1,10 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-bit-sum/template.py
-# @operations: pointAdd pointAssign pointChmax pointChmin pointGet rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
+# @operations: getAll pointAdd pointAssign pointChmax pointChmin pointGet rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
 # @data-structure-type: BIT
 # @input: grid
 # @complexities:
+#   getAll: R*C
 #   pointAdd: log(R)*log(C)
 #   pointAssign: log(R)*log(C)
 #   pointChmax: log(R)*log(C)
@@ -95,6 +96,11 @@ class Fenwick2D:
             raise IndexError(f"pointGet: needs 0 <= r < R and 0 <= c < C, got r = {r}, c = {c}, R = {self.R}, "
                              f"C = {self.C}")
         return self.vals[r * self.C + c]
+
+    # O(R * C) -- the whole grid, R rows of C values
+    def getAll(self):
+        C, vals = self.C, self.vals
+        return [vals[r * C:(r + 1) * C] for r in range(self.R)]
 
     # O(log R * log C) -- the cell at (r, c) becomes v; needs 0 <= r < R and 0 <= c < C, else IndexError
     def pointAssign(self, r, c, v):

@@ -1,13 +1,14 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/edge-countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeAssign-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeAssign-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeNearestAncestorEqX edgePathAssign edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeAssign edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeGetAll edgeNearestAncestorEqX edgePathAssign edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeAssign edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: lazy-seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
 #   depth: 1
 #   edgeAssign: U*log(N)
 #   edgeGet: log(N)
+#   edgeGetAll: N*log(N)
 #   edgeNearestAncestorEqX: U*log^2(N)
 #   edgePathAssign: U*log^2(N)
 #   edgePathCountOccurrences: U*log^2(N)
@@ -413,6 +414,11 @@ class Tree:
     # O(U * log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     def edgeAssign(self, a, b, w):
         self.seg.pointAssign(self._edge("edgeAssign", a, b), w)
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.seg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(U * log^2 n) -- weight = w for every edge on the path a..b
     def edgePathAssign(self, a, b, w):

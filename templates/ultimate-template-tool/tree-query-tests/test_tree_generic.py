@@ -195,10 +195,13 @@ def make_trials(name, count):
         seq = []
         for _ in range(rng.randint(30, 60)):
             tg = rng.choice(targets)
-            names = ["Get", "Assign", "PathQuery", "PathQuery", "SubtreeQuery"] + (["Update", "PathUpdate", "PathUpdate", "SubtreeUpdate"] if lazy else [])
+            names = ["Get", "GetAll", "Assign", "PathQuery", "PathQuery", "SubtreeQuery"] + (["Update", "PathUpdate", "PathUpdate", "SubtreeUpdate"] if lazy else [])
             what = rng.choice(names)
             op = tg + what
             tag = M.tag(rng) if what.endswith("Update") else []
+            if what == "GetAll":  # (no arguments)
+                seq.append((op, []))
+                continue
             if rng.random() < 0.03:  # a label that is not in the tree
                 bad = rng.choice((lo - 1, hi + 1, hi + 7))
                 args = [bad, node()][:2 if (what.startswith("Path") or (tg == "edge" and what in ("Get", "Assign", "Update"))) else 1]
@@ -263,6 +266,10 @@ def expected(name, trial, order):
             continue
         held, what = (nd, op[4:]) if op.startswith("node") else (ed, op[4:])
         edge = op.startswith("edge")
+        if what == "GetAll":  # "parent,child:data|..." sorted by child for edges, each node's data in label order
+            out.append("|".join(f"{par[v]},{v}:{M.show(ed[v])}" for v in sorted(ed)) if edge
+                       else "|".join(M.show(nd[v]) for v in sorted(bfs)))
+            continue
         if what in ("Get", "Assign", "Update"):
             key = (args[0] if par[args[0]] == args[1] else args[1]) if edge else args[0]
             rest = args[2 if edge else 1:]
@@ -329,7 +336,12 @@ def run_py(name, text, trials):
                 got.append("no error")
             elif op == "lca":
                 got.append(str(res))
-            elif op.endswith(("Get", "Query")):
+            elif op == "edgeGetAll":
+                got.append("|".join(f"{p},{c}:{M.show(d)}" for p, c, d in res))
+            elif op == "nodeGetAll":
+                assert len(res) == lo + len(bfs) and (not lo or res[0] is None), "nodeGetAll: not shaped like vals"
+                got.append("|".join(M.show(d) for d in res[lo:]))
+            elif op.endswith(("Get", "Query", "GetAll")):
                 got.append(M.show(res))
             elif op.endswith("Assign"):
                 want = (args[1], args[0]) if op == "nodeAssign" else \
@@ -397,6 +409,13 @@ def cpp_driver(name, text):
         one = "a[0], a[1]" if edge else "a[0]"
         k = 2 if edge else 1  # (where an op's value or tag starts, after the node / the edge's two ends)
         lines.append(f'      else if (op == "{tg}Get") {{ auto r = t.{tg}Get({one}); if (!bad) cout << show{T}(r) << \'\\n\'; }}')
+        if edge:
+            lines.append('      else if (op == "edgeGetAll") { auto r = t.edgeGetAll(); for (size_t i = 0; i < r.size(); i++) '
+                         'cout << (i ? "|" : "") << get<0>(r[i]) << \',\' << get<1>(r[i]) << \':\' << showEdge(get<2>(r[i])); '
+                         'cout << \'\\n\'; }')
+        else:
+            lines.append('      else if (op == "nodeGetAll") { auto r = t.nodeGetAll(); if ((int)r.size() != hi + 1) return 5; '
+                         'for (int v = lo; v <= hi; v++) cout << (v > lo ? "|" : "") << showNode(r[v]); cout << \'\\n\'; }')
         check = ("int c = par[a[0]] == a[1] ? a[0] : a[1]; array<long long, 3> want = {(long long)toEdgeVal(a[2]), par[c], c};"
                  if edge else "array<long long, 3> want = {(long long)toNodeVal(a[1]), a[0], -1};")
         lines.append(f'      else if (op == "{tg}Assign") {{ t.{tg}Assign({one}, to{T}Val(a[{k}])); if (!bad) {{ {check} '
@@ -444,7 +463,7 @@ def run_cpp(name, text, trials):
     lines, out, at = run.stdout.split("\n"), [], 0
     for edges, root, lo, vals, seq in trials:
         order = list(map(int, lines[at].split()[1:]))
-        answering = sum(op.startswith("!") or op == "lca" or op.endswith(("Get", "Query")) for op, _ in seq)
+        answering = sum(op.startswith("!") or op == "lca" or op.endswith(("Get", "Query", "GetAll")) for op, _ in seq)
         out.append((order, lines[at + 1:at + 1 + answering]))
         at += 1 + answering
     return out
@@ -456,7 +475,7 @@ def mismatch(name, trials, results):
     """None, or what the first wrong answer was."""
     for k, (trial, (order, got)) in enumerate(zip(trials, results)):
         exp = expected(name, trial, order)
-        answering = [(op, args) for op, args in trial[4] if op.startswith("!") or op == "lca" or op.endswith(("Get", "Query"))]
+        answering = [(op, args) for op, args in trial[4] if op.startswith("!") or op == "lca" or op.endswith(("Get", "Query", "GetAll"))]
         if len(got) != len(exp):
             return f"trial {k}: {len(got)} answers, expected {len(exp)}"
         for (op, args), g, e in zip(answering, got, exp):

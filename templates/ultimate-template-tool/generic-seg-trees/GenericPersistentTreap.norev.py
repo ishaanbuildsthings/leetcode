@@ -199,6 +199,22 @@ class PersistentTreap:
             raise IndexError("rangeQueryAll: needs size() >= 1")
         return PersistentTreap._agg[self.root]
 
+    # every element's node, left to right: [pointGet(0), ..., pointGet(size() - 1)]; O(N), where size() pointGets
+    # cost N log N. Reads only, makes no copies
+    def getAll(self):
+        P = PersistentTreap
+        res = []
+
+        def walk(t):
+            if not t:
+                return
+            walk(P._L[t])
+            res.append(P._self[t])
+            walk(P._R[t])
+
+        walk(self.root)
+        return res
+
     # cyclic shift a[l..r] left by k (a[l+k] moves to l; any k, taken mod r - l + 1); needs 0 <= l <= r < size(), else
     # IndexError
     def rangeRotateLeft(self, l, r, k):

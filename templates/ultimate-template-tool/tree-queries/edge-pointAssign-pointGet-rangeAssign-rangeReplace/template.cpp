@@ -1,13 +1,14 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/edge-pointAssign-pointGet-rangeAssign-rangeReplace/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAssign-pointGet-rangeAssign-rangeReplace/fast.cpp
-// @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgePathAssign edgeSubtreeAssign isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeGetAll edgePathAssign edgeSubtreeAssign isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: lazy-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
 //   depth: 1
 //   edgeAssign: U*log(N)
 //   edgeGet: log(N)
+//   edgeGetAll: N*log(N)
 //   edgePathAssign: U*log^2(N)
 //   edgeSubtreeAssign: U*log(N)
 //   isAncestor: 1
@@ -370,6 +371,16 @@ struct Tree {
     // O(U * log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     LEETCODE_NO_SANITIZE void edgeAssign(int a, int b, const T& w) {
         seg.pointAssign(edgeAt("edgeAssign", a, b), w);
+    }
+
+    // O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = seg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(U * log^2 n) -- weight = w for every edge on the path a..b

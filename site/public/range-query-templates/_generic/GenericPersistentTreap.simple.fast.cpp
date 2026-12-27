@@ -63,9 +63,7 @@ struct HotVector : vector<U> {
     HotVector(vector<U>&& other) : vector<U>(move(other)) {}
 #ifdef __GLIBCXX__
     LEETCODE_NO_SANITIZE_INLINE typename vector<U>::reference operator[](size_t i) { return this->_M_impl._M_start[i]; }
-    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const {
-        return this->_M_impl._M_start[i];
-    }
+    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const { return this->_M_impl._M_start[i]; }
     LEETCODE_NO_SANITIZE_INLINE size_t size() const { return size_t(this->_M_impl._M_finish - this->_M_impl._M_start); }
 #endif
 };
@@ -260,6 +258,25 @@ struct PersistentTreap {
         return nd[root].agg;
     }
 
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(size() - 1)}; O(N), where size() pointGets
+    // cost N log N. Reads only, makes no copies
+    LEETCODE_NO_SANITIZE vector<Node> getAll() {
+        vector<Node> res;
+        res.reserve(size());
+        // flipped: a reverse pending from above
+        auto walk = [&](auto&& self, int t, bool flipped) -> void {
+            if (!t) return;
+            const Item& x = nd[t];
+            bool f = flipped ^ x.rev;
+            int A = flipped ? x.R : x.L, B = flipped ? x.L : x.R;
+            self(self, A, f);
+            res.push_back(x.self);
+            self(self, B, f);
+        };
+        walk(walk, root, false);
+        return res;
+    }
+
     // reverse a[l..r]; needs 0 <= l <= r < size(), else out_of_range
     LEETCODE_NO_SANITIZE void rangeReverse(long long l, long long r) {
         if (l < 0 || r >= size() || l > r) throw out_of_range("rangeReverse: needs 0 <= l <= r < size()");
@@ -384,8 +401,7 @@ struct PersistentTreap {
 
     // the first fail among t's items from its item s on (s <= 0: all of them), counted inside t; t's size if none.
     // t is read with a flip pending from above, like rq (makes no copies)
-    LEETCODE_NO_SANITIZE static long long walkRight(int t, long long s, bool flipped, const OkArg& x, Node& acc,
-        bool& got) {
+    LEETCODE_NO_SANITIZE static long long walkRight(int t, long long s, bool flipped, const OkArg& x, Node& acc, bool& got) {
         const Item& it = nd[t];
         if (!t || s >= it.sz) return it.sz;  // empty, or all of it before l
         if (s <= 0) {  // all of it in range: absorb it whole if ok still holds
@@ -414,8 +430,7 @@ struct PersistentTreap {
 
     // the first fail going left among t's items from its item e down (e >= size - 1: all of them); -1 if none.
     // t is read with a flip pending from above, like rq (makes no copies)
-    LEETCODE_NO_SANITIZE static long long walkLeft(int t, long long e, bool flipped, const OkArg& x, Node& acc,
-        bool& got) {
+    LEETCODE_NO_SANITIZE static long long walkLeft(int t, long long e, bool flipped, const OkArg& x, Node& acc, bool& got) {
         const Item& it = nd[t];
         if (!t || e < 0) return -1;  // empty, or all of it past r
         if (e >= it.sz - 1) {  // all of it in range: absorb it whole if ok still holds

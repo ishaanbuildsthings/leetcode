@@ -61,6 +61,7 @@ def op_table(target="node"):
     t = {}
     for suffix, rop, args, _ in G.POINT:
         t[target + suffix] = ("one", "get" if suffix == "Get" else "update", rop, len(args))
+    t[target + "GetAll"] = ("all", "getall", None, 0)  # every value at once (Sim.run says the shape)
     for suffix, rop, args, _ in G.UPDATES:
         t[f"{target}Path{suffix}"] = ("path", "update", rop, len(args))
         t[f"{target}Subtree{suffix}"] = ("subtree", "update", rop, len(args))
@@ -117,6 +118,8 @@ def has_node_values(ops):
 def node_count(op):
     """How many nodes op takes before its other arguments (an edge is named by its two ends)."""
     where, how = TABLE[op.lstrip("!")][:2]
+    if where == "all":
+        return 0
     return 4 if how == "hash" else 2 if where == "path" or (where == "one" and is_edge(op)) else 1
 
 
@@ -356,6 +359,8 @@ def make_trials(folder, ops, range_folder, trials, stress=False):
             must raise; a hash op may bring assigns before it. None when this tree has no place for it (an edge op on
             one node)."""
             where, how, rop, _ = TABLE[op]
+            if where == "all":
+                return [(op, [])]
             if how == "hash" or op.endswith("IsPalindrome"):
                 return hash_call(op)
             if is_edge(op) and where == "one":  # an edge: a node and its parent, in either order
@@ -421,7 +426,7 @@ def make_trials(folder, ops, range_folder, trials, stress=False):
                     break
         # a few calls with a node that is not in the tree: each must raise
         for op, args in rng.sample(seq, min(3, len(seq))):
-            if op in TABLE:
+            if op in TABLE and node_count(op):
                 bad = list(args)
                 bad[rng.randrange(node_count(op))] = rng.choice((lo - 1, hi + 1))
                 seq.append(("!" + op, bad))
@@ -484,6 +489,11 @@ class Sim:
         if op not in TABLE:  # a shape op
             return self.ref.run(op, args)
         where, how, rop, _ = TABLE[op]
+        if where == "all":  # nodes: a list shaped like vals (None at 0 when nodes are 1..n); edges: (parent, child, w)
+            ref = self.ref
+            if is_edge(op):
+                return [(ref.par[v], v, self.weight[v]) for v in sorted(self.weight)]
+            return ([None] if min(ref.nodes) else []) + [self.val[v] for v in sorted(ref.nodes)]
         if how == "hash":  # two paths: do they read the same (the first one backwards, for the reversed hash)?
             first, second = self.values(op, args[:2]), self.values(op, args[2:4])
             return (first[::-1] if rop == "rangeHashReversed" else first) == second
@@ -705,6 +715,16 @@ def cpp_driver(folder, ops, extra):
              "void out(bool b) { cout << (b ? 1 : 0) << '\\n'; }",
              "template <class A, class B> void out(const pair<A, B>& p) { cout << p.first << ' ' << p.second << '\\n'; }",
              "template <class X> void out(const optional<X>& o) { if (o) cout << *o << '\\n'; else cout << \"None\\n\"; }",
+             # (getAll: one line, the items space-separated; node 0 of a 1..n tree prints None, as Python's does)
+             "template <class X> void item(const X& x) { cout << x; }",
+             "void item(bool b) { cout << (b ? 1 : 0); }",
+             "template <class X> void item(const optional<X>& o) { if (o) cout << *o; else cout << \"None\"; }",
+             "template <class X> void outNodes(const vector<X>& r, int m) {",
+             "  for (size_t i = 0; i < r.size(); i++) { if (i) cout << ' '; if (i == 0 && (int)r.size() == m + 2) cout << \"None\"; else item(r[i]); }",
+             "  cout << '\\n'; }",
+             "template <class E> void outEdges(const vector<E>& r) {",
+             "  for (size_t i = 0; i < r.size(); i++) { if (i) cout << ' '; cout << get<0>(r[i]) << ' ' << get<1>(r[i]) << ' '; item(get<2>(r[i])); }",
+             "  cout << '\\n'; }",
              "int main() {",
              "  ios::sync_with_stdio(false); cin.tie(nullptr);",
              # (the trials pass long long weights: this builds an edge tree from int ones, as LeetCode gives them;
@@ -741,6 +761,8 @@ def cpp_driver(folder, ops, extra):
             body = f"out(t.{op}(a[0], a[1]) == t.{op[:4]}PathHash(a[2], a[3]));"
         if op == "pathNodes":
             body = f"auto r = {call}; cout << r.size() << '\\n';"
+        if op in TABLE and TABLE[op][0] == "all":
+            body = f"outEdges({call});" if is_edge(op) else f"outNodes({call}, m);"
         lines.append(f'      else if (op == "{op}") {{ {body} }}')
     lines += ["      else { cerr << \"unknown op \" << op << '\\n'; return 1; }",
               "      if (bad) cout << \"no error\\n\";",

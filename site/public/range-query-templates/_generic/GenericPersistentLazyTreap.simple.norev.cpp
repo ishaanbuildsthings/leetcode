@@ -23,9 +23,10 @@ Node combine(const Node& left, const Node& right) {
     // return max(left, right);
 }
 
-// return a new node: this node after tag is applied to it this function is never called with a tag that never existed,
-// but tags can have things like pending false values or pending no-ops (for instance two lazy bools canceling) and we
-// still need to check for this and no-op (could just return original node)
+// return a new node: this node after tag is applied to it
+// this function is never called with a tag that never existed, but tags can have things like pending false values or
+// pending no-ops (for instance two lazy bools canceling) and we still need to check for this and no-op (could just
+// return original node)
 Node apply(Node node, const Tag& tag) {
     // return node + tag;  // (adding to every element raises the max by as much)
 }
@@ -242,6 +243,26 @@ struct PersistentLazyTreap {
     Node rangeQueryAll() {
         if (!root) throw out_of_range("rangeQueryAll: needs size() >= 1");
         return nd[root].agg;
+    }
+
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(size() - 1)}; O(N), where size() pointGets
+    // cost N log N. Reads only, makes no copies
+    vector<Node> getAll() {
+        vector<Node> res;
+        res.reserve(size());
+        // g: a tag (nullptr: none) pending from above
+        auto walk = [&](auto&& self, int t, const Tag* g) -> void {
+            if (!t) return;
+            const Item& x = nd[t];
+            Tag both;
+            const Tag* cg = g;
+            if (x.tagged) cg = g ? &(both = compose(x.lz, *g)) : &x.lz;
+            self(self, x.L, cg);
+            res.push_back(g ? apply(x.self, *g) : x.self);
+            self(self, x.R, cg);
+        };
+        walk(walk, root, nullptr);
+        return res;
     }
 
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < size(), else out_of_range

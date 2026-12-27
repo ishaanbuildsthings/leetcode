@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeGcd-rangeXorQuery/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeGcd-rangeXorQuery/fast.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathGcd edgePathXOR edgeSubtreeGcd edgeSubtreeXOR isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathGcd nodePathXOR nodeSubtreeGcd nodeSubtreeXOR parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathGcd edgePathXOR edgeSubtreeGcd edgeSubtreeXOR isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathGcd nodePathXOR nodeSubtreeGcd nodeSubtreeXOR parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 //   edgeChmax: log(N)*log(U) ?
 //   edgeChmin: log(N)*log(U) ?
 //   edgeGet: log(N)
+//   edgeGetAll: N
 //   edgePathGcd: log^2(N)+log(U)*log(N) ?
 //   edgePathXOR: log^2(N)
 //   edgeSubtreeGcd: log(N)+log(U) ?
@@ -28,6 +29,7 @@
 //   nodeChmax: log(N)*log(U) ?
 //   nodeChmin: log(N)*log(U) ?
 //   nodeGet: log(N)
+//   nodeGetAll: N
 //   nodePathGcd: log^2(N)+log(U)*log(N) ?
 //   nodePathXOR: log^2(N)
 //   nodeSubtreeGcd: log(N)+log(U) ?
@@ -393,6 +395,14 @@ struct Tree {
         nodeSeg.pointChmin(pos[node], x);
     }
 
+    // O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = nodeSeg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
+    }
+
     // O(log^2 n + log U * log n) -- gcd of the node values on the path a..b
     LEETCODE_NO_SANITIZE auto nodePathGcd(int a, int b) {
         if (a < lo || a > hi || b < lo || b > hi) bad("nodePathGcd");
@@ -486,6 +496,16 @@ struct Tree {
     // O(log n * log U) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     LEETCODE_NO_SANITIZE void edgeChmin(int a, int b, T w) {
         edgeSeg.pointChmin(edgeAt("edgeChmin", a, b), w);
+    }
+
+    // O(n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = edgeSeg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(log^2 n + log U * log n) -- gcd of the edge weights on the path a..b; 0 when a == b (no edges)

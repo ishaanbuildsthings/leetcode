@@ -1,9 +1,10 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-bit-rect-add/template.py
-# @operations: pointAdd pointAssign pointChmax pointChmin pointGet rectAdd
+# @operations: getAll pointAdd pointAssign pointChmax pointChmin pointGet rectAdd
 # @data-structure-type: BIT
 # @input: grid
 # @complexities:
+#   getAll: R*C
 #   pointAdd: log(R)*log(C)
 #   pointAssign: log(R)*log(C)
 #   pointChmax: log(R)*log(C)
@@ -109,6 +110,26 @@ class RectAddFenwick2D:
             raise IndexError(f"pointGet: needs 0 <= r < R and 0 <= c < C, got r = {r}, c = {c}, R = {self.R}, "
                              f"C = {self.C}")
         return self._get(r, c)
+
+    # O(R * C) -- the whole grid, R rows of C values. Each entry of the marks' tree covers a block of marks; adding
+    # the block before it in its row, then in its column, turns it into every mark above-left: the cell's value
+    def getAll(self):
+        R, C, W = self.R, self.C, self.W
+        p = self.bit[:]
+        for r in range(1, R + 1):
+            at = r * W
+            for c in range(1, C + 1):
+                j = c - (c & -c)
+                if j:
+                    p[at + c] += p[at + j]
+        for r in range(1, R + 1):
+            i = r - (r & -r)
+            if i:
+                a = r * W
+                b = i * W
+                for c in range(1, C + 1):
+                    p[a + c] += p[b + c]
+        return [p[r * W + 1:(r + 1) * W] for r in range(1, R + 1)]
 
     # O(log R * log C) -- the cell at (r, c) becomes v; needs 0 <= r < R and 0 <= c < C, else IndexError
     def pointAssign(self, r, c, v):

@@ -2,12 +2,13 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/3d-seg-tree-max/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: boxMax maxAll maxGteGteGte maxLteLteLte pointAdd pointAssign pointChmax pointChmin pointGet
+// @operations: boxMax getAll maxAll maxGteGteGte maxLteLteLte pointAdd pointAssign pointChmax pointChmin pointGet
 // @data-structure-type: seg-tree
 // @input: grid-3d
 // @empty-cells: yes
 // @complexities:
 //   boxMax: log(X)*log(Y)*log(Z)
+//   getAll: X*Y*Z
 //   maxAll: 1
 //   maxGteGteGte: log(X)*log(Y)*log(Z)
 //   maxLteLteLte: log(X)*log(Y)*log(Z)
@@ -99,6 +100,15 @@ struct SegTree3D {
         if (x < 0 || x >= X || y < 0 || y >= Y || z < 0 || z >= Z)
             throw out_of_range("pointGet: needs 0 <= x < X, 0 <= y < Y and 0 <= z < Z");
         return T(mx[at(x + X, y + Y, z + Z)]);
+    }
+
+    // O(X * Y * Z) -- the whole grid as res[x][y][z], NO_MAX for an empty cell
+    vector<vector<vector<T>>> getAll() const {
+        vector<vector<vector<T>>> res(X, vector<vector<T>>(Y, vector<T>(Z)));
+        for (int x = 0; x < X; x++)
+            for (int y = 0; y < Y; y++)
+                for (int z = 0; z < Z; z++) res[x][y][z] = T(mx[at(x + X, y + Y, z + Z)]);
+        return res;
     }
 
     // O(log X * log Y * log Z) -- the cell at (x, y, z) becomes v (it may go down as well as up); needs 0 <= x < X, 0

@@ -1,11 +1,12 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/points-seg-tree-max-xor-and-or/template.py
-# @operations: andAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectMax rectOr rectXor xorAll
+# @operations: andAll getAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectMax rectOr rectXor xorAll
 # @data-structure-type: seg-tree
 # @input: points
 # @empty-cells: yes
 # @complexities:
 #   andAll: 1
+#   getAll: N
 #   maxAll: 1
 #   maxGteGte: log^2(N)
 #   maxGteLte: log^2(N)
@@ -131,6 +132,10 @@ class PointsSegTree2D:
     # IndexError
     def pointGet(self, x, y):
         return self.vals[self._index(x, y, "pointGet")]
+
+    # O(N) -- every point given, as (x, y, value), sorted by x then y (value None if it was never set)
+    def getAll(self):
+        return [(x, y, v) for (x, y), v in zip(self.pts, self.vals)]
 
     # O(log^2 N) -- the point (x, y) becomes v (it may go down as well as up); needs (x, y) to be one of the points
     # given, else IndexError

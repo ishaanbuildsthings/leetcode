@@ -1,13 +1,14 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/edge-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/fast.cpp
-// @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeNearestAncestorEqX edgePathFirstEqX edgePathLastEqX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeGetAll edgeNearestAncestorEqX edgePathFirstEqX edgePathLastEqX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: position-trees
 // @complexities:
 //   countAtDepthInSubtree: log(N)
 //   depth: 1
 //   edgeAssign: log(N) amortized
 //   edgeGet: log(N)
+//   edgeGetAll: N*log(N)
 //   edgeNearestAncestorEqX: log^2(N)
 //   edgePathFirstEqX: log^2(N)
 //   edgePathLastEqX: log^2(N)
@@ -453,6 +454,16 @@ struct Tree {
     // O(log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     LEETCODE_NO_SANITIZE void edgeAssign(int a, int b, const T& w) {
         seg.pointAssign(edgeAt("edgeAssign", a, b), w);
+    }
+
+    // O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = seg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(log^2 n) -- nearest edge above node (toward the root) with weight = x, as its lower end (-1 if none)

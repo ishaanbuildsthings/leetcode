@@ -191,6 +191,25 @@ struct Treap {
         return nd[root].agg;
     }
 
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(size() - 1)}; O(N), where size() pointGets
+    // cost N log N
+    vector<Node> getAll() {
+        vector<Node> res;
+        res.reserve(size());
+        vector<int> st;
+        int t = root;
+        while (t || !st.empty()) {
+            while (t) {
+                st.push_back(t);
+                t = nd[t].L;
+            }
+            t = st.back(), st.pop_back();
+            res.push_back(nd[t].self);
+            t = nd[t].R;
+        }
+        return res;
+    }
+
     // remove a[l..r] and get it back as a Treap of its own; needs 0 <= l <= r < size(), else out_of_range
     Treap cut(int l, int r) {
         if (l < 0 || r >= size() || l > r) throw out_of_range("cut: needs 0 <= l <= r < size()");

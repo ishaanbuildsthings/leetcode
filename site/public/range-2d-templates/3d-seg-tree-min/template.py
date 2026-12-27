@@ -1,11 +1,12 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/3d-seg-tree-min/template.py
-# @operations: boxMin minAll minGteGteGte minLteLteLte pointAdd pointAssign pointChmax pointChmin pointGet
+# @operations: boxMin getAll minAll minGteGteGte minLteLteLte pointAdd pointAssign pointChmax pointChmin pointGet
 # @data-structure-type: seg-tree
 # @input: grid-3d
 # @empty-cells: yes
 # @complexities:
 #   boxMin: log(X)*log(Y)*log(Z)
+#   getAll: X*Y*Z
 #   minAll: 1
 #   minGteGteGte: log(X)*log(Y)*log(Z)
 #   minLteLteLte: log(X)*log(Y)*log(Z)
@@ -95,6 +96,18 @@ class SegTree3D:
                              f"z = {z}, X = {self.X}, Y = {self.Y}, Z = {self.Z}")
         cur = self.mn[((x + self.X) * self.SY + y + self.Y) * self.SZ + z + self.Z]
         return None if cur == POS else cur
+
+    # O(X * Y * Z) -- the whole grid as res[x][y][z], None for an empty cell
+    def getAll(self):
+        X, Y, Z, SY, SZ, a = self.X, self.Y, self.Z, self.SY, self.SZ, self.mn
+        res = []
+        for x in range(X):
+            plane = []
+            for y in range(Y):
+                at = ((x + X) * SY + y + Y) * SZ + Z
+                plane.append([None if v == POS else v for v in a[at:at + Z]])
+            res.append(plane)
+        return res
 
     # O(log X * log Y * log Z) -- the cell at (x, y, z) becomes v (it may go down as well as up); needs 0 <= x < X, 0 <=
     # y < Y and 0 <= z < Z, else IndexError

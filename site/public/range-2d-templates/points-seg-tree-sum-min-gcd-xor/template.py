@@ -1,11 +1,12 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/points-seg-tree-sum-min-gcd-xor/template.py
-# @operations: gcdAll minAll minGteGte minGteLte minLteGte minLteLte pointAdd pointAssign pointChmax pointChmin pointGet rectGcd rectMin rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
+# @operations: gcdAll getAll minAll minGteGte minGteLte minLteGte minLteLte pointAdd pointAssign pointChmax pointChmin pointGet rectGcd rectMin rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
 # @data-structure-type: seg-tree
 # @input: points
 # @empty-cells: yes
 # @complexities:
 #   gcdAll: 1
+#   getAll: N
 #   minAll: 1
 #   minGteGte: log^2(N)
 #   minGteLte: log^2(N)
@@ -136,6 +137,10 @@ class PointsSegTree2D:
     # IndexError
     def pointGet(self, x, y):
         return self.vals[self._index(x, y, "pointGet")]
+
+    # O(N) -- every point given, as (x, y, value), sorted by x then y (value None if it was never set)
+    def getAll(self):
+        return [(x, y, v) for (x, y), v in zip(self.pts, self.vals)]
 
     # O(log^2 N) gcds -- the point (x, y) becomes v (it may go down as well as up); needs (x, y) to be one of the points
     # given, else IndexError

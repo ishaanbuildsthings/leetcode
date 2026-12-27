@@ -1,10 +1,11 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAssign-pointGet-rangeInversions/template.py
 
-# @operations: pointAssign pointGet rangeInversions
+# @operations: getAll pointAssign pointGet rangeInversions
 # @data-structure-type: sqrt
 # @values: offline
 # @complexities:
+#   getAll: N
 #   pointAssign: sqrt(N)*log(N)
 #   pointGet: 1
 #   rangeInversions: sqrt(N)*log(N)
@@ -108,6 +109,10 @@ class RangeInversionsWithUpdates:
             rankList)) + sum([before[rank // chunkSize] for rank in rankList])
 
     #################### PUBLIC METHODS START HERE ####################
+
+    # O(N) -- the whole array, a copy
+    def getAll(self):
+        return list(self.arr)
 
     # O(1) -- arr[i]; needs 0 <= i < n, else IndexError
     def pointGet(self, i):

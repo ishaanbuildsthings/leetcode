@@ -1,10 +1,11 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/3d-seg-tree-sum/template.py
-# @operations: boxSum pointAdd pointAssign pointChmax pointChmin pointGet sumAll sumGteGteGte sumLteLteLte
+# @operations: boxSum getAll pointAdd pointAssign pointChmax pointChmin pointGet sumAll sumGteGteGte sumLteLteLte
 # @data-structure-type: seg-tree
 # @input: grid-3d
 # @complexities:
 #   boxSum: log(X)*log(Y)*log(Z)
+#   getAll: X*Y*Z
 #   pointAdd: log(X)*log(Y)*log(Z)
 #   pointAssign: log(X)*log(Y)*log(Z)
 #   pointChmax: log(X)*log(Y)*log(Z)
@@ -84,6 +85,18 @@ class SegTree3D:
             raise IndexError(f"pointGet: needs 0 <= x < X, 0 <= y < Y and 0 <= z < Z, got x = {x}, y = {y}, "
                              f"z = {z}, X = {self.X}, Y = {self.Y}, Z = {self.Z}")
         return self.sm[((x + self.X) * self.SY + y + self.Y) * self.SZ + z + self.Z]
+
+    # O(X * Y * Z) -- the whole grid as res[x][y][z]
+    def getAll(self):
+        X, Y, Z, SY, SZ, a = self.X, self.Y, self.Z, self.SY, self.SZ, self.sm
+        res = []
+        for x in range(X):
+            plane = []
+            for y in range(Y):
+                at = ((x + X) * SY + y + Y) * SZ + Z
+                plane.append(a[at:at + Z])
+            res.append(plane)
+        return res
 
     # O(log X * log Y * log Z) -- the cell at (x, y, z) becomes v (it may go down as well as up); needs 0 <= x < X, 0 <=
     # y < Y and 0 <= z < Z, else IndexError

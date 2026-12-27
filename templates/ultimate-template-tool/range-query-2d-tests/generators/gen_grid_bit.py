@@ -22,10 +22,10 @@ def bit_sum(aggs):
     A = [AGGS[k] for k in aggs]
     sym = {"sum": "+", "xor": "^"}
     words = " and ".join(a.word for a in A)
-    ops = ["pointGet", "pointAssign", "pointAdd", "pointChmax", "pointChmin"] + [x for a in A for x in (a.rect, a.all)]
+    ops = ["pointGet", "getAll", "pointAssign", "pointAdd", "pointChmax", "pointChmin"] + [x for a in A for x in (a.rect, a.all)]
     ops += [f"sum{n}" for n, _, _ in CORNERS] if "sum" in aggs else []
     costs = {op: "log(R)*log(C)" for op in ops}
-    costs.update({"pointGet": "1", **{a.all: "1" for a in A}})
+    costs.update({"pointGet": "1", "getAll": "R*C", **{a.all: "1" for a in A}})
     memory = {"layout": "none", "node": " ".join(f"{a.arr}[1*R*C]" for a in A), "other": "vals[1*R*C]",
               "note": "each Fenwick tree is (R + 1) by (C + 1), flat, 1-based; vals keeps the cells themselves for O(1) reads"}
     doc = (f"2D Fenwick tree ({words}): point updates and any-rectangle {words} on an R x C grid, O(log R * log C) each, "
@@ -60,6 +60,8 @@ def bit_sum(aggs):
     py.append(f"    # O(1) -- the value at (r, c); {POINT_RULE_PY}")
     py.append("    def pointGet(self, r, c):")
     py += indent(py_point_check("pointGet") + ["return self.vals[r * self.C + c]"], 2) + [""]
+    py += ["    # O(R * C) -- the whole grid, R rows of C values", "    def getAll(self):"]
+    py += indent(["C, vals = self.C, self.vals", "return [vals[r * C:(r + 1) * C] for r in range(self.R)]"], 2) + [""]
     for name, text, expr, guard in (
         ("pointAssign", "the cell at (r, c) becomes v", "v", None),
         ("pointAdd", "adds v to the cell at (r, c)", "self.vals[r * self.C + c] + v", None),
@@ -134,6 +136,9 @@ def bit_sum(aggs):
     cpp.append(f"    // O(1) -- the value at (r, c); {POINT_RULE_CPP}")
     cpp.append("    T pointGet(int r, int c) const {")
     cpp += indent(cpp_point_check("pointGet") + ["return vals[(size_t)r * C + c];"], 2) + ["    }", ""]
+    cpp += ["    // O(R * C) -- the whole grid, R rows of C values", "    vector<vector<T>> getAll() const {"]
+    cpp += indent(["vector<vector<T>> res(R);", "for (int r = 0; r < R; r++) res[r].assign(vals.begin() + (size_t)r * C, vals.begin() + (size_t)(r + 1) * C);",
+                   "return res;"], 2) + ["    }", ""]
     for name, text, body in (
         ("pointAssign", "the cell at (r, c) becomes v", "setCell(r, c, v);"),
         ("pointAdd", "adds v to the cell at (r, c)", "setCell(r, c, T(vals[(size_t)r * C + c] + v));"),
@@ -165,9 +170,10 @@ def bit_sum(aggs):
 # ------------------------------------------------------------------------------------------------ rectangle add
 def bit_rect_add(with_sum):
     cls = "RectAddRectSumFenwick2D" if with_sum else "RectAddFenwick2D"
-    ops = ["rectAdd", "pointGet", "pointAssign", "pointAdd", "pointChmax", "pointChmin"] + (["rectSum", "sumAll"] if with_sum else [])
+    ops = ["rectAdd", "pointGet", "getAll", "pointAssign", "pointAdd", "pointChmax", "pointChmin"] + (["rectSum", "sumAll"] if with_sum else [])
     ops += [f"sum{n}" for n, _, _ in CORNERS] if with_sum else []
     costs = {op: "log(R)*log(C)" for op in ops}
+    costs["getAll"] = "R*C"
     if with_sum:
         costs["sumAll"] = "1"
     trees = ["b1", "bx", "by", "bxy"] if with_sum else ["bit"]
@@ -243,6 +249,15 @@ def bit_rect_add(with_sum):
     py.append(f"    # O(log R * log C) -- the value at (r, c); {POINT_RULE_PY}")
     py.append("    def pointGet(self, r, c):")
     py += indent(py_point_check("pointGet") + ["return self._get(r, c)"], 2) + [""]
+    marks = "b1" if with_sum else "bit"
+    py += ["    # O(R * C) -- the whole grid, R rows of C values. Each entry of the marks' tree covers a block of marks; adding",
+           "    # the block before it in its row, then in its column, turns it into every mark above-left: the cell's value",
+           "    def getAll(self):"]
+    py += indent(["R, C, W = self.R, self.C, self.W", f"p = self.{marks}[:]", "for r in range(1, R + 1):", "    at = r * W",
+                  "    for c in range(1, C + 1):", "        j = c - (c & -c)", "        if j:", "            p[at + c] += p[at + j]",
+                  "for r in range(1, R + 1):", "    i = r - (r & -r)", "    if i:", "        a = r * W", "        b = i * W",
+                  "        for c in range(1, C + 1):", "            p[a + c] += p[b + c]",
+                  "return [p[r * W + 1:(r + 1) * W] for r in range(1, R + 1)]"], 2) + [""]
     for name, text, body in (
         ("pointAssign", "the cell at (r, c) becomes v", ["self._add(r, c, r, c, v - self._get(r, c))"]),
         ("pointAdd", "adds v to the cell at (r, c)", ["self._add(r, c, r, c, v)"]),
@@ -319,6 +334,14 @@ def bit_rect_add(with_sum):
     cpp.append(f"    // O(log R * log C) -- the value at (r, c); {POINT_RULE_CPP}")
     cpp.append("    T pointGet(int r, int c) const {")
     cpp += indent(cpp_point_check("pointGet") + ["return T(get(r, c));"], 2) + ["    }", ""]
+    cpp += ["    // O(R * C) -- the whole grid, R rows of C values. Each entry of the marks' tree covers a block of marks; adding",
+            "    // the block before it in its row, then in its column, turns it into every mark above-left: the cell's value",
+            "    vector<vector<T>> getAll() const {"]
+    cpp += indent([f"vector<S> p = {marks};", "for (int r = 1; r <= R; r++)", "    for (int c = 1; c <= C; c++)",
+                   "        if (int j = c - (c & -c)) p[r * W + c] += p[r * W + j];", "for (int r = 1; r <= R; r++)",
+                   "    if (int i = r - (r & -r))", "        for (int c = 1; c <= C; c++) p[r * W + c] += p[i * W + c];",
+                   "vector<vector<T>> res(R, vector<T>(C));", "for (int r = 0; r < R; r++)",
+                   "    for (int c = 0; c < C; c++) res[r][c] = T(p[(r + 1) * W + c + 1]);", "return res;"], 2) + ["    }", ""]
     for name, text, body in (
         ("pointAssign", "the cell at (r, c) becomes v", ["addRect(r, c, r, c, S(v) - get(r, c));"]),
         ("pointAdd", "adds v to the cell at (r, c)", ["addRect(r, c, r, c, v);"]),

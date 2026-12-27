@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-pointAdd-pointAssign-pointGet-rangeAddMod-rangeAffineMod-rangeAssignMod-rangeMultMod/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAdd-pointAssign-pointGet-rangeAddMod-rangeAffineMod-rangeAssignMod-rangeMultMod/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeGet edgePathAddMod edgePathAffineMod edgePathMultMod edgeSubtreeAddMod edgeSubtreeAffineMod edgeSubtreeMultMod isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeGet nodePathAddMod nodePathAffineMod nodePathMultMod nodeSubtreeAddMod nodeSubtreeAffineMod nodeSubtreeMultMod parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeGet edgeGetAll edgePathAddMod edgePathAffineMod edgePathMultMod edgeSubtreeAddMod edgeSubtreeAffineMod edgeSubtreeMultMod isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeGet nodeGetAll nodePathAddMod nodePathAffineMod nodePathMultMod nodeSubtreeAddMod nodeSubtreeAffineMod nodeSubtreeMultMod parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: lazy-seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -9,6 +9,7 @@
 #   edgeAdd: log(N)
 #   edgeAssign: log(N)
 #   edgeGet: log(N)
+#   edgeGetAll: N
 #   edgePathAddMod: log^2(N)
 #   edgePathAffineMod: log^2(N)
 #   edgePathMultMod: log^2(N)
@@ -26,6 +27,7 @@
 #   nodeAdd: log(N)
 #   nodeAssign: log(N)
 #   nodeGet: log(N)
+#   nodeGetAll: N
 #   nodePathAddMod: log^2(N)
 #   nodePathAffineMod: log^2(N)
 #   nodePathMultMod: log^2(N)
@@ -329,6 +331,14 @@ class Tree:
             self._bad("nodeAdd", node)
         self.nodeSeg.pointAdd(self.pos[node], x)
 
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(log^2 n) -- val = (val + x) % MOD for every node on the path a..b
     def nodePathAddMod(self, a, b, x):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
@@ -410,6 +420,11 @@ class Tree:
     # O(log n) -- weight(a - b) += w; a and b are the edge's two ends, in either order
     def edgeAdd(self, a, b, w):
         self.edgeSeg.pointAdd(self._edge("edgeAdd", a, b), w)
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- weight = (weight + w) % MOD for every edge on the path a..b
     def edgePathAddMod(self, a, b, w):

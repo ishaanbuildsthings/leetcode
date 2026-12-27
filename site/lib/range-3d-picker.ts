@@ -21,6 +21,7 @@ export const RANGE_3D_OP_GROUPS: PickerOpGroup[] = [
         kind: "common",
         ops: [
           { id: "pointGet", signature: "pointGet(x, y, z)", description: "Read one cell" },
+          { id: "getAll", signature: "getAll()", description: "Read the whole grid in O(X·Y·Z), as res[x][y][z]" },
           { id: "pointAssign", signature: "pointAssign(x, y, z, v)", description: "cell = v (can go down as well as up)" },
           { id: "pointAdd", signature: "pointAdd(x, y, z, v)", description: "cell += v" },
           { id: "pointChmax", signature: "pointChmax(x, y, z, v)", description: "cell = max(cell, v)" },

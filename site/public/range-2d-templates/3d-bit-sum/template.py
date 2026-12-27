@@ -1,10 +1,11 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/3d-bit-sum/template.py
-# @operations: boxSum pointAdd pointAssign pointChmax pointChmin pointGet sumAll sumGteGteGte sumLteLteLte
+# @operations: boxSum getAll pointAdd pointAssign pointChmax pointChmin pointGet sumAll sumGteGteGte sumLteLteLte
 # @data-structure-type: BIT
 # @input: grid-3d
 # @complexities:
 #   boxSum: log(X)*log(Y)*log(Z)
+#   getAll: X*Y*Z
 #   pointAdd: log(X)*log(Y)*log(Z)
 #   pointAssign: log(X)*log(Y)*log(Z)
 #   pointChmax: log(X)*log(Y)*log(Z)
@@ -83,6 +84,11 @@ class Fenwick3D:
             raise IndexError(f"pointGet: needs 0 <= x < X, 0 <= y < Y and 0 <= z < Z, got x = {x}, y = {y}, "
                              f"z = {z}, X = {self.X}, Y = {self.Y}, Z = {self.Z}")
         return self.vals[(x * self.Y + y) * self.Z + z]
+
+    # O(X * Y * Z) -- the whole grid as res[x][y][z]
+    def getAll(self):
+        Y, Z, vals = self.Y, self.Z, self.vals
+        return [[vals[(x * Y + y) * Z:(x * Y + y + 1) * Z] for y in range(Y)] for x in range(self.X)]
 
     # O(log X * log Y * log Z) -- the cell at (x, y, z) becomes v; needs 0 <= x < X, 0 <= y < Y and 0 <= z < Z, else
     # IndexError

@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-bit-of-trees-order-stats/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/bit-of-trees-order-stats/fast.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathCountGtX nodePathCountGteX nodePathCountInValRange nodePathCountLtX nodePathCountLteX nodePathCountOccurrences nodePathLargestLtX nodePathLargestLteX nodePathMax nodePathMin nodePathSmallestGtX nodePathSmallestGteX nodeSubtreeCountGtX nodeSubtreeCountGteX nodeSubtreeCountInValRange nodeSubtreeCountLtX nodeSubtreeCountLteX nodeSubtreeCountOccurrences nodeSubtreeKthSmallest nodeSubtreeLargestLtX nodeSubtreeLargestLteX nodeSubtreeMax nodeSubtreeMin nodeSubtreeSmallestGtX nodeSubtreeSmallestGteX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathCountGtX nodePathCountGteX nodePathCountInValRange nodePathCountLtX nodePathCountLteX nodePathCountOccurrences nodePathLargestLtX nodePathLargestLteX nodePathMax nodePathMin nodePathSmallestGtX nodePathSmallestGteX nodeSubtreeCountGtX nodeSubtreeCountGteX nodeSubtreeCountInValRange nodeSubtreeCountLtX nodeSubtreeCountLteX nodeSubtreeCountOccurrences nodeSubtreeKthSmallest nodeSubtreeLargestLtX nodeSubtreeLargestLteX nodeSubtreeMax nodeSubtreeMin nodeSubtreeSmallestGtX nodeSubtreeSmallestGteX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: bit-of-trees
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -19,6 +19,7 @@
 //   nodeChmax: log(N)*log(U)
 //   nodeChmin: log(N)*log(U)
 //   nodeGet: 1
+//   nodeGetAll: N
 //   nodePathCountGtX: log^2(N)*log(U)
 //   nodePathCountGteX: log^2(N)*log(U)
 //   nodePathCountInValRange: log^2(N)*log(U)
@@ -263,6 +264,36 @@ struct DynamicOrderStats {
         return rangeMax(0, n - 1);
     }
 
+    // O(logN * logU) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal, or -1;
+    // needs 0 <= l <= r < n, else throws out_of_range
+    LEETCODE_NO_SANITIZE long long kthInValRange(long long l, long long r, long long k, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("kthInValRange: needs 0 <= l <= r < n");
+        if (highVal < lowVal || k < 1) return -1;
+        if (l) k += countInValRange(0, l - 1, lowVal, highVal);  // now the k-th of the whole array
+        long long i = 0, step = 1;
+        while (step * 2 <= n) step *= 2;
+        for (; step; step >>= 1) {  // walk down the BIT: a[0..i-1] always has fewer than k of them
+            if (i + step > n) continue;
+            long long c = treeBelow(root[i + step], ub(highVal)) - treeBelow(root[i + step], lb(lowVal));
+            if (c < k) k -= c, i += step;
+        }
+        return i <= r ? i : -1;
+    }
+
+    // O(logN * logU) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal, or -1; needs 0 <= l <= r < n,
+    // else throws out_of_range
+    LEETCODE_NO_SANITIZE long long leftmostInValRange(long long l, long long r, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("leftmostInValRange: needs 0 <= l <= r < n");
+        return kthInValRange(l, r, 1, lowVal, highVal);
+    }
+
+    // O(logN * logU) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal, or -1; needs 0 <= l <= r < n,
+    // else throws out_of_range
+    LEETCODE_NO_SANITIZE long long rightmostInValRange(long long l, long long r, T lowVal, T highVal) const {
+        if (l < 0 || l > r || r >= n) throw out_of_range("rightmostInValRange: needs 0 <= l <= r < n");
+        return kthInValRange(l, r, countInValRange(l, r, lowVal, highVal), lowVal, highVal);
+    }
+
     // ---- internals ----
 
     // a[i] = v gains d copies in every BIT node covering i
@@ -293,6 +324,19 @@ struct DynamicOrderStats {
     }
 
     // ---- internals: walks over the value trees in pos (added) and neg (subtracted) ----
+
+    // # of values < x in one value tree
+    LEETCODE_NO_SANITIZE long long treeBelow(int t, long long x) const {
+        if (x <= vlo) return 0;
+        if (x > vhi) return nd[t].C;
+        long long nl = vlo, nh = vhi, cnt = 0;
+        while (t && nl != nh) {
+            long long mid = nl + (nh - nl) / 2;
+            if (x <= mid) t = nd[t].L, nh = mid;
+            else cnt += nd[nd[t].L].C, t = nd[t].R, nl = mid + 1;
+        }
+        return cnt;
+    }
 
     // a value threshold as "values < this": lb(x) = x, ub(x) = x + 1 (integers)
     LEETCODE_NO_SANITIZE static long long lb(T x) { return (long long)x; }
@@ -527,6 +571,14 @@ struct Tree {
     LEETCODE_NO_SANITIZE void nodeChmin(int node, T x) {
         if (node < lo || node > hi) bad("nodeChmin");
         seg.pointChmin(pos[node], x);
+    }
+
+    // O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = seg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
     }
 
     // O(log^2 n * log U) -- min node value on the path a..b

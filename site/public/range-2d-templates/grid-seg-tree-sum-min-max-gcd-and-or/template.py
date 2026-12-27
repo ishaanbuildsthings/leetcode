@@ -1,12 +1,13 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-seg-tree-sum-min-max-gcd-and-or/template.py
-# @operations: andAll gcdAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte minAll minGteGte minGteLte minLteGte minLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectGcd rectMax rectMin rectOr rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
+# @operations: andAll gcdAll getAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte minAll minGteGte minGteLte minLteGte minLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectGcd rectMax rectMin rectOr rectSum sumAll sumGteGte sumGteLte sumLteGte sumLteLte
 # @data-structure-type: seg-tree
 # @input: grid
 # @empty-cells: yes
 # @complexities:
 #   andAll: 1
 #   gcdAll: 1
+#   getAll: R*C
 #   maxAll: 1
 #   maxGteGte: log(R)*log(C)
 #   maxGteLte: log(R)*log(C)
@@ -160,6 +161,15 @@ class SegTree2D:
                              f"C = {self.C}")
         cur = self.mx[(r + self.R) * self.W + c + self.C]
         return None if cur == NEG else cur
+
+    # O(R * C) -- the whole grid, R rows of C values, None for an empty cell
+    def getAll(self):
+        R, C, W, a = self.R, self.C, self.W, self.mx
+        res = []
+        for r in range(R):
+            at = (r + R) * W + C
+            res.append([None if v == NEG else v for v in a[at:at + C]])
+        return res
 
     # O(log R * log C) gcds -- the cell at (r, c) becomes v (it may go down as well as up); needs 0 <= r < R and 0 <= c
     # < C, else IndexError

@@ -28,9 +28,10 @@ Node reverse(Node node) {
     // return {node.second, node.first};  // (read backwards, the two ends trade places)
 }
 
-// return a new node: this node after tag is applied to it this function is never called with a tag that never existed,
-// but tags can have things like pending false values or pending no-ops (for instance two lazy bools canceling) and we
-// still need to check for this and no-op (could just return original node)
+// return a new node: this node after tag is applied to it
+// this function is never called with a tag that never existed, but tags can have things like pending false values or
+// pending no-ops (for instance two lazy bools canceling) and we still need to check for this and no-op (could just
+// return original node)
 Node apply(Node node, const Tag& tag) {
     // return {node.first + tag, node.second + tag};
 }
@@ -243,6 +244,26 @@ struct LazyTreap {
     Node rangeQueryAll() {
         if (!root) throw out_of_range("rangeQueryAll: needs size() >= 1");
         return nd[root].agg;
+    }
+
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(size() - 1)}; O(N), where size() pointGets
+    // cost N log N
+    vector<Node> getAll() {
+        vector<Node> res;
+        res.reserve(size());
+        vector<int> st;
+        int t = root;
+        while (t || !st.empty()) {
+            while (t) {
+                push(t);
+                st.push_back(t);
+                t = nd[t].L;
+            }
+            t = st.back(), st.pop_back();
+            res.push_back(nd[t].self);
+            t = nd[t].R;
+        }
+        return res;
     }
 
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < size(), else out_of_range

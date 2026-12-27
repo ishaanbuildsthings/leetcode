@@ -2,10 +2,11 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-bit-sum-xor/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: pointAdd pointAssign pointChmax pointChmin pointGet rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
+// @operations: getAll pointAdd pointAssign pointChmax pointChmin pointGet rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
 // @data-structure-type: BIT
 // @input: grid
 // @complexities:
+//   getAll: R*C
 //   pointAdd: log(R)*log(C)
 //   pointAssign: log(R)*log(C)
 //   pointChmax: log(R)*log(C)
@@ -155,6 +156,13 @@ struct Fenwick2D {
     LEETCODE_NO_SANITIZE T pointGet(int r, int c) const {
         if (r < 0 || r >= R || c < 0 || c >= C) throw out_of_range("pointGet: needs 0 <= r < R and 0 <= c < C");
         return vals[(size_t)r * C + c];
+    }
+
+    // O(R * C) -- the whole grid, R rows of C values
+    vector<vector<T>> getAll() const {
+        vector<vector<T>> res(R);
+        for (int r = 0; r < R; r++) res[r].assign(vals.begin() + (size_t)r * C, vals.begin() + (size_t)(r + 1) * C);
+        return res;
     }
 
     // O(log R * log C) -- the cell at (r, c) becomes v; needs 0 <= r < R and 0 <= c < C, else throws out_of_range

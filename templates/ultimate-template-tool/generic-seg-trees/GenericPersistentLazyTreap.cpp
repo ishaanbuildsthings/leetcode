@@ -288,6 +288,28 @@ struct PersistentLazyTreap {
         return nd[root].agg;
     }
 
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(size() - 1)}; O(N), where size() pointGets
+    // cost N log N. Reads only, makes no copies
+    vector<Node> getAll() {
+        vector<Node> res;
+        res.reserve(size());
+        // flipped, g: a reverse and a tag (nullptr: none) pending from above
+        auto walk = [&](auto&& self, int t, bool flipped, const Tag* g) -> void {
+            if (!t) return;
+            const Item& x = nd[t];
+            bool f = flipped ^ x.rev;
+            Tag both;
+            const Tag* cg = g;
+            if (x.tagged) cg = g ? &(both = compose(x.lz, *g)) : &x.lz;
+            int A = flipped ? x.R : x.L, B = flipped ? x.L : x.R;
+            self(self, A, f, cg);
+            res.push_back(g ? apply(x.self, *g) : x.self);
+            self(self, B, f, cg);
+        };
+        walk(walk, root, false, nullptr);
+        return res;
+    }
+
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < size(), else out_of_range
     void rangeUpdate(long long l, long long r, const Tag& tag) {
         if (l < 0 || r >= size() || l > r) throw out_of_range("rangeUpdate: needs 0 <= l <= r < size()");

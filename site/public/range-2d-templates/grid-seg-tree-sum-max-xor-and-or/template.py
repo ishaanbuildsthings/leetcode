@@ -1,11 +1,12 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-seg-tree-sum-max-xor-and-or/template.py
-# @operations: andAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectMax rectOr rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
+# @operations: andAll getAll maxAll maxGteGte maxGteLte maxLteGte maxLteLte orAll pointAdd pointAssign pointChmax pointChmin pointGet rectAnd rectMax rectOr rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
 # @data-structure-type: seg-tree
 # @input: grid
 # @empty-cells: yes
 # @complexities:
 #   andAll: 1
+#   getAll: R*C
 #   maxAll: 1
 #   maxGteGte: log(R)*log(C)
 #   maxGteLte: log(R)*log(C)
@@ -136,6 +137,15 @@ class SegTree2D:
                              f"C = {self.C}")
         cur = self.mx[(r + self.R) * self.W + c + self.C]
         return None if cur == NEG else cur
+
+    # O(R * C) -- the whole grid, R rows of C values, None for an empty cell
+    def getAll(self):
+        R, C, W, a = self.R, self.C, self.W, self.mx
+        res = []
+        for r in range(R):
+            at = (r + R) * W + C
+            res.append([None if v == NEG else v for v in a[at:at + C]])
+        return res
 
     # O(log R * log C) -- the cell at (r, c) becomes v (it may go down as well as up); needs 0 <= r < R and 0 <= c < C,
     # else IndexError

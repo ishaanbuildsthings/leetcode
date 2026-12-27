@@ -45,6 +45,10 @@ class _Seg:
     def get(self, i):
         return self.t[self.cap + i]
 
+    # every item, in order
+    def getAll(self):
+        return self.t[self.cap:self.cap + self.n]
+
     # item i becomes data
     def set(self, i, data):
         t, combine = self.t, self.combine
@@ -222,6 +226,11 @@ class Tree:
     def edgeAssign(self, a, b, w):
         v = self._edge("edgeAssign", a, b)
         self.edgeSeg.set(self.pos[v] - 1, edgeLeaf(w, self.par[v], v))
+
+    # O(n) -- every edge as (parent, child, data), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v] - 1]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- the data of the edges on the path a..b, read a -> b; raises IndexError when a == b (no edges)
     def edgePathQuery(self, a, b):

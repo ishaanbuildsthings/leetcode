@@ -200,6 +200,20 @@ class Treap:
             raise IndexError("rangeQueryAll: needs size() >= 1")
         return Treap._agg[self.root]
 
+    # every element's node, left to right: [pointGet(0), ..., pointGet(size() - 1)]; O(N), where size() pointGets
+    # cost N log N
+    def getAll(self):
+        L, R, me = Treap._L, Treap._R, Treap._self
+        res, st, t = [], [], self.root
+        while st or t:
+            while t:
+                st.append(t)
+                t = L[t]
+            t = st.pop()
+            res.append(me[t])
+            t = R[t]
+        return res
+
     # remove a[l..r] and get it back as a Treap of its own; needs 0 <= l <= r < size(), else IndexError
     def cut(self, l, r):
         if not 0 <= l <= r < self.size():

@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/edge-merge-sort-tree-updates-treap-sums/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/merge-sort-tree-updates-treap-sums/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathCountGtX edgePathCountGteX edgePathCountInValRange edgePathCountLtX edgePathCountLteX edgePathLargestLtX edgePathLargestLteX edgePathSmallestGtX edgePathSmallestGteX edgePathSumAbsDiffToX edgePathSumGtX edgePathSumGteX edgePathSumInValRange edgePathSumLtX edgePathSumLteX edgeSubtreeCountGtX edgeSubtreeCountGteX edgeSubtreeCountInValRange edgeSubtreeCountLtX edgeSubtreeCountLteX edgeSubtreeLargestLtX edgeSubtreeLargestLteX edgeSubtreeSmallestGtX edgeSubtreeSmallestGteX edgeSubtreeSumAbsDiffToX edgeSubtreeSumGtX edgeSubtreeSumGteX edgeSubtreeSumInValRange edgeSubtreeSumLtX edgeSubtreeSumLteX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathCountGtX edgePathCountGteX edgePathCountInValRange edgePathCountLtX edgePathCountLteX edgePathLargestLtX edgePathLargestLteX edgePathSmallestGtX edgePathSmallestGteX edgePathSumAbsDiffToX edgePathSumGtX edgePathSumGteX edgePathSumInValRange edgePathSumLtX edgePathSumLteX edgeSubtreeCountGtX edgeSubtreeCountGteX edgeSubtreeCountInValRange edgeSubtreeCountLtX edgeSubtreeCountLteX edgeSubtreeLargestLtX edgeSubtreeLargestLteX edgeSubtreeSmallestGtX edgeSubtreeSmallestGteX edgeSubtreeSumAbsDiffToX edgeSubtreeSumGtX edgeSubtreeSumGteX edgeSubtreeSumInValRange edgeSubtreeSumLtX edgeSubtreeSumLteX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: merge-sort-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 #   edgeChmax: log^2(N) expected
 #   edgeChmin: log^2(N) expected
 #   edgeGet: 1
+#   edgeGetAll: N
 #   edgePathCountGtX: log^3(N) expected
 #   edgePathCountGteX: log^3(N) expected
 #   edgePathCountInValRange: log^3(N) expected
@@ -193,6 +194,52 @@ class MergeSortTreeUpdates:
             raise IndexError(f"largestLtX: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
         return self._lastBelow(l, r, x, True)
 
+    # O(log^2(N) expected) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal;
+    # -1 if there is none; needs 0 <= l <= r < n, else raises IndexError
+    def kthInValRange(self, l, r, k, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"kthInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        if lowVal > highVal or k < 1:
+            return -1
+        n = self.n
+        x, y, nodes, right = l + n, r + n + 1, [], []  # the nodes that cover a[l..r], left to right
+        while x < y:
+            if x & 1:
+                nodes.append(x)
+                x += 1
+            if y & 1:
+                y -= 1
+                right.append(y)
+            x >>= 1
+            y >>= 1
+        for p in nodes + right[::-1]:
+            c = self._countIn(p, lowVal, highVal)
+            if k > c:
+                k -= c
+                continue
+            while p < n:  # it is in this node: go down to its position
+                p *= 2
+                c = self._countIn(p, lowVal, highVal)
+                if k > c:
+                    k -= c
+                    p += 1
+            return p - n
+        return -1
+
+    # O(log^2(N) expected) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal; -1 if there is none; needs
+    # 0 <= l <= r < n, else raises IndexError
+    def leftmostInValRange(self, l, r, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"leftmostInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        return self.kthInValRange(l, r, 1, lowVal, highVal)
+
+    # O(log^2(N) expected) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal; -1 if there is none; needs 0
+    # <= l <= r < n, else raises IndexError
+    def rightmostInValRange(self, l, r, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"rightmostInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        return self.kthInValRange(l, r, self.countInValRange(l, r, lowVal, highVal), lowVal, highVal)
+
     # O(log^2(N) expected) -- sum of a[i] < x in [l, r]; needs 0 <= l <= r < n, else raises IndexError
     def sumLtX(self, l, r, x):
         if l < 0 or l > r or r >= self.n:
@@ -261,6 +308,11 @@ class MergeSortTreeUpdates:
             else:
                 res += self._countBelow(p, x, strict)
         return res
+
+    def _countIn(self, p, lowVal, highVal):  # number of node p's values in [lowVal, highVal]
+        if p >= self.n:
+            return 1 if lowVal <= self.A[p - self.n] <= highVal else 0
+        return self._countBelow(p, highVal, False) - self._countBelow(p, lowVal, True)
 
     def _firstAtLeast(self, l, r, x, strict):  # smallest value > x (strict) or >= x
         n, A, best = self.n, self.A, None
@@ -605,6 +657,11 @@ class Tree:
     # O(log^2 n) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     def edgeChmin(self, a, b, w):
         self.seg.pointChmin(self._edge("edgeChmin", a, b), w)
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.seg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^3 n) -- how many edge weights on the path a..b are < x; 0 when a == b (no edges)
     def edgePathCountLtX(self, a, b, x):

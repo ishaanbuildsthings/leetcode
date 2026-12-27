@@ -4,10 +4,11 @@
 using namespace std;
 using ll = long long;
 
-// @operations: pointAssign pointGet rangeInversions
+// @operations: getAll pointAssign pointGet rangeInversions
 // @data-structure-type: sqrt
 // @values: offline
 // @complexities:
+//   getAll: N
 //   pointAssign: sqrt(N)*log(N)
 //   pointGet: 1
 //   rangeInversions: sqrt(N)*log(N)
@@ -55,9 +56,7 @@ struct HotVector : vector<U> {
     HotVector(vector<U>&& other) : vector<U>(move(other)) {}
 #ifdef __GLIBCXX__
     LEETCODE_NO_SANITIZE_INLINE typename vector<U>::reference operator[](size_t i) { return this->_M_impl._M_start[i]; }
-    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const {
-        return this->_M_impl._M_start[i];
-    }
+    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const { return this->_M_impl._M_start[i]; }
     LEETCODE_NO_SANITIZE_INLINE size_t size() const { return size_t(this->_M_impl._M_finish - this->_M_impl._M_start); }
 #endif
 };
@@ -128,6 +127,9 @@ struct RangeInversionsWithUpdates {
             }
         }
     }
+
+    // O(N) -- the whole array, a copy
+    LEETCODE_NO_SANITIZE vector<T> getAll() const { return arr; }
 
     // O(1) -- a[i]; needs 0 <= i < n, else throws out_of_range
     LEETCODE_NO_SANITIZE T pointGet(int i) const {
@@ -240,9 +242,7 @@ struct RangeInversionsWithUpdates {
 private:
     LEETCODE_NO_SANITIZE int blockStart(int b) const { return min(n, b * blockSize); }
 
-    LEETCODE_NO_SANITIZE bool isBefore(int i, int j) const {
-        return ranks[i] != ranks[j] ? ranks[i] < ranks[j] : i < j;
-    }
+    LEETCODE_NO_SANITIZE bool isBefore(int i, int j) const { return ranks[i] != ranks[j] ? ranks[i] < ranks[j] : i < j; }
 
     LEETCODE_NO_SANITIZE int numSmallerInNode(int node, int rank) const {
         return chunksBefore[node][rank / chunkSize] + sameChunk[node][rank];

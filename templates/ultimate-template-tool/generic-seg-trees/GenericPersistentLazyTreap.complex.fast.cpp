@@ -64,9 +64,10 @@ LEETCODE_NO_SANITIZE Node reverse(Node node) {
     // return node;
 }
 
-// return a new node: this node after tag is applied to it this function is never called with a tag that never existed,
-// but tags can have things like pending false values or pending no-ops (for instance two lazy bools canceling) and we
-// still need to check for this and no-op (could just return original node)
+// return a new node: this node after tag is applied to it
+// this function is never called with a tag that never existed, but tags can have things like pending false values or
+// pending no-ops (for instance two lazy bools canceling) and we still need to check for this and no-op (could just
+// return original node)
 LEETCODE_NO_SANITIZE Node apply(Node node, const Tag& tag) {
     // This is NOT mutating since node is taken by value in the arg, we can also just make a new node if needed
     // if (tag.assign) {
@@ -113,9 +114,7 @@ struct HotVector : vector<U> {
     HotVector(vector<U>&& other) : vector<U>(move(other)) {}
 #ifdef __GLIBCXX__
     LEETCODE_NO_SANITIZE_INLINE typename vector<U>::reference operator[](size_t i) { return this->_M_impl._M_start[i]; }
-    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const {
-        return this->_M_impl._M_start[i];
-    }
+    LEETCODE_NO_SANITIZE_INLINE typename vector<U>::const_reference operator[](size_t i) const { return this->_M_impl._M_start[i]; }
     LEETCODE_NO_SANITIZE_INLINE size_t size() const { return size_t(this->_M_impl._M_finish - this->_M_impl._M_start); }
 #endif
 };
@@ -340,6 +339,28 @@ struct PersistentLazyTreap {
         return nd[root].agg;
     }
 
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(size() - 1)}; O(N), where size() pointGets
+    // cost N log N. Reads only, makes no copies
+    LEETCODE_NO_SANITIZE vector<Node> getAll() {
+        vector<Node> res;
+        res.reserve(size());
+        // flipped, g: a reverse and a tag (nullptr: none) pending from above
+        auto walk = [&](auto&& self, int t, bool flipped, const Tag* g) -> void {
+            if (!t) return;
+            const Item& x = nd[t];
+            bool f = flipped ^ x.rev;
+            Tag both;
+            const Tag* cg = g;
+            if (x.tagged) cg = g ? &(both = compose(x.lz, *g)) : &x.lz;
+            int A = flipped ? x.R : x.L, B = flipped ? x.L : x.R;
+            self(self, A, f, cg);
+            res.push_back(g ? apply(x.self, *g) : x.self);
+            self(self, B, f, cg);
+        };
+        walk(walk, root, false, nullptr);
+        return res;
+    }
+
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < size(), else out_of_range
     LEETCODE_NO_SANITIZE void rangeUpdate(long long l, long long r, const Tag& tag) {
         if (l < 0 || r >= size() || l > r) throw out_of_range("rangeUpdate: needs 0 <= l <= r < size()");
@@ -430,8 +451,7 @@ struct PersistentLazyTreap {
     }
 
     // split into a[0..l-1], a[l..r], a[r+1..] (this one ends up empty); needs 0 <= l <= r < size(), else out_of_range
-    LEETCODE_NO_SANITIZE tuple<PersistentLazyTreap, PersistentLazyTreap, PersistentLazyTreap> trisect(long long l,
-        long long r) {
+    LEETCODE_NO_SANITIZE tuple<PersistentLazyTreap, PersistentLazyTreap, PersistentLazyTreap> trisect(long long l, long long r) {
         if (l < 0 || r >= size() || l > r) throw out_of_range("trisect: needs 0 <= l <= r < size()");
         int a, b, c;
         splitAt(root, l, a, b);
@@ -480,8 +500,7 @@ struct PersistentLazyTreap {
 
     // the first fail among t's items from its item s on (s <= 0: all of them), counted inside t; t's size if none.
     // t is read with a flip and a tag (g, or none) pending from above, like rq (makes no copies)
-    LEETCODE_NO_SANITIZE static long long walkRight(int t, long long s, bool flipped, const Tag* g, const OkArg& x,
-        Node& acc, bool& got) {
+    LEETCODE_NO_SANITIZE static long long walkRight(int t, long long s, bool flipped, const Tag* g, const OkArg& x, Node& acc, bool& got) {
         const Item& it = nd[t];
         if (!t || s >= it.sz) return it.sz;  // empty, or all of it before l
         if (s <= 0) {  // all of it in range: absorb it whole if ok still holds
@@ -515,8 +534,7 @@ struct PersistentLazyTreap {
 
     // the first fail going left among t's items from its item e down (e >= size - 1: all of them); -1 if none.
     // t is read with a flip and a tag (g, or none) pending from above, like rq (makes no copies)
-    LEETCODE_NO_SANITIZE static long long walkLeft(int t, long long e, bool flipped, const Tag* g, const OkArg& x,
-        Node& acc, bool& got) {
+    LEETCODE_NO_SANITIZE static long long walkLeft(int t, long long e, bool flipped, const Tag* g, const OkArg& x, Node& acc, bool& got) {
         const Item& it = nd[t];
         if (!t || e < 0) return -1;  // empty, or all of it past r
         if (e >= it.sz - 1) {  // all of it in range: absorb it whole if ok still holds

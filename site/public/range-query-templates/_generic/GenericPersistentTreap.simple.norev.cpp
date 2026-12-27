@@ -196,6 +196,22 @@ struct PersistentTreap {
         return nd[root].agg;
     }
 
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(size() - 1)}; O(N), where size() pointGets
+    // cost N log N. Reads only, makes no copies
+    vector<Node> getAll() {
+        vector<Node> res;
+        res.reserve(size());
+        auto walk = [&](auto&& self, int t) -> void {
+            if (!t) return;
+            const Item& x = nd[t];
+            self(self, x.L);
+            res.push_back(x.self);
+            self(self, x.R);
+        };
+        walk(walk, root);
+        return res;
+    }
+
     // cyclic shift a[l..r] left by k (a[l+k] moves to l; any k, taken mod r - l + 1); needs 0 <= l <= r < size(), else
     // out_of_range
     void rangeRotateLeft(long long l, long long r, long long k) {

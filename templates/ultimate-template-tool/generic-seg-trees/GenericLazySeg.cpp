@@ -151,6 +151,13 @@ struct LazySeg {
         return t[1];
     }
 
+    // every element's Node, left to right: {pointGet(0), ..., pointGet(n - 1)}; O(N), where n pointGets cost N log N.
+    // Pushes every pending tag down to the leaves first
+    vector<Node> getAll() {
+        for (int k = 1; k < cap; k++) push(k);
+        return vector<Node>(t.begin() + cap, t.begin() + cap + n);
+    }
+
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < n, else out_of_range
     void rangeUpdate(int l, int r, const Tag& tag) {
         if (l < 0 || r >= n || l > r) throw out_of_range("rangeUpdate: needs 0 <= l <= r < n");

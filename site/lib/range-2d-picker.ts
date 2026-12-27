@@ -121,7 +121,7 @@ export const RANGE_2D_OP_GROUPS: PickerOpGroup[] = [
         kind: "common",
         ops: [
           { id: "pointGet", signature: "pointGet(r, c)", description: "Read one cell" },
-          { id: "getAll", signature: "getAll()", description: "Read the whole grid (e.g. after many rectangle adds)" },
+          { id: "getAll", signature: "getAll()", description: "Read the whole grid in O(R·C) (compressed coordinates: every listed point as (x, y, value))" },
           { id: "pointAssign", signature: "pointAssign(r, c, v)", description: "cell = v (can go down as well as up)" },
           { id: "pointAdd", signature: "pointAdd(r, c, v)", description: "cell += v" },
           { id: "pointChmax", signature: "pointChmax(r, c, v)", description: "cell = max(cell, v)" },

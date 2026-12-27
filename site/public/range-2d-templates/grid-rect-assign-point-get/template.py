@@ -1,9 +1,10 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-rect-assign-point-get/template.py
-# @operations: pointAssign pointGet rectAssign
+# @operations: getAll pointAssign pointGet rectAssign
 # @data-structure-type: seg-tree-kept-tags
 # @input: grid
 # @complexities:
+#   getAll: R*C
 #   pointAssign: log(R)*log(C)
 #   pointGet: log(R)*log(C)
 #   rectAssign: log(R)*log(C)
@@ -104,3 +105,23 @@ class RectAssignPointGet2D:
                 pc >>= 1
             pr >>= 1
         return self.vals[best]
+
+    # O(R * C) -- the whole grid, R rows of C values. A cell's value is the newest timestamp on the nodes above it, so
+    # the timestamps are folded down the rows, then down each row's columns
+    def getAll(self):
+        R, C, W, vals = self.R, self.C, self.W, self.vals
+        down = self.stamp[:]  # down[row-node][column-node]: the newest timestamp there or on a row-node above
+        for pr in range(2, 2 * R):
+            base = pr * W
+            up = (pr >> 1) * W
+            for pc in range(1, W):
+                if down[up + pc] > down[base + pc]:
+                    down[base + pc] = down[up + pc]
+        res = []
+        for r in range(R):
+            base = (r + R) * W
+            for pc in range(2, W):  # then down this row's columns
+                if down[base + (pc >> 1)] > down[base + pc]:
+                    down[base + pc] = down[base + (pc >> 1)]
+            res.append([vals[down[i]] for i in range(base + C, base + W)])
+        return res

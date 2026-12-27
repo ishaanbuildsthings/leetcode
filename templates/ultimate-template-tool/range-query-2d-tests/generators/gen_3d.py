@@ -55,11 +55,11 @@ def seg_tree(aggs):
     A = [AGGS[k] for k in aggs]
     mm = "min" in aggs or "max" in aggs
     rd = read_agg(aggs)
-    ops = ["pointGet", "pointAssign", "pointAdd", "pointChmax", "pointChmin"]
+    ops = ["pointGet", "getAll", "pointAssign", "pointAdd", "pointChmax", "pointChmin"]
     for a in A:
         ops += [BOX_OP[a.key], a.all] + [f"{a.key}{n}" for n, _ in CORNERS]
     costs = {op: "log(X)*log(Y)*log(Z)" for op in ops}
-    costs.update({"pointGet": "1", **{a.all: "1" for a in A}})
+    costs.update({"pointGet": "1", "getAll": "X*Y*Z", **{a.all: "1" for a in A}})
     memory = {"layout": "2n-iterative", "node": " ".join(f"{a.arr}[8*X*Y*Z]" for a in A),
               "note": "one flat array per aggregate, 2X x-nodes by 2Y y-nodes by 2Z z-nodes"}
     words = ", ".join(a.word for a in A)
@@ -112,6 +112,12 @@ def seg_tree(aggs):
     py.append(f"    # O(1) -- the value at (x, y, z){', None if the cell is empty' if mm else ''}; {POINT_RULE_PY}")
     py.append("    def pointGet(self, x, y, z):")
     py += indent(py_point_check("pointGet") + ([f"cur = {leaf}", f"return None if {is_empty} else cur"] if mm else [f"return {leaf}"]), 2) + [""]
+    py.append(f"    # O(X * Y * Z) -- the whole grid as res[x][y][z]{', None for an empty cell' if mm else ''}")
+    py.append("    def getAll(self):")
+    row = f"[None if v == {is_empty.split(' == ')[1]} else v for v in a[at:at + Z]]" if mm else "a[at:at + Z]"
+    py += indent([f"X, Y, Z, SY, SZ, a = self.X, self.Y, self.Z, self.SY, self.SZ, self.{rd.arr}", "res = []", "for x in range(X):",
+                  "    plane = []", "    for y in range(Y):", "        at = ((x + X) * SY + y + Y) * SZ + Z", f"        plane.append({row})",
+                  "    res.append(plane)", "return res"], 2) + [""]
     py += indent(wrap_comment(f"{cost} -- the cell at (x, y, z) becomes v (it may go down as well as up); {POINT_RULE_PY}", "#"))
     py.append("    def pointAssign(self, x, y, z, v):")
     py += indent(py_point_check("pointAssign") + ["self._set(x, y, z, v)"], 2) + [""]
@@ -190,6 +196,11 @@ def seg_tree(aggs):
     cpp += indent(wrap_comment(f"O(1) -- the value at (x, y, z){', ' + rd.none_words_cpp + ' if the cell is empty' if mm else ''}; {POINT_RULE_CPP}", "//"))
     cpp.append("    T pointGet(int x, int y, int z) const {")
     cpp += indent(cpp_point_check("pointGet") + [f"return T({leaf_cpp});"], 2) + ["    }", ""]
+    cpp.append(f"    // O(X * Y * Z) -- the whole grid as res[x][y][z]{', ' + rd.none_words_cpp + ' for an empty cell' if mm else ''}")
+    cpp.append("    vector<vector<vector<T>>> getAll() const {")
+    cpp += indent(["vector<vector<vector<T>>> res(X, vector<vector<T>>(Y, vector<T>(Z)));",
+                   "for (int x = 0; x < X; x++)", "    for (int y = 0; y < Y; y++)",
+                   f"        for (int z = 0; z < Z; z++) res[x][y][z] = T({leaf_cpp});", "return res;"], 2) + ["    }", ""]
     cpp += indent(wrap_comment(f"{cost} -- the cell at (x, y, z) becomes v (it may go down as well as up); {POINT_RULE_CPP}", "//"))
     cpp.append("    void pointAssign(int x, int y, int z, T v) {")
     cpp += indent(cpp_point_check("pointAssign") + ["setCell(x, y, z, v);"], 2) + ["    }", ""]
@@ -238,9 +249,9 @@ def seg_tree(aggs):
 # ------------------------------------------------------------------------------------------------ Fenwick, sum
 def bit_sum():
     cls = "Fenwick3D"
-    ops = ["pointGet", "pointAssign", "pointAdd", "pointChmax", "pointChmin", "boxSum", "sumAll", "sumLteLteLte", "sumGteGteGte"]
+    ops = ["pointGet", "getAll", "pointAssign", "pointAdd", "pointChmax", "pointChmin", "boxSum", "sumAll", "sumLteLteLte", "sumGteGteGte"]
     costs = {op: "log(X)*log(Y)*log(Z)" for op in ops}
-    costs.update({"pointGet": "1", "sumAll": "1"})
+    costs.update({"pointGet": "1", "getAll": "X*Y*Z", "sumAll": "1"})
     memory = {"layout": "none", "node": "sm[1*X*Y*Z]", "other": "vals[1*X*Y*Z]", "note": "the Fenwick tree is (X + 1) by (Y + 1) by (Z + 1), flat, 1-based"}
     doc = ("3D Fenwick tree (sum): point updates and any-box sums on an X x Y x Z grid, O(log X * log Y * log Z) each, with an "
            "eighth of a 3D segment tree's memory. A box is eight prefix queries added and subtracted. Every cell starts at 0. "
@@ -261,6 +272,9 @@ def bit_sum():
     py.append(f"    # O(1) -- the value at (x, y, z); {POINT_RULE_PY}")
     py.append("    def pointGet(self, x, y, z):")
     py += indent(py_point_check("pointGet") + [f"return {leaf}"], 2) + [""]
+    py += ["    # O(X * Y * Z) -- the whole grid as res[x][y][z]", "    def getAll(self):"]
+    py += indent(["Y, Z, vals = self.Y, self.Z, self.vals",
+                  "return [[vals[(x * Y + y) * Z:(x * Y + y + 1) * Z] for y in range(Y)] for x in range(self.X)]"], 2) + [""]
     for name, text, lines in (
         ("pointAssign", "the cell at (x, y, z) becomes v", ["self._set(x, y, z, v)"]),
         ("pointAdd", "adds v to the cell at (x, y, z)", [f"self._set(x, y, z, {leaf} + v)"]),
@@ -298,6 +312,9 @@ def bit_sum():
     cpp += indent(["S res = 0;", "for (int i = x; i > 0; i &= i - 1)", "    for (int j = y; j > 0; j &= j - 1)", "        for (int k = z; k > 0; k &= k - 1) res += sm[((size_t)i * SY + j) * SZ + k];", "return res;"], 2)
     cpp += ["    }", "", f"    // O(1) -- the value at (x, y, z); {POINT_RULE_CPP}", "    T pointGet(int x, int y, int z) const {"]
     cpp += indent(cpp_point_check("pointGet") + ["return vals[cell(x, y, z)];"], 2) + ["    }", ""]
+    cpp += ["    // O(X * Y * Z) -- the whole grid as res[x][y][z]", "    vector<vector<vector<T>>> getAll() const {"]
+    cpp += indent(["vector<vector<vector<T>>> res(X, vector<vector<T>>(Y, vector<T>(Z)));", "for (int x = 0; x < X; x++)",
+                   "    for (int y = 0; y < Y; y++)", "        for (int z = 0; z < Z; z++) res[x][y][z] = vals[cell(x, y, z)];", "return res;"], 2) + ["    }", ""]
     for name, text, body in (
         ("pointAssign", "the cell at (x, y, z) becomes v", "setCell(x, y, z, v);"),
         ("pointAdd", "adds v to the cell at (x, y, z)", "setCell(x, y, z, T(vals[cell(x, y, z)] + v));"),

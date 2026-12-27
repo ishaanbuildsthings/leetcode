@@ -1,11 +1,12 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth edgeNearestAncestorEqX edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeNearestAncestorEqX nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodeSubtreeCountOccurrences parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeGetAll edgeNearestAncestorEqX edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeGetAll nodeNearestAncestorEqX nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodeSubtreeCountOccurrences parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: position-trees
 # @complexities:
 #   countAtDepthInSubtree: log(N)
 #   depth: 1
+#   edgeGetAll: N*log(N)
 #   edgeNearestAncestorEqX: log^2(N)
 #   edgePathCountOccurrences: log^2(N)
 #   edgePathFirstEqX: log^2(N)
@@ -19,6 +20,7 @@
 #   lcaRootedAt: log(N)
 #   median: log(N)
 #   nextNodeOnPath: log(N)
+#   nodeGetAll: N*log(N)
 #   nodeNearestAncestorEqX: log^2(N)
 #   nodePathCountOccurrences: log^2(N)
 #   nodePathFirstEqX: log^2(N)
@@ -387,6 +389,15 @@ class Tree:
         self.nodeSeg = PositionTrees([vals[v] for v in order])  # the node values, in position order
         self.edgeSeg = PositionTrees(arr)  # each edge's weight, at its lower end's position
 
+    # O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    # 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(log^2 n) -- how many node values on the path a..b equal x
     def nodePathCountOccurrences(self, a, b, x):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
@@ -465,6 +476,11 @@ class Tree:
             self._bad("nodeSubtreeCountOccurrences", node)
         l = self.pos[node]
         return self.nodeSeg.countOccurrences(l, l + self.sz[node] - 1, x)
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- how many edge weights on the path a..b equal x; 0 when a == b (no edges)
     def edgePathCountOccurrences(self, a, b, x):

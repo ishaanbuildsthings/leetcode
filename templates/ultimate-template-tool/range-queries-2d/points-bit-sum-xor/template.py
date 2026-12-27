@@ -1,9 +1,10 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/points-bit-sum-xor/template.py
-# @operations: pointAdd pointAssign pointChmax pointChmin pointGet rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
+# @operations: getAll pointAdd pointAssign pointChmax pointChmin pointGet rectSum rectXor sumAll sumGteGte sumGteLte sumLteGte sumLteLte xorAll
 # @data-structure-type: BIT
 # @input: points
 # @complexities:
+#   getAll: N
 #   pointAdd: log^2(N)
 #   pointAssign: log^2(N)
 #   pointChmax: log^2(N)
@@ -140,6 +141,10 @@ class PointsFenwick2D:
     # O(log N) -- the value at (x, y); needs (x, y) to be one of the points given, else IndexError
     def pointGet(self, x, y):
         return self.vals[self._index(x, y, "pointGet")]
+
+    # O(N) -- every point given, as (x, y, value), sorted by x then y
+    def getAll(self):
+        return [(x, y, v) for (x, y), v in zip(self.pts, self.vals)]
 
     # O(log^2 N) -- the point (x, y) becomes v; needs (x, y) to be one of the points given, else IndexError
     def pointAssign(self, x, y, v):

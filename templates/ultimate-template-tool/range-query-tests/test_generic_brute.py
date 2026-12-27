@@ -49,7 +49,7 @@ def pyone(name, seed, tmp, log):
     for step in range(250):
         n = len(nodes)
         l, r = sorted((rng.randrange(n), rng.randrange(n)))
-        op = rng.choice(sorted(meth & {'pointGet', 'pointAssign', 'insertAt', 'append', 'eraseAt', 'rangeQuery', 'rangeQueryAll', 'rangeUpdate', 'rangeReverse', 'cut', 'split', 'trisect', 'rangeRotateLeft', 'rangeRotateRight', 'copy', 'size', 'merge', 'paste'}))
+        op = rng.choice(sorted(meth & {'pointGet', 'pointAssign', 'insertAt', 'append', 'eraseAt', 'rangeQuery', 'rangeQueryAll', 'rangeUpdate', 'rangeReverse', 'cut', 'split', 'trisect', 'rangeRotateLeft', 'rangeRotateRight', 'copy', 'size', 'merge', 'paste', 'getAll', 'getAllPieces'}))
         def check(got, exp, what):
             if got != exp: raise AssertionError(f'{what}: got {got} expected {exp} step {step}')
         if op == 'size': check(s.size(), n, 'size')
@@ -64,6 +64,13 @@ def pyone(name, seed, tmp, log):
             if n > 1: s.eraseAt(l); del nodes[l]
         elif op == 'rangeQuery': check(s.rangeQuery(l + off, r + off), fold(m, nodes[l:r + 1]), f'rangeQuery({l},{r})')
         elif op == 'rangeQueryAll': check(s.rangeQueryAll(), fold(m, nodes), 'rangeQueryAll')
+        elif op == 'getAll': check(s.getAll(), nodes, 'getAll')
+        elif op == 'getAllPieces':
+            made = len(s.t); ps = s.getAllPieces(); at = off
+            check(len(s.t), made, 'getAllPieces made no nodes')
+            for pl, pr, pn in ps:
+                check(pl, at, 'pieces contiguous'); check(pn, fold(m, nodes[pl - off:pr - off + 1]), f'piece({pl},{pr})'); at = pr + 1
+            check(at, off + n, 'pieces cover lo..hi')
         elif op == 'rangeUpdate':
             t = rng.randint(-50, 50); s.rangeUpdate(l + off, r + off, t)
             for i in range(l, r + 1): nodes[i] = m.apply(nodes[i], t)
@@ -89,6 +96,7 @@ def pyone(name, seed, tmp, log):
             else:
                 o, ns = rng.choice(olds)
                 check(o.rangeQueryAll(), fold(m, ns), 'old version')
+                if hasattr(o, 'getAll'): check(o.getAll(), ns, 'old version getAll')
     return True
 def edges_py(name, tmp):
     m, _ = load(name, tmp)

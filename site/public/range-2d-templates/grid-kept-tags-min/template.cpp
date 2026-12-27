@@ -2,11 +2,12 @@
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries-2d/grid-kept-tags-min/template.cpp
 #include <bits/stdc++.h>
 using namespace std;
-// @operations: minAll minGteGte minGteLte minLteGte minLteLte pointChmin pointGet rectChmin rectMin
+// @operations: getAll minAll minGteGte minGteLte minLteGte minLteLte pointChmin pointGet rectChmin rectMin
 // @data-structure-type: seg-tree-kept-tags
 // @input: grid
 // @empty-cells: yes
 // @complexities:
+//   getAll: R*C
 //   minAll: 1
 //   minGteGte: log(R)*log(C)
 //   minGteLte: log(R)*log(C)
@@ -192,6 +193,29 @@ struct RectChminRectMin2D {
     LEETCODE_NO_SANITIZE T pointGet(int r, int c) const {
         if (r < 0 || r >= R || c < 0 || c >= C) throw out_of_range("pointGet: needs 0 <= r < R and 0 <= c < C");
         return query(r, c, r, c);
+    }
+
+    // O(R * C) -- the whole grid, R rows of C values (NO_MIN for an empty cell). A cell is its own value with every tag
+    // that covers it: the full-row tags of the row-nodes above it, on the column-nodes above it. Those are folded down
+    // the rows, then down each row's columns
+    vector<vector<T>> getAll() const {
+        vector<T> down = fullTag;  // down[row-node][column-node]: the smallest tag there or on a row-node above
+        for (int pr = 2; pr < 2 * R; pr++)
+            for (int pc = 1; pc < W; pc++) {
+                T x = down[(size_t)(pr >> 1) * W + pc];
+                if (x < down[(size_t)pr * W + pc]) down[(size_t)pr * W + pc] = x;
+            }
+        vector<vector<T>> res(R, vector<T>(C));
+        for (int r = 0; r < R; r++) {
+            size_t base = (size_t)(r + R) * W;
+            for (int pc = 2; pc < W; pc++)  // then down this row's columns
+                if (down[base + (pc >> 1)] < down[base + pc]) down[base + pc] = down[base + (pc >> 1)];
+            for (int c = 0; c < C; c++) {
+                T x = down[base + C + c], y = fullBest[base + C + c];
+                res[r][c] = x < y ? x : y;
+            }
+        }
+        return res;
     }
 
     // O(log R * log C) -- min of the set cells in rows r1..r2, columns c1..c2 (NO_MIN, automatically the largest value

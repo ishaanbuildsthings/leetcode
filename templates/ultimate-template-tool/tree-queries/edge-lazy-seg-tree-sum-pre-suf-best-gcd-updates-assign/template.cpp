@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/edge-lazy-seg-tree-sum-pre-suf-best-gcd-updates-assign/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/lazy-seg-tree-sum-pre-suf-best-gcd-updates-assign/fast.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathAssign edgePathFirstPrefixSumGtX edgePathFirstPrefixSumGteX edgePathGcd edgePathLastSuffixSumGtX edgePathLastSuffixSumGteX edgePathMaxPrefixSum edgePathMaxSubarraySum edgePathMaxSuffixSum edgePathSum edgeSubtreeAssign edgeSubtreeGcd edgeSubtreeSum isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathAssign edgePathFirstPrefixSumGtX edgePathFirstPrefixSumGteX edgePathGcd edgePathLastSuffixSumGtX edgePathLastSuffixSumGteX edgePathMaxPrefixSum edgePathMaxSubarraySum edgePathMaxSuffixSum edgePathSum edgeSubtreeAssign edgeSubtreeGcd edgeSubtreeSum isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: lazy-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 //   edgeChmax: log(N)*log(U) ?
 //   edgeChmin: log(N)*log(U) ?
 //   edgeGet: log(N)
+//   edgeGetAll: N
 //   edgePathAssign: log^2(N)*log(U) ?
 //   edgePathFirstPrefixSumGtX: log^2(N)
 //   edgePathFirstPrefixSumGteX: log^2(N)
@@ -561,6 +562,16 @@ struct Tree {
     // O(log n * log U) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     LEETCODE_NO_SANITIZE void edgeChmin(int a, int b, T w) {
         seg.pointChmin(edgeAt("edgeChmin", a, b), w);
+    }
+
+    // O(n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = seg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(log^2 n * log U) -- weight = w for every edge on the path a..b

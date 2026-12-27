@@ -1,11 +1,12 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/edge-countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth edgeNearestAncestorEqX edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeGetAll edgeNearestAncestorEqX edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: position-trees
 # @complexities:
 #   countAtDepthInSubtree: log(N)
 #   depth: 1
+#   edgeGetAll: N*log(N)
 #   edgeNearestAncestorEqX: log^2(N)
 #   edgePathCountOccurrences: log^2(N)
 #   edgePathFirstEqX: log^2(N)
@@ -372,6 +373,11 @@ class Tree:
             a, b = e[0], e[1]
             arr[pos[a] if par[a] == b else pos[b]] = e[2]
         self.seg = PositionTrees(arr)  # each edge's weight, at its lower end's position
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.seg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- how many edge weights on the path a..b equal x; 0 when a == b (no edges)
     def edgePathCountOccurrences(self, a, b, x):
