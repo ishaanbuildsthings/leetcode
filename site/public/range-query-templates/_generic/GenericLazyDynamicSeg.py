@@ -173,19 +173,23 @@ class LazyDynamicSeg:
     # never split (untouched, or only ever updated as a whole), so it comes out in one piece instead of element by element.
     # O(the number of nodes made), at most O(Q log U) after Q updates
     def getAllPieces(self):
-        L, R = self.L, self.R
+        L, R, lz, NO = self.L, self.R, self.lz, LazyDynamicSeg._NO_TAG
         res = []
 
-        def walk(k, nl, nr):
+        # g: the tags from above that were never pushed down to k (carried, so reading makes no nodes)
+        def walk(k, nl, nr, g):
             if not k or nl == nr or not (L[k] or R[k]):
-                res.append((nl, nr, self._at(k, nl, nr)))
+                node = self._at(k, nl, nr)
+                res.append((nl, nr, node if g is NO else self.apply(node, g)))
                 return
-            self._push(k, nl, nr)
+            own = lz[k]
+            if own is not NO:
+                g = own if g is NO else self.compose(own, g)
             m = (nl + nr) // 2
-            walk(L[k], nl, m)
-            walk(R[k], m + 1, nr)
+            walk(L[k], nl, m, g)
+            walk(R[k], m + 1, nr, g)
 
-        walk(1, self.lo, self.hi)
+        walk(1, self.lo, self.hi, NO)
         return res
 
     # tag applied to every element of a[l..r]; needs lo <= l <= r <= hi, else IndexError

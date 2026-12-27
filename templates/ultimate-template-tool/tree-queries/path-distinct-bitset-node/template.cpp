@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-distinct-bitset-node/template.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathAllDistinct nodePathAssign nodePathCountDistinct nodeSubtreeAllDistinct nodeSubtreeAssign nodeSubtreeCountDistinct parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathAllDistinct nodePathAssign nodePathCountDistinct nodeSubtreeAllDistinct nodeSubtreeAssign nodeSubtreeCountDistinct parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: bitset-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -18,6 +18,7 @@
 //   nodeChmax: log(N)*D/64 amortized
 //   nodeChmin: log(N)*D/64 amortized
 //   nodeGet: log(N)
+//   nodeGetAll: N*log(N)
 //   nodePathAllDistinct: log^2(N)*D/64
 //   nodePathAssign: log^2(N)*D/64 amortized
 //   nodePathCountDistinct: log^2(N)*D/64
@@ -357,6 +358,14 @@ struct Tree {
         if (node < lo || node > hi) bad("nodeGet");
         int p = pos[node];
         return values[bitAt(p)];
+    }
+
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE vector<T> nodeGetAll() {
+        vector<T> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = values[bitAt(pos[v])];
+        return res;
     }
 
     // O(log n * D/64) -- val(node) = x

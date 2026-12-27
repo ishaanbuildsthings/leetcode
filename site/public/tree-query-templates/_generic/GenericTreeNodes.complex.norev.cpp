@@ -97,6 +97,13 @@ struct NodeSeg {
     // the data of item i
     LEETCODE_NO_SANITIZE NodeData get(int i) { return t[cap + i]; }
 
+    // every item, in order
+    LEETCODE_NO_SANITIZE vector<NodeData> getAll() {
+        vector<NodeData> res(n);
+        for (int i = 0; i < n; i++) res[i] = t[cap + i];
+        return res;
+    }
+
     // item i becomes data
     LEETCODE_NO_SANITIZE void set(int i, const NodeData& data) {
         int k = cap + i;
@@ -256,6 +263,14 @@ struct Tree {
     LEETCODE_NO_SANITIZE void nodeAssign(int node, const NodeVal& val) {
         if (node < lo || node > hi) bad("nodeAssign");
         nodeSeg.set(pos[node], nodeLeaf(val, node));
+    }
+
+    // O(n) -- every node's data, shaped like vals: res[node] is node's data (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE vector<NodeData> nodeGetAll() {
+        vector<NodeData> a = nodeSeg.getAll();
+        vector<NodeData> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
     }
 
     // O(log^2 n) -- the data of the nodes on the path a..b

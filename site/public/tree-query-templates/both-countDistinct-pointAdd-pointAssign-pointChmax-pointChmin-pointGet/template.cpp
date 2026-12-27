@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-countDistinct-pointAdd-pointAssign-pointChmax-pointChmin-pointGet/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countDistinct-pointAdd-pointAssign-pointChmax-pointChmin-pointGet/template.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeSubtreeCountDistinct isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeSubtreeCountDistinct parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgeSubtreeCountDistinct isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodeSubtreeCountDistinct parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: BIT
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 //   edgeChmax: log^2(N)
 //   edgeChmin: log^2(N)
 //   edgeGet: 1
+//   edgeGetAll: N
 //   edgeSubtreeCountDistinct: log^2(N)
 //   isAncestor: 1
 //   isOnPath: log(N)
@@ -25,6 +26,7 @@
 //   nodeChmax: log^2(N)
 //   nodeChmin: log^2(N)
 //   nodeGet: 1
+//   nodeGetAll: N
 //   nodeSubtreeCountDistinct: log^2(N)
 //   parent: 1
 //   parentRootedAt: log(N)
@@ -378,6 +380,14 @@ struct Tree {
         nodeSeg.pointChmin(pos[node], x);
     }
 
+    // O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = nodeSeg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
+    }
+
     // O(log^2 n) -- number of distinct node values in node's subtree
     LEETCODE_NO_SANITIZE auto nodeSubtreeCountDistinct(int node) {
         if (node < lo || node > hi) bad("nodeSubtreeCountDistinct");
@@ -416,6 +426,16 @@ struct Tree {
     // O(log^2 n) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     LEETCODE_NO_SANITIZE void edgeChmin(int a, int b, const T& w) {
         edgeSeg.pointChmin(edgeAt("edgeChmin", a, b), w);
+    }
+
+    // O(n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = edgeSeg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(log^2 n) -- number of distinct edge weights in node's subtree; 0 when node is a leaf (no edges)

@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/edge-leftmostGtX-leftmostGteX-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAndQuery-rangeGcd-rangeMax-rangeSum-rightmostGtX-rightmostGteX/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/leftmostGtX-leftmostGteX-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAndQuery-rangeGcd-rangeMax-rangeSum-rightmostGtX-rightmostGteX/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeNearestAncestorGtX edgeNearestAncestorGteX edgePathAND edgePathFirstGtX edgePathFirstGteX edgePathGcd edgePathLastGtX edgePathLastGteX edgePathMax edgePathSum edgeSubtreeAND edgeSubtreeGcd edgeSubtreeMax edgeSubtreeSum isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgeNearestAncestorGtX edgeNearestAncestorGteX edgePathAND edgePathFirstGtX edgePathFirstGteX edgePathGcd edgePathLastGtX edgePathLastGteX edgePathMax edgePathSum edgeSubtreeAND edgeSubtreeGcd edgeSubtreeMax edgeSubtreeSum isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 #   edgeChmax: log(N)*log(U) ?
 #   edgeChmin: log(N)*log(U) ?
 #   edgeGet: log(N)
+#   edgeGetAll: N
 #   edgeNearestAncestorGtX: log^2(N)
 #   edgeNearestAncestorGteX: log^2(N)
 #   edgePathAND: log^2(N)
@@ -460,6 +461,11 @@ class Tree:
     # O(log n * log U) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     def edgeChmin(self, a, b, w):
         self.seg.pointChmin(self._edge("edgeChmin", a, b), w)
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.seg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- sum of the edge weights on the path a..b; 0 when a == b (no edges)
     def edgePathSum(self, a, b):

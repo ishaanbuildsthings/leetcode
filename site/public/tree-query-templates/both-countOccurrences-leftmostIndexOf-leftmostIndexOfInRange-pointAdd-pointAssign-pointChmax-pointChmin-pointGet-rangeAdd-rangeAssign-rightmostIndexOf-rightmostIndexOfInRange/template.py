@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAdd-rangeAssign-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAdd-rangeAssign-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeNearestAncestorEqX edgePathAdd edgePathAssign edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeAdd edgeSubtreeAssign edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeNearestAncestorEqX nodePathAdd nodePathAssign nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodeSubtreeAdd nodeSubtreeAssign nodeSubtreeCountOccurrences parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgeNearestAncestorEqX edgePathAdd edgePathAssign edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgeSubtreeAdd edgeSubtreeAssign edgeSubtreeCountOccurrences isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodeNearestAncestorEqX nodePathAdd nodePathAssign nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodeSubtreeAdd nodeSubtreeAssign nodeSubtreeCountOccurrences parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: sqrt
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 #   edgeChmax: sqrt(N)
 #   edgeChmin: sqrt(N)
 #   edgeGet: 1
+#   edgeGetAll: N
 #   edgeNearestAncestorEqX: sqrt(N)*log(N)
 #   edgePathAdd: sqrt(N)*log(N)
 #   edgePathAssign: sqrt(N)*log(N)
@@ -33,6 +34,7 @@
 #   nodeChmax: sqrt(N)
 #   nodeChmin: sqrt(N)
 #   nodeGet: 1
+#   nodeGetAll: N
 #   nodeNearestAncestorEqX: sqrt(N)*log(N)
 #   nodePathAdd: sqrt(N)*log(N)
 #   nodePathAssign: sqrt(N)*log(N)
@@ -432,6 +434,14 @@ class Tree:
             self._bad("nodeChmin", node)
         self.nodeSeg.pointChmin(self.pos[node], x)
 
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(sqrt(n) * log n) -- val = x for every node on the path a..b
     def nodePathAssign(self, a, b, x):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
@@ -580,6 +590,11 @@ class Tree:
     # O(sqrt(n)) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     def edgeChmin(self, a, b, w):
         self.edgeSeg.pointChmin(self._edge("edgeChmin", a, b), w)
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(sqrt(n) * log n) -- weight = w for every edge on the path a..b
     def edgePathAssign(self, a, b, w):

@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-pointAdd-pointAssign-pointGet-rangeAddMod-rangeAffineMod-rangeAssignMod-rangeMultMod-rangeSumMod/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAdd-pointAssign-pointGet-rangeAddMod-rangeAffineMod-rangeAssignMod-rangeMultMod-rangeSumMod/fast.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeGet nodePathAddMod nodePathAffineMod nodePathMultMod nodePathSumMod nodeSubtreeAddMod nodeSubtreeAffineMod nodeSubtreeMultMod nodeSubtreeSumMod parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeGet nodeGetAll nodePathAddMod nodePathAffineMod nodePathMultMod nodePathSumMod nodeSubtreeAddMod nodeSubtreeAffineMod nodeSubtreeMultMod nodeSubtreeSumMod parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: lazy-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -17,6 +17,7 @@
 //   nodeAdd: log(N)
 //   nodeAssign: log(N)
 //   nodeGet: log(N)
+//   nodeGetAll: N
 //   nodePathAddMod: log^2(N)
 //   nodePathAffineMod: log^2(N)
 //   nodePathMultMod: log^2(N)
@@ -361,6 +362,14 @@ struct Tree {
     LEETCODE_NO_SANITIZE void nodeAdd(int node, T x) {
         if (node < lo || node > hi) bad("nodeAdd");
         seg.pointAdd(pos[node], x);
+    }
+
+    // O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = seg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
     }
 
     // O(log^2 n) -- val = (val + x) % MOD for every node on the path a..b

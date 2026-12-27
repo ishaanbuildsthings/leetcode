@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-merge-sort-tree-updates-sortedlist/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/merge-sort-tree-updates-sortedlist/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathCountGtX nodePathCountGteX nodePathCountInValRange nodePathCountLtX nodePathCountLteX nodePathLargestLtX nodePathLargestLteX nodePathSmallestGtX nodePathSmallestGteX nodeSubtreeCountGtX nodeSubtreeCountGteX nodeSubtreeCountInValRange nodeSubtreeCountLtX nodeSubtreeCountLteX nodeSubtreeLargestLtX nodeSubtreeLargestLteX nodeSubtreeSmallestGtX nodeSubtreeSmallestGteX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathCountGtX nodePathCountGteX nodePathCountInValRange nodePathCountLtX nodePathCountLteX nodePathLargestLtX nodePathLargestLteX nodePathSmallestGtX nodePathSmallestGteX nodeSubtreeCountGtX nodeSubtreeCountGteX nodeSubtreeCountInValRange nodeSubtreeCountLtX nodeSubtreeCountLteX nodeSubtreeLargestLtX nodeSubtreeLargestLteX nodeSubtreeSmallestGtX nodeSubtreeSmallestGteX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: merge-sort-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -19,6 +19,7 @@
 #   nodeChmax: log^2(N) amortized
 #   nodeChmin: log^2(N) amortized
 #   nodeGet: 1
+#   nodeGetAll: N
 #   nodePathCountGtX: log^3(N)
 #   nodePathCountGteX: log^3(N)
 #   nodePathCountInValRange: log^3(N)
@@ -175,6 +176,52 @@ class MergeSortTreeUpdates:
             raise IndexError(f"largestLtX: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
         return self._lastBelow(l, r, x, True)
 
+    # O(log^2(N)) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal; -1 if
+    # there is none; needs 0 <= l <= r < n, else raises IndexError
+    def kthInValRange(self, l, r, k, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"kthInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        if lowVal > highVal or k < 1:
+            return -1
+        n = self.n
+        x, y, nodes, right = l + n, r + n + 1, [], []  # the nodes that cover a[l..r], left to right
+        while x < y:
+            if x & 1:
+                nodes.append(x)
+                x += 1
+            if y & 1:
+                y -= 1
+                right.append(y)
+            x >>= 1
+            y >>= 1
+        for p in nodes + right[::-1]:
+            c = self._countIn(p, lowVal, highVal)
+            if k > c:
+                k -= c
+                continue
+            while p < n:  # it is in this node: go down to its position
+                p *= 2
+                c = self._countIn(p, lowVal, highVal)
+                if k > c:
+                    k -= c
+                    p += 1
+            return p - n
+        return -1
+
+    # O(log^2(N)) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal; -1 if there is none; needs 0 <= l <=
+    # r < n, else raises IndexError
+    def leftmostInValRange(self, l, r, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"leftmostInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        return self.kthInValRange(l, r, 1, lowVal, highVal)
+
+    # O(log^2(N)) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal; -1 if there is none; needs 0 <= l <=
+    # r < n, else raises IndexError
+    def rightmostInValRange(self, l, r, lowVal, highVal):
+        if l < 0 or l > r or r >= self.n:
+            raise IndexError(f"rightmostInValRange: needs 0 <= l <= r < n, got l={l}, r={r}, n={self.n}")
+        return self.kthInValRange(l, r, self.countInValRange(l, r, lowVal, highVal), lowVal, highVal)
+
     # ---- internals ----
 
     def _nodes(self, l, r):  # the O(log n) nodes that cover a[l..r]
@@ -202,6 +249,11 @@ class MergeSortTreeUpdates:
             else:
                 res += self._countBelow(p, x, strict)
         return res
+
+    def _countIn(self, p, lowVal, highVal):  # number of node p's values in [lowVal, highVal]
+        if p >= self.n:
+            return 1 if lowVal <= self.A[p - self.n] <= highVal else 0
+        return self._countBelow(p, highVal, False) - self._countBelow(p, lowVal, True)
 
     def _firstAtLeast(self, l, r, x, strict):  # smallest value > x (strict) or >= x
         n, A, best = self.n, self.A, None
@@ -468,6 +520,14 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeChmin", node)
         self.seg.pointChmin(self.pos[node], x)
+
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^3 n) -- how many node values on the path a..b are < x
     def nodePathCountLtX(self, a, b, x):

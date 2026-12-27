@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeNearestAncestorEqX nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodeSubtreeCountOccurrences parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeGetAll nodeNearestAncestorEqX nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodeSubtreeCountOccurrences parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: position-trees
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -14,6 +14,7 @@
 #   lcaRootedAt: log(N)
 #   median: log(N)
 #   nextNodeOnPath: log(N)
+#   nodeGetAll: N*log(N)
 #   nodeNearestAncestorEqX: log^2(N)
 #   nodePathCountOccurrences: log^2(N)
 #   nodePathFirstEqX: log^2(N)
@@ -369,6 +370,15 @@ class Tree:
             raise ValueError(f"Tree: vals[node] is node's value, so nodes {lo}..{hi} need len(vals) = {hi + 1}"
                              f"{' (vals[0] is ignored)' if lo else ''}, got {len(vals)}")
         self.seg = PositionTrees([vals[v] for v in order])  # the values, in position order
+
+    # O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    # 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n) -- how many node values on the path a..b equal x
     def nodePathCountOccurrences(self, a, b, x):

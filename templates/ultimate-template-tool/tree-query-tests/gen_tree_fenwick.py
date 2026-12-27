@@ -197,6 +197,10 @@ def make(edge, mode):
     p, c = here("Get")
     add_op("Get", [], [], "T", "1", f"{val_word}({at_py}){either}", p + "        return self.val[v]\n", c + "        return val[v];\n",
            const=True)
+    full, py_text, cpp_text = G.get_all_methods(t, edge, 'self.val[v]', 'val[v]', 'N')  # every value at once
+    costs[full] = 'N'
+    py_ops.append(py_text)
+    cpp_ops.append(cpp_text)
     if even:  # a value is in the trees as its key
         delta_py, delta_cpp = "self._key(self.val[v]) ^ self._key({new})", "keyOf(val[v]) ^ keyOf({new})"
         py_ops.append("    # the random key of a value: equal values share it, so an even number of them xors to 0\n"

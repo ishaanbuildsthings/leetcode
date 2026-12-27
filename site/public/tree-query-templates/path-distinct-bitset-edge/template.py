@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-distinct-bitset-edge/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathAllDistinct edgePathAssign edgePathCountDistinct edgeSubtreeAllDistinct edgeSubtreeAssign edgeSubtreeCountDistinct isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathAllDistinct edgePathAssign edgePathCountDistinct edgeSubtreeAllDistinct edgeSubtreeAssign edgeSubtreeCountDistinct isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: bitset-seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -10,6 +10,7 @@
 #   edgeChmax: log(N)*D/64 amortized
 #   edgeChmin: log(N)*D/64 amortized
 #   edgeGet: log(N)
+#   edgeGetAll: N*log(N)
 #   edgePathAllDistinct: log^2(N)*D/64
 #   edgePathAssign: log^2(N)*D/64 amortized
 #   edgePathCountDistinct: log^2(N)*D/64
@@ -299,6 +300,11 @@ class Tree:
     def edgeGet(self, a, b):
         p = self.pos[self._edge("edgeGet", a, b)]
         return self.values[self._bitAt(p)]
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        par = self.par
+        return [(par[v], v, self.values[self._bitAt(self.pos[v])]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log n * D/64) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     def edgeAssign(self, a, b, w):

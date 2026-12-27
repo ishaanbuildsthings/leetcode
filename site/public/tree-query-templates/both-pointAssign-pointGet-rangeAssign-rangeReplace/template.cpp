@@ -1,13 +1,14 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-pointAssign-pointGet-rangeAssign-rangeReplace/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAssign-pointGet-rangeAssign-rangeReplace/fast.cpp
-// @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgePathAssign edgeSubtreeAssign isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodePathAssign nodeSubtreeAssign parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeGetAll edgePathAssign edgeSubtreeAssign isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeGetAll nodePathAssign nodeSubtreeAssign parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: lazy-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
 //   depth: 1
 //   edgeAssign: U*log(N)
 //   edgeGet: log(N)
+//   edgeGetAll: N*log(N)
 //   edgePathAssign: U*log^2(N)
 //   edgeSubtreeAssign: U*log(N)
 //   isAncestor: 1
@@ -20,6 +21,7 @@
 //   nextNodeOnPath: log(N)
 //   nodeAssign: U*log(N)
 //   nodeGet: log(N)
+//   nodeGetAll: N*log(N)
 //   nodePathAssign: U*log^2(N)
 //   nodeSubtreeAssign: U*log(N)
 //   parent: 1
@@ -386,6 +388,15 @@ struct Tree {
         nodeSeg.pointAssign(pos[node], x);
     }
 
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = nodeSeg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
+    }
+
     // O(U * log^2 n) -- val = x for every node on the path a..b
     LEETCODE_NO_SANITIZE void nodePathAssign(int a, int b, const T& x) {
         if (a < lo || a > hi || b < lo || b > hi) bad("nodePathAssign");
@@ -425,6 +436,16 @@ struct Tree {
     // O(U * log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     LEETCODE_NO_SANITIZE void edgeAssign(int a, int b, const T& w) {
         edgeSeg.pointAssign(edgeAt("edgeAssign", a, b), w);
+    }
+
+    // O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = edgeSeg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(U * log^2 n) -- weight = w for every edge on the path a..b

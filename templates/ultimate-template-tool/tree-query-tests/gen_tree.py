@@ -170,7 +170,7 @@ LAYOUT_ARRAYS = f"{shape.LAYOUT_ARRAYS} {shape.OTHER_ARRAYS[0]}"
 FACTOR_VALUES = {"1": 1, "α(N)": 3, "K": 20, "N": 2e5, "log(N)": 17.6, "log^2(N)": 17.6 ** 2, "log^3(N)": 17.6 ** 3,
                  "sqrt(N)": 447, "sqrt(NlogN)": 1876, "sqrt(N/logN)": 107, "U": 1e9, "U/64": 1e9 / 64, "log(U)": 30,
                  "log64(U)": 5, "log(log(U))": 5, "U^(1/4)": 178}
-SUFFIX = re.compile(r"( (?:amortized expected|amortized|expected))?( \?)?$")
+SUFFIX = re.compile(r"( (?:amortized expected|amortized|expected))?( \?)?( †)?$")
 
 
 def split_cost(cost):
@@ -958,6 +958,28 @@ class Maker:
         return self.ops
 
 
+def get_all_methods(t, edge, py_value, cpp_value, cost):
+    """(name, py text, cpp text) of nodeGetAll / edgeGetAll for a template with its own structure: py_value / cpp_value
+    read one value (in terms of v: the node, or the lower end of the edge), the way its nodeGet / edgeGet does."""
+    full = t + "GetAll"
+    if edge:
+        doc = "every edge as (parent, child, weight), sorted by child"
+        py = ("        par = self.par\n"
+              f"        return [(par[v], v, {py_value}) for v in range(self.lo, self.hi + 1) if par[v] >= 0]\n")
+        ret = "vector<tuple<int, int, T>>"
+        cpp = (f"        {ret} res;\n        res.reserve(hi - lo);\n"
+               f"        for (int v = lo; v <= hi; v++)\n            if (par[v] >= 0) res.emplace_back(par[v], v, {cpp_value});\n"
+               "        return res;\n")
+    else:
+        doc = "every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)"
+        py = ("        res = [None] * (self.hi + 1)\n        for v in range(self.lo, self.hi + 1):\n"
+              f"            res[v] = {py_value}\n        return res\n")
+        ret = "vector<T>"
+        cpp = f"        {ret} res(hi + 1);\n        for (int v = lo; v <= hi; v++) res[v] = {cpp_value};\n        return res;\n"
+    return (full, comment("#", cost, doc) + f"    def {full}(self):\n" + py,
+            comment("//", cost, doc) + f"    LEETCODE_NO_SANITIZE {ret} {full}() {{\n" + cpp + "    }\n")
+
+
 # ------------------------------------------------------------------------------------------------ one file
 EXTRA_NOTES = {
     # (each ends its sentence: format_long_lines.py joins a comment line with the next one otherwise)
@@ -1140,6 +1162,9 @@ def header(cm, folder, rng, ops, ext, both=False):
         "@complexities:",
         *[f"  {op}: {costs[op]}" for op in sorted(costs)],
         f"  build: {build}",
+        # (a cost marked † holds only under a rule: the range structure's note says which, in its own op names)
+        *([f"  note: from the range structure inside: {rng.costs['note']}"]
+          if rng.costs.get("note") and any(c.endswith("†") for c in costs.values()) else []),
         "@memory:",
         f"  layout: {mem['layout']}",
         f"  node: {mem.get('node', 'none')}",
@@ -1331,10 +1356,11 @@ def plan():
             if not any("Path" in n or "Subtree" in n for n in names):
                 skipped[folder] = "no path or subtree op"
                 continue
-            if not any(op.returns for op in ops):
+            if not any(op.returns for op in ops if not (op.name or "").endswith("GetAll")):  # (getAll alone: not a reason to exist)
                 skipped[folder] = "only updates: nothing reads a value back"
                 continue
-            key = (target, rng.kind, names, tuple(rng.extra_names))
+            # (getAll is a free extra: it never makes a folder of its own, so the same range folders win as without it)
+            key = (target, rng.kind, frozenset(n for n in names if not n.endswith("GetAll")), tuple(rng.extra_names))
             rank = (len(rng.ops), len(folder), folder)
             if key not in best or rank < best[key][0]:
                 best[key] = (rank, rng, ops, target)

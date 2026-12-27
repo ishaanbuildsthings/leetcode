@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-countDistinct-pointAdd-pointAssign-pointChmax-pointChmin-pointGet/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countDistinct-pointAdd-pointAssign-pointChmax-pointChmin-pointGet/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeSubtreeCountDistinct isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeSubtreeCountDistinct parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgeSubtreeCountDistinct isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodeSubtreeCountDistinct parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: BIT
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 #   edgeChmax: log^2(N)
 #   edgeChmin: log^2(N)
 #   edgeGet: 1
+#   edgeGetAll: N
 #   edgeSubtreeCountDistinct: log^2(N)
 #   isAncestor: 1
 #   isOnPath: log(N)
@@ -25,6 +26,7 @@
 #   nodeChmax: log^2(N)
 #   nodeChmin: log^2(N)
 #   nodeGet: 1
+#   nodeGetAll: N
 #   nodeSubtreeCountDistinct: log^2(N)
 #   parent: 1
 #   parentRootedAt: log(N)
@@ -460,6 +462,14 @@ class Tree:
             self._bad("nodeChmin", node)
         self.nodeSeg.pointChmin(self.pos[node], x)
 
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(log^2 n) -- number of distinct node values in node's subtree
     def nodeSubtreeCountDistinct(self, node):
         if not self.lo <= node <= self.hi:
@@ -496,6 +506,11 @@ class Tree:
     # O(log^2 n) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     def edgeChmin(self, a, b, w):
         self.edgeSeg.pointChmin(self._edge("edgeChmin", a, b), w)
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- number of distinct edge weights in node's subtree; 0 when node is a leaf (no edges)
     def edgeSubtreeCountDistinct(self, node):

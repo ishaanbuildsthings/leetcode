@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-leftmostGtX-leftmostGteX-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAndQuery-rangeFloorDiv-rangeFloorSqrt-rangeMax-rangeMod-rightmostGtX-rightmostGteX/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/leftmostGtX-leftmostGteX-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAndQuery-rangeFloorDiv-rangeFloorSqrt-rangeMax-rangeMod-rightmostGtX-rightmostGteX/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeNearestAncestorGtX nodeNearestAncestorGteX nodePathAND nodePathFirstGtX nodePathFirstGteX nodePathLastGtX nodePathLastGteX nodePathMax nodeSubtreeAND nodeSubtreeMax parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodeNearestAncestorGtX nodeNearestAncestorGteX nodePathAND nodePathFirstGtX nodePathFirstGteX nodePathLastGtX nodePathLastGteX nodePathMax nodeSubtreeAND nodeSubtreeMax parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: beats
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -19,6 +19,7 @@
 #   nodeChmax: log(N)
 #   nodeChmin: log(N)
 #   nodeGet: log(N)
+#   nodeGetAll: N
 #   nodeNearestAncestorGtX: log^2(N)
 #   nodeNearestAncestorGteX: log^2(N)
 #   nodePathAND: log^2(N)
@@ -450,6 +451,14 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeChmin", node)
         self.seg.pointChmin(self.pos[node], x)
+
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n) -- max node value on the path a..b
     def nodePathMax(self, a, b):

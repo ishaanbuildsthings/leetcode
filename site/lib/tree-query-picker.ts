@@ -292,7 +292,16 @@ function valueGroups(t: Target): PickerOpGroup[] {
     title: `${Title} queries`,
     note,
     tiers: [
-      { kind: "topic", label: ONE, ops: [op(p, "Get", at, `${v}(${atText})`)] },
+      {
+        kind: "topic",
+        label: ONE,
+        ops: [
+          op(p, "Get", at, `${v}(${atText})`),
+          t === "node"
+            ? op(p, "GetAll", "", "Every node's value at once, shaped like vals (res[node])")
+            : op(p, "GetAll", "", "Every edge at once, as (parent, child, weight) sorted by child"),
+        ],
+      },
       ...inSection(PATH, [
         ...shared("Path", [
           op(p, "PathMaxSubarraySum", "a, b", "Max sum of a non-empty stretch of the path"),
@@ -350,8 +359,8 @@ export const TREE_UPDATE_OPS = new Set([
 // scripts/build-tree-query-templates.mjs. The two shape templates, then the value templates: each is named for the
 // range structure it keeps the values in, in the range picker's order.
 const VALUE_STRUCTURE_TYPES = [
-  "prefix-sum", "difference-array", "positions", "interval-map", "sparse-table", "BIT", "seg-tree", "lazy-seg-tree", "beats",
-  "merge-sort-tree", "wavelet", "persistent", "bit-of-trees", "bit-of-tries", "seg-of-trees", "position-trees", "sqrt",
+  "prefix-sum", "convex-hull", "difference-array", "positions", "interval-map", "sparse-table", "BIT", "seg-tree",
+  "lazy-seg-tree", "beats", "kinetic-seg-tree", "hull-bridge-tree", "merge-sort-tree", "hull-tree", "wavelet", "persistent", "bit-of-trees", "bit-of-tries", "seg-of-trees", "position-trees", "sqrt",
   "sqrt-tries",
 ] as const satisfies readonly DataStructureType[];
 // structures of the tree templates' own (no range template inside): a Fenwick tree whose prefixes are root paths; a

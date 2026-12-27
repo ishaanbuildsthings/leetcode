@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-even-fenwick-node/template.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathAllEvenFrequency nodeSubtreeAllEvenFrequency parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathAllEvenFrequency nodeSubtreeAllEvenFrequency parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: euler-fenwick
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -18,6 +18,7 @@
 //   nodeChmax: log(N)
 //   nodeChmin: log(N)
 //   nodeGet: 1
+//   nodeGetAll: N
 //   nodePathAllEvenFrequency: log(N)
 //   nodeSubtreeAllEvenFrequency: log(N)
 //   parent: 1
@@ -240,6 +241,13 @@ struct Tree {
         if (node < lo || node > hi) bad("nodeGet");
         int v = node;
         return val[v];
+    }
+
+    // O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE vector<T> nodeGetAll() {
+        vector<T> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = val[v];
+        return res;
     }
 
     // the random key of a value: equal values share it, so an even number of them xors to 0 (the value plus this run's

@@ -45,6 +45,10 @@ class _Seg:
     def get(self, i):
         return self.t[self.cap + i]
 
+    # every item, in order
+    def getAll(self):
+        return self.t[self.cap:self.cap + self.n]
+
     # item i becomes data
     def set(self, i, data):
         t, combine = self.t, self.combine
@@ -210,6 +214,14 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeAssign", node)
         self.nodeSeg.set(self.pos[node], nodeLeaf(val, node))
+
+    # O(n) -- every node's data, shaped like vals: res[node] is node's data (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n) -- the data of the nodes on the path a..b, read a -> b
     def nodePathQuery(self, a, b):

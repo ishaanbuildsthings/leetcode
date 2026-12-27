@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/fast.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeGetAll nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: position-trees
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -14,6 +14,7 @@
 //   lcaRootedAt: log(N)
 //   median: log(N)
 //   nextNodeOnPath: log(N)
+//   nodeGetAll: N*log(N)
 //   nodeNearestAncestorEqX: log^2(N)
 //   nodePathFirstEqX: log^2(N)
 //   nodePathLastEqX: log^2(N)
@@ -401,6 +402,15 @@ struct Tree {
         vector<T> inOrder(n);
         for (int i = 0; i < n; i++) inOrder[i] = vals[order[i]];
         return inOrder;
+    }
+
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = seg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
     }
 
     // O(log^2 n) -- nearest ancestor of node (node included) with val = x (-1 if none)

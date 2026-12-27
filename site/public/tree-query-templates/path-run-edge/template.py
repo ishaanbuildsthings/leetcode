@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-run-edge/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathAdd edgePathAssign edgePathLongestEqualRun edgeSubtreeAdd edgeSubtreeAssign isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathAdd edgePathAssign edgePathLongestEqualRun edgeSubtreeAdd edgeSubtreeAssign isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: run-seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -10,6 +10,7 @@
 #   edgeChmax: log(N)
 #   edgeChmin: log(N)
 #   edgeGet: log(N)
+#   edgeGetAll: N*log(N)
 #   edgePathAdd: log^2(N)
 #   edgePathAssign: log^2(N)
 #   edgePathLongestEqualRun: log^2(N)
@@ -339,6 +340,11 @@ class Tree:
     def edgeGet(self, a, b):
         p = self.pos[self._edge("edgeGet", a, b)]
         return self._valueAt(p)
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        par = self.par
+        return [(par[v], v, self._valueAt(self.pos[v])) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     def edgeAssign(self, a, b, w):

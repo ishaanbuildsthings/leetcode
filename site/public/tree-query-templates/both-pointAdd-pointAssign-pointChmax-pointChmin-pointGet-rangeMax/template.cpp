@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeMax/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeMax/fast.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathMax edgeSubtreeMax isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathMax nodeSubtreeMax parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathMax edgeSubtreeMax isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathMax nodeSubtreeMax parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 //   edgeChmax: log(N)
 //   edgeChmin: log(N)
 //   edgeGet: 1
+//   edgeGetAll: N
 //   edgePathMax: log^2(N)
 //   edgeSubtreeMax: log(N)
 //   isAncestor: 1
@@ -26,6 +27,7 @@
 //   nodeChmax: log(N)
 //   nodeChmin: log(N)
 //   nodeGet: 1
+//   nodeGetAll: N
 //   nodePathMax: log^2(N)
 //   nodeSubtreeMax: log(N)
 //   parent: 1
@@ -341,6 +343,14 @@ struct Tree {
         nodeSeg.pointChmin(pos[node], x);
     }
 
+    // O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = nodeSeg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
+    }
+
     // O(log^2 n) -- max node value on the path a..b
     LEETCODE_NO_SANITIZE auto nodePathMax(int a, int b) {
         if (a < lo || a > hi || b < lo || b > hi) bad("nodePathMax");
@@ -403,6 +413,16 @@ struct Tree {
     // O(log n) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     LEETCODE_NO_SANITIZE void edgeChmin(int a, int b, T w) {
         edgeSeg.pointChmin(edgeAt("edgeChmin", a, b), w);
+    }
+
+    // O(n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = edgeSeg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(log^2 n) -- max edge weight on the path a..b; the smallest value of its type when a == b (no edges)

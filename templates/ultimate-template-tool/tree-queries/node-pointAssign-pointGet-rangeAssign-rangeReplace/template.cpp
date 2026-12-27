@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-pointAssign-pointGet-rangeAssign-rangeReplace/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAssign-pointGet-rangeAssign-rangeReplace/fast.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodePathAssign nodeSubtreeAssign parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeGetAll nodePathAssign nodeSubtreeAssign parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: lazy-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -16,6 +16,7 @@
 //   nextNodeOnPath: log(N)
 //   nodeAssign: U*log(N)
 //   nodeGet: log(N)
+//   nodeGetAll: N*log(N)
 //   nodePathAssign: U*log^2(N)
 //   nodeSubtreeAssign: U*log(N)
 //   parent: 1
@@ -362,6 +363,15 @@ struct Tree {
     LEETCODE_NO_SANITIZE void nodeAssign(int node, const T& x) {
         if (node < lo || node > hi) bad("nodeAssign");
         seg.pointAssign(pos[node], x);
+    }
+
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = seg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
     }
 
     // O(U * log^2 n) -- val = x for every node on the path a..b

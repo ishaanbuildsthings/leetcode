@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-isPalindrome-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAdd-rangeGcd-rangeHash-rangeHashReversed-rangeSum-rangesEqual/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/isPalindrome-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeAdd-rangeGcd-rangeHash-rangeHashReversed-rangeSum-rangesEqual/fast.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathAdd nodePathGcd nodePathHash nodePathHashReversed nodePathIsPalindrome nodePathSum nodePathsEqual nodeSubtreeAdd nodeSubtreeGcd nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathAdd nodePathGcd nodePathHash nodePathHashReversed nodePathIsPalindrome nodePathSum nodePathsEqual nodeSubtreeAdd nodeSubtreeGcd nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: lazy-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -19,6 +19,7 @@
 //   nodeChmax: log(N)*log(U) ?
 //   nodeChmin: log(N)*log(U) ?
 //   nodeGet: log(N)
+//   nodeGetAll: N
 //   nodePathAdd: log^2(N)*log(U) ?
 //   nodePathGcd: log^2(N)+log(U)*log(N) ?
 //   nodePathHash: log^2(N)
@@ -339,6 +340,40 @@ struct LazySegTree {
         return rangeHashReversed(0, n - 1);
     }
 
+    // O(log^2(N)) -- how many values match going right from a[i] and a[j]: the largest k with
+    // a[i..i+k-1] == a[j..j+k-1] (0 when a[i] != a[j]; i == j gives n - i): a binary search on k, log N calls of
+    // rangesEqual; needs 0 <= i < n and 0 <= j < n, else throws out_of_range
+    LEETCODE_NO_SANITIZE long long longestCommonPrefix(long long i, long long j) {
+        long long len = n;
+        if (i < 0 || i >= len || j < 0 || j >= len)
+            throw out_of_range("longestCommonPrefix: needs 0 <= i < n and 0 <= j < n");
+        long long lo = 0, hi = len - max(i, j);
+        while (lo < hi) {
+            long long mid = (lo + hi + 1) / 2;
+            if (rangesEqual(i, i + mid - 1, j, j + mid - 1)) lo = mid;
+            else hi = mid - 1;
+        }
+        return lo;
+    }
+
+    // O(log^2(N)) -- compares a[l1..r1] with a[l2..r2] lexicographically: 1 if the first is greater, 0 if they are
+    // equal, -1 if it is smaller (a proper prefix is the smaller one), not a bool: a binary search for the first
+    // difference (log N calls of rangesEqual), then pointGet on both sides of it; needs
+    // 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n, else throws out_of_range
+    LEETCODE_NO_SANITIZE int isLexicographicallyGreater(long long l1, long long r1, long long l2, long long r2) {
+        if (l1 < 0 || l1 > r1 || r1 >= n || l2 < 0 || l2 > r2 || r2 >= n)
+            throw out_of_range("isLexicographicallyGreater: needs 0 <= l1 <= r1 < n and 0 <= l2 <= r2 < n");
+        long long len1 = r1 - l1 + 1, len2 = r2 - l2 + 1, shorter = min(len1, len2);
+        long long lo = 0, hi = shorter;
+        while (lo < hi) {
+            long long mid = (lo + hi + 1) / 2;
+            if (rangesEqual(l1, l1 + mid - 1, l2, l2 + mid - 1)) lo = mid;
+            else hi = mid - 1;
+        }
+        if (lo == shorter) return (len1 > len2) - (len1 < len2);
+        return pointGet(l1 + lo) > pointGet(l2 + lo) ? 1 : -1;
+    }
+
     // ---- internals ----
 
     LEETCODE_NO_SANITIZE void setLeaf(int p, T v) {  // leaf p holds v alone
@@ -562,6 +597,14 @@ struct Tree {
     LEETCODE_NO_SANITIZE void nodeChmin(int node, T x) {
         if (node < lo || node > hi) bad("nodeChmin");
         seg.pointChmin(pos[node], x);
+    }
+
+    // O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = seg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
     }
 
     // O(log^2 n * log U) -- val += x for every node on the path a..b

@@ -1,7 +1,7 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeXorApply/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAdd-pointAssign-pointChmax-pointChmin-pointGet-rangeXorApply/fast.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathXORApply nodeSubtreeXORApply parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathXORApply nodeSubtreeXORApply parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: BIT
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -19,6 +19,7 @@
 //   nodeChmax: log(N)
 //   nodeChmin: log(N)
 //   nodeGet: log(N)
+//   nodeGetAll: N
 //   nodePathXORApply: log^2(N)
 //   nodeSubtreeXORApply: log(N)
 //   parent: 1
@@ -313,6 +314,14 @@ struct Tree {
     LEETCODE_NO_SANITIZE void nodeChmin(int node, T x) {
         if (node < lo || node > hi) bad("nodeChmin");
         seg.pointChmin(pos[node], x);
+    }
+
+    // O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = seg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
     }
 
     // O(log^2 n) -- val ^= x for every node on the path a..b

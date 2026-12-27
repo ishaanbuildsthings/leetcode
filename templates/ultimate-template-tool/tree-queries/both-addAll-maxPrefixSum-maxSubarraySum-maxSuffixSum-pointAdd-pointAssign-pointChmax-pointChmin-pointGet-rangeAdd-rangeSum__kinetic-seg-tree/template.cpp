@@ -12,7 +12,7 @@
 //   edgeChmin: log^3(N) amortized
 //   edgeGet: log(N)
 //   edgeGetAll: N
-//   edgePathAdd: log^3(N) amortized †*log(N)
+//   edgePathAdd: log^3(N)*log(N) amortized †
 //   edgePathMaxPrefixSum: log^2(N)
 //   edgePathMaxSubarraySum: log^2(N)
 //   edgePathMaxSuffixSum: log^2(N)
@@ -33,7 +33,7 @@
 //   nodeChmin: log^3(N) amortized
 //   nodeGet: log(N)
 //   nodeGetAll: N
-//   nodePathAdd: log^3(N) amortized †*log(N)
+//   nodePathAdd: log^3(N)*log(N) amortized †
 //   nodePathMaxPrefixSum: log^2(N)
 //   nodePathMaxSubarraySum: log^2(N)
 //   nodePathMaxSuffixSum: log^2(N)
@@ -50,6 +50,7 @@
 //   unweightedDistBetweenPaths: log(N)
 //   unweightedDistToPath: log(N)
 //   build: N
+//   note: from the range structure inside: † only while your adds keep one sign (all >= 0, or all <= 0; the tree starts set up for >= 0; point updates don't count); each switch of sign rebuilds the whole tree, O(N), so signs that switch often make every add O(N) (use the sqrt template then). log^3(N) amortized is the proven bound for kinetic trees of best subarray sums (a longer sum only gains on a shorter one, but the best prefix, suffix and subarray of a node can trade places in more ways than a single max can); in practice it runs near log^2(N). A point update does O(log N) work itself; its amortized cost counts the overtakes it can set up for later adds
 // @memory:
 //   layout: 4n-recursive
 //   node: sm[8*N] melt[8*N] maxPreV[8*N] maxPreK[8*N] maxSufV[8*N] maxSufK[8*N] maxBestV[8*N] maxBestK[8*N]
@@ -522,7 +523,7 @@ struct Tree {
         return res;
     }
 
-    // O(log^3(N) amortized † * log n) -- val += x for every node on the path a..b
+    // O(log^3 n * log n) -- val += x for every node on the path a..b
     LEETCODE_NO_SANITIZE void nodePathAdd(int a, int b, T x) {
         if (a < lo || a > hi || b < lo || b > hi) bad("nodePathAdd");
         while (head[a] != head[b]) {
@@ -661,7 +662,7 @@ struct Tree {
         return nodeMaxPrefixSum(b, a);
     }
 
-    // O(log^3(N) amortized †) -- val += x for every node in node's subtree
+    // O(log^3 n) -- val += x for every node in node's subtree
     LEETCODE_NO_SANITIZE void nodeSubtreeAdd(int node, T x) {
         if (node < lo || node > hi) bad("nodeSubtreeAdd");
         int l = pos[node];
@@ -718,7 +719,7 @@ struct Tree {
         return res;
     }
 
-    // O(log^3(N) amortized † * log n) -- weight += w for every edge on the path a..b
+    // O(log^3 n * log n) -- weight += w for every edge on the path a..b
     LEETCODE_NO_SANITIZE void edgePathAdd(int a, int b, T w) {
         if (a < lo || a > hi || b < lo || b > hi) bad("edgePathAdd");
         while (head[a] != head[b]) {
@@ -862,7 +863,7 @@ struct Tree {
         return edgeMaxPrefixSum(b, a);
     }
 
-    // O(log^3(N) amortized †) -- weight += w for every edge in node's subtree
+    // O(log^3 n) -- weight += w for every edge in node's subtree
     LEETCODE_NO_SANITIZE void edgeSubtreeAdd(int node, T w) {
         if (node < lo || node > hi) bad("edgeSubtreeAdd");
         int l = pos[node] + 1, r = pos[node] + sz[node] - 1;  // (l > r for a leaf: no edges below it)

@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-even-fenwick-node/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathAllEvenFrequency nodeSubtreeAllEvenFrequency parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathAllEvenFrequency nodeSubtreeAllEvenFrequency parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: euler-fenwick
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -18,6 +18,7 @@
 #   nodeChmax: log(N)
 #   nodeChmin: log(N)
 #   nodeGet: 1
+#   nodeGetAll: N
 #   nodePathAllEvenFrequency: log(N)
 #   nodeSubtreeAllEvenFrequency: log(N)
 #   parent: 1
@@ -228,6 +229,13 @@ class Tree:
             self._bad("nodeGet", node)
         v = node
         return self.val[v]
+
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        res = [None] * (self.hi + 1)
+        for v in range(self.lo, self.hi + 1):
+            res[v] = self.val[v]
+        return res
 
     # the random key of a value: equal values share it, so an even number of them xors to 0
     def _key(self, x):

@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/edge-pointAdd-pointAssign-pointGet-rangeMultMod-rangeSumMod/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAdd-pointAssign-pointGet-rangeMultMod-rangeSumMod/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeGet edgePathMultMod edgePathSumMod edgeSubtreeMultMod edgeSubtreeSumMod isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeGet edgeGetAll edgePathMultMod edgePathSumMod edgeSubtreeMultMod edgeSubtreeSumMod isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: lazy-seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -9,6 +9,7 @@
 #   edgeAdd: log(N)
 #   edgeAssign: log(N)
 #   edgeGet: log(N)
+#   edgeGetAll: N
 #   edgePathMultMod: log^2(N)
 #   edgePathSumMod: log^2(N)
 #   edgeSubtreeMultMod: log(N)
@@ -316,6 +317,11 @@ class Tree:
     # O(log n) -- weight(a - b) += w; a and b are the edge's two ends, in either order
     def edgeAdd(self, a, b, w):
         self.seg.pointAdd(self._edge("edgeAdd", a, b), w)
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.seg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- weight = (weight * m) % MOD for every edge on the path a..b
     def edgePathMultMod(self, a, b, m):

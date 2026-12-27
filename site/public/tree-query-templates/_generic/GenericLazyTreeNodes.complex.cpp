@@ -176,6 +176,14 @@ struct NodeSeg {
         return t[k];
     }
 
+    // every item, in order (hands every waiting tag down first)
+    LEETCODE_NO_SANITIZE vector<NodeData> getAll() {
+        for (int k = 1; k < cap; k++) push(k);
+        vector<NodeData> res(n);
+        for (int i = 0; i < n; i++) res[i] = t[cap + i];
+        return res;
+    }
+
     // item i becomes data
     LEETCODE_NO_SANITIZE void set(int i, const NodeData& data) {
         int k = cap + i;
@@ -360,6 +368,14 @@ struct Tree {
         if (node < lo || node > hi) bad("nodeUpdate");
         int p = pos[node];
         nodeSeg.update(p, p, tag);
+    }
+
+    // O(n) -- every node's data, shaped like vals: res[node] is node's data (res[0] unused when nodes are 1..n)
+    LEETCODE_NO_SANITIZE vector<NodeData> nodeGetAll() {
+        vector<NodeData> a = nodeSeg.getAll();
+        vector<NodeData> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
     }
 
     // O(log^2 n) -- the data of the nodes on the path a..b, read a -> b

@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-hash-fenwick-edge/template.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathHash edgePathHashReversed edgePathIsPalindrome edgePathSum edgePathsEqual edgeSubtreeAdd isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathHash edgePathHashReversed edgePathIsPalindrome edgePathSum edgePathsEqual edgeSubtreeAdd isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: euler-fenwick
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -10,6 +10,7 @@
 //   edgeChmax: log(N)
 //   edgeChmin: log(N)
 //   edgeGet: log(N)
+//   edgeGetAll: N*log(N)
 //   edgePathHash: log(N)
 //   edgePathHashReversed: log(N)
 //   edgePathIsPalindrome: log(N)
@@ -354,6 +355,15 @@ struct Tree {
     LEETCODE_NO_SANITIZE T edgeGet(int a, int b) const {
         int v = edgeAt("edgeGet", a, b);
         return valueOf(v);
+    }
+
+    // O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE vector<tuple<int, int, T>> edgeGetAll() {
+        vector<tuple<int, int, T>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, valueOf(v));
+        return res;
     }
 
     // O(log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order

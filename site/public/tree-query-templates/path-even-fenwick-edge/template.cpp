@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-even-fenwick-edge/template.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathAllEvenFrequency edgeSubtreeAllEvenFrequency isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathAllEvenFrequency edgeSubtreeAllEvenFrequency isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: euler-fenwick
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -10,6 +10,7 @@
 //   edgeChmax: log(N)
 //   edgeChmin: log(N)
 //   edgeGet: 1
+//   edgeGetAll: N
 //   edgePathAllEvenFrequency: log(N)
 //   edgeSubtreeAllEvenFrequency: log(N)
 //   isAncestor: 1
@@ -250,6 +251,15 @@ struct Tree {
     LEETCODE_NO_SANITIZE T edgeGet(int a, int b) const {
         int v = edgeAt("edgeGet", a, b);
         return val[v];
+    }
+
+    // O(n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE vector<tuple<int, int, T>> edgeGetAll() {
+        vector<tuple<int, int, T>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, val[v]);
+        return res;
     }
 
     // the random key of a value: equal values share it, so an even number of them xors to 0 (the value plus this run's

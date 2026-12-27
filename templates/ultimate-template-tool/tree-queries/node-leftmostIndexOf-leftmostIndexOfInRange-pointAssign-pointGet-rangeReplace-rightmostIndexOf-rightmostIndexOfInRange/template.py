@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeGetAll nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: position-trees
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -16,6 +16,7 @@
 #   nextNodeOnPath: log(N)
 #   nodeAssign: log(N) amortized
 #   nodeGet: log(N)
+#   nodeGetAll: N*log(N)
 #   nodeNearestAncestorEqX: log^2(N)
 #   nodePathFirstEqX: log^2(N)
 #   nodePathLastEqX: log^2(N)
@@ -392,6 +393,15 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeAssign", node)
         self.seg.pointAssign(self.pos[node], x)
+
+    # O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    # 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n) -- nearest ancestor of node (node included) with val = x (-1 if none)
     def nodeNearestAncestorEqX(self, node, x):

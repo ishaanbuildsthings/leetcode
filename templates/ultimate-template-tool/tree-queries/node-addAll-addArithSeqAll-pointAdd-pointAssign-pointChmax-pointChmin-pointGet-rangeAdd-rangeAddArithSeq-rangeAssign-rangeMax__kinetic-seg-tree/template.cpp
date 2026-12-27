@@ -21,7 +21,7 @@
 //   nodeGet: log(N)
 //   nodeGetAll: N
 //   nodePathAdd: log^3(N) amortized
-//   nodePathAddArithSeq: log^2(N) amortized †*log(N)
+//   nodePathAddArithSeq: log^3(N) amortized †
 //   nodePathAssign: log^3(N) amortized
 //   nodePathMax: log^2(N)
 //   nodeSubtreeAdd: log^2(N) amortized
@@ -37,6 +37,7 @@
 //   unweightedDistBetweenPaths: log(N)
 //   unweightedDistToPath: log(N)
 //   build: N
+//   note: from the range structure inside: † only while your rangeAddArithSeq / addArithSeqAll steps keep one sign (all >= 0, or all <= 0; the tree starts set up for >= 0); each switch of the step's sign rebuilds the whole tree, O(N), so steps whose sign switches often make every add O(N) (use the hull bridge template then). The log^2(N) amortized bounds are proven: with slopes rising left to right, a node's winner only moves one way under adds that cover it, and an update on part of the array can undo that only in the O(log N) nodes it cuts. An add over the whole array costs O(1) plus those moves, O(N log N) in total over the whole run
 // @memory:
 //   layout: 4n-recursive
 //   node: mxI[4*N] mxV[4*N] mxM[4*N]
@@ -527,7 +528,7 @@ struct Tree {
         return res;
     }
 
-    // O(log^2(N) amortized † * log n) -- walking a -> b, the nodes get start, start + step, start + 2 * step, ... added
+    // O(log^3 n) -- walking a -> b, the nodes get start, start + step, start + 2 * step, ... added
     LEETCODE_NO_SANITIZE void nodePathAddArithSeq(int a, int b, T start, T step) {
         if (a < lo || a > hi || b < lo || b > hi) bad("nodePathAddArithSeq");
         long long done = 0;  // how many nodes of the walk already have their term

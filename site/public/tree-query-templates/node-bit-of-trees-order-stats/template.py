@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-bit-of-trees-order-stats/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/bit-of-trees-order-stats/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathCountGtX nodePathCountGteX nodePathCountInValRange nodePathCountLtX nodePathCountLteX nodePathCountOccurrences nodePathLargestLtX nodePathLargestLteX nodePathMax nodePathMin nodePathSmallestGtX nodePathSmallestGteX nodeSubtreeCountGtX nodeSubtreeCountGteX nodeSubtreeCountInValRange nodeSubtreeCountLtX nodeSubtreeCountLteX nodeSubtreeCountOccurrences nodeSubtreeKthSmallest nodeSubtreeLargestLtX nodeSubtreeLargestLteX nodeSubtreeMax nodeSubtreeMin nodeSubtreeSmallestGtX nodeSubtreeSmallestGteX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathCountGtX nodePathCountGteX nodePathCountInValRange nodePathCountLtX nodePathCountLteX nodePathCountOccurrences nodePathLargestLtX nodePathLargestLteX nodePathMax nodePathMin nodePathSmallestGtX nodePathSmallestGteX nodeSubtreeCountGtX nodeSubtreeCountGteX nodeSubtreeCountInValRange nodeSubtreeCountLtX nodeSubtreeCountLteX nodeSubtreeCountOccurrences nodeSubtreeKthSmallest nodeSubtreeLargestLtX nodeSubtreeLargestLteX nodeSubtreeMax nodeSubtreeMin nodeSubtreeSmallestGtX nodeSubtreeSmallestGteX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: bit-of-trees
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -19,6 +19,7 @@
 #   nodeChmax: log(N)*log(U)
 #   nodeChmin: log(N)*log(U)
 #   nodeGet: 1
+#   nodeGetAll: N
 #   nodePathCountGtX: log^2(N)*log(U)
 #   nodePathCountGteX: log^2(N)*log(U)
 #   nodePathCountInValRange: log^2(N)*log(U)
@@ -219,6 +220,39 @@ class DynamicOrderStats:
             raise IndexError("maxAll: needs n >= 1")
         return self.rangeMax(0, self.n - 1)
 
+    # O(logN * logU) -- index of the k-th (1-indexed, left to right) i in [l, r] with lowVal <= a[i] <= highVal, or -1;
+    # needs 0 <= l <= r < n, else IndexError
+    def kthInValRange(self, l, r, k, lowVal, highVal):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"kthInValRange: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        if highVal < lowVal or k < 1:
+            return -1
+        if l:
+            k += self.countInValRange(0, l - 1, lowVal, highVal)  # now the k-th of the whole array
+        root, i, step = self.root, 0, 1 << self.n.bit_length() >> 1
+        while step:  # walk down the BIT: a[0..i-1] always has fewer than k of them
+            if i + step <= self.n:
+                c = self._treeBelow(root[i + step], highVal + 1) - self._treeBelow(root[i + step], lowVal)
+                if c < k:
+                    k -= c
+                    i += step
+            step >>= 1
+        return i if i <= r else -1
+
+    # O(logN * logU) -- index of the first i in [l, r] with lowVal <= a[i] <= highVal, or -1; needs 0 <= l <= r < n,
+    # else IndexError
+    def leftmostInValRange(self, l, r, lowVal, highVal):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"leftmostInValRange: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self.kthInValRange(l, r, 1, lowVal, highVal)
+
+    # O(logN * logU) -- index of the last i in [l, r] with lowVal <= a[i] <= highVal, or -1; needs 0 <= l <= r < n, else
+    # IndexError
+    def rightmostInValRange(self, l, r, lowVal, highVal):
+        if not 0 <= l <= r < self.n:
+            raise IndexError(f"rightmostInValRange: needs 0 <= l <= r < n, got l = {l}, r = {r}, n = {self.n}")
+        return self.kthInValRange(l, r, self.countInValRange(l, r, lowVal, highVal), lowVal, highVal)
+
     # ---- internals ----
 
     # a[i] = v gains d copies in every BIT node covering i
@@ -254,6 +288,23 @@ class DynamicOrderStats:
         return self._belowIn(*self._sides(l, r), x)[0]
 
     # ---- internals: walks over the value trees in pos (added) and neg (subtracted) ----
+
+    # # of values < x in one value tree
+    def _treeBelow(self, t, x):
+        L, R, C = self.L, self.R, self.C
+        if x <= self.vlo:
+            return 0
+        if x > self.vhi:
+            return C[t]
+        nl, nh, cnt = self.vlo, self.vhi, 0
+        while t and nl != nh:
+            mid = (nl + nh) >> 1
+            if x <= mid:
+                t, nh = L[t], mid
+            else:
+                cnt += C[L[t]]
+                t, nl = R[t], mid + 1
+        return cnt
 
     def _newNode(self):
         self.L.append(0), self.R.append(0), self.C.append(0)
@@ -464,6 +515,14 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeChmin", node)
         self.seg.pointChmin(self.pos[node], x)
+
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n * log U) -- min node value on the path a..b
     def nodePathMin(self, a, b):

@@ -21,8 +21,8 @@ const TAGS = ["operations", "data-structure-type", "complexities", "memory"];
 const TYPES = [
   "heavy-light", "heavy-light-lca-table",
   // a value template is named for the range structure it keeps the values in (the range picker's types)
-  "prefix-sum", "difference-array", "positions", "interval-map", "sparse-table", "BIT", "seg-tree", "lazy-seg-tree", "beats",
-  "merge-sort-tree", "wavelet", "persistent", "bit-of-trees", "bit-of-tries", "seg-of-trees", "position-trees", "sqrt",
+  "prefix-sum", "convex-hull", "difference-array", "positions", "interval-map", "sparse-table", "BIT", "seg-tree",
+  "lazy-seg-tree", "beats", "kinetic-seg-tree", "hull-bridge-tree", "merge-sort-tree", "hull-tree", "wavelet", "persistent", "bit-of-trees", "bit-of-tries", "seg-of-trees", "position-trees", "sqrt",
   "sqrt-tries",
   // structures of the tree templates' own (no range template inside)
   "euler-fenwick", "persistent-paths", "bitset-seg-tree", "run-seg-tree", "root-prefix",

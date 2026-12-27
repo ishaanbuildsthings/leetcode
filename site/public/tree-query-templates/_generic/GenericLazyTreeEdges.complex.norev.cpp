@@ -162,6 +162,14 @@ struct EdgeSeg {
         return t[k];
     }
 
+    // every item, in order (hands every waiting tag down first)
+    LEETCODE_NO_SANITIZE vector<EdgeData> getAll() {
+        for (int k = 1; k < cap; k++) push(k);
+        vector<EdgeData> res(n);
+        for (int i = 0; i < n; i++) res[i] = t[cap + i];
+        return res;
+    }
+
     // item i becomes data
     LEETCODE_NO_SANITIZE void set(int i, const EdgeData& data) {
         int k = cap + i;
@@ -359,6 +367,16 @@ struct Tree {
         int v = edgeAt("edgeUpdate", a, b);
         int p = pos[v] - 1;
         edgeSeg.update(p, p, tag);
+    }
+
+    // O(n) -- every edge as (parent, child, data), sorted by child
+    LEETCODE_NO_SANITIZE vector<tuple<int, int, EdgeData>> edgeGetAll() {
+        vector<EdgeData> a = edgeSeg.getAll();
+        vector<tuple<int, int, EdgeData>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v] - 1]);
+        return res;
     }
 
     // O(log^2 n) -- the data of the edges on the path a..b; throws out_of_range when a == b (no edges)

@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-add-arith-mod-fenwick-node/template.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeGet nodePathAddArithSeqMod nodePathAddMod nodeSubtreeAddMod nodeSubtreeSumMod parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeGet nodeGetAll nodePathAddArithSeqMod nodePathAddMod nodeSubtreeAddMod nodeSubtreeSumMod parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: euler-fenwick
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -16,6 +16,7 @@
 //   nodeAdd: log(N)
 //   nodeAssign: log(N)
 //   nodeGet: log(N)
+//   nodeGetAll: N*log(N)
 //   nodePathAddArithSeqMod: log(N)
 //   nodePathAddMod: log(N)
 //   nodeSubtreeAddMod: log(N)
@@ -286,6 +287,14 @@ struct Tree {
     LEETCODE_NO_SANITIZE T nodeGet(int node) {
         if (node < lo || node > hi) bad("nodeGet");
         return (T)(long long)valueOf(node);
+    }
+
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE vector<T> nodeGetAll() {
+        vector<T> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = (T)(long long)valueOf(v);
+        return res;
     }
 
     // O(log n) -- val(node) = x % MOD

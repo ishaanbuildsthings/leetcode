@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-run-node/template.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathAdd nodePathAssign nodePathLongestEqualRun nodeSubtreeAdd nodeSubtreeAssign parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathAdd nodePathAssign nodePathLongestEqualRun nodeSubtreeAdd nodeSubtreeAssign parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: run-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -18,6 +18,7 @@
 //   nodeChmax: log(N)
 //   nodeChmin: log(N)
 //   nodeGet: log(N)
+//   nodeGetAll: N*log(N)
 //   nodePathAdd: log^2(N)
 //   nodePathAssign: log^2(N)
 //   nodePathLongestEqualRun: log^2(N)
@@ -351,6 +352,14 @@ struct Tree {
         if (node < lo || node > hi) bad("nodeGet");
         int p = pos[node];
         return valueAt(p);
+    }
+
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE vector<T> nodeGetAll() {
+        vector<T> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = valueAt(pos[v]);
+        return res;
     }
 
     // O(log n) -- val(node) = x

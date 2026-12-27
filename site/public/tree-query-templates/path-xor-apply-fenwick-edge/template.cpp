@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-xor-apply-fenwick-edge/template.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathXORApply edgeSubtreeXOR edgeSubtreeXORApply isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathXORApply edgeSubtreeXOR edgeSubtreeXORApply isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: euler-fenwick
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -10,6 +10,7 @@
 //   edgeChmax: log(N)
 //   edgeChmin: log(N)
 //   edgeGet: log(N)
+//   edgeGetAll: N*log(N)
 //   edgePathXORApply: log(N)
 //   edgeSubtreeXOR: log(N)
 //   edgeSubtreeXORApply: log(N)
@@ -267,6 +268,15 @@ struct Tree {
     LEETCODE_NO_SANITIZE T edgeGet(int a, int b) {
         int v = edgeAt("edgeGet", a, b);
         return (T)(long long)valueOf(v);
+    }
+
+    // O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE vector<tuple<int, int, T>> edgeGetAll() {
+        vector<tuple<int, int, T>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, (T)(long long)valueOf(v));
+        return res;
     }
 
     // O(log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order

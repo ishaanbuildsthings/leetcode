@@ -520,6 +520,10 @@ def make(edge):
     p, c = here("Get")
     add_op("Get", [], [], "T", "1", f"{val_word}({at}){either}", p + f"        return self.val[{v}]\n",
            c + f"        return val[{v}];\n", hot=True)
+    full, py_text, cpp_text = G.get_all_methods(t, edge, 'self.val[v]', 'val[v]', 'N')  # every value at once
+    costs[full] = 'N'
+    py_ops.append(py_text)
+    cpp_ops.append(cpp_text)
     p, c = here("Assign")
     add_op("Assign", [x], ["T"], "void", COST, f"{val_word}({at}) = {x}{inside}{either}", p + f"        self._set({v}, {x})\n",
            c + f"        setValue({v}, {x});\n")

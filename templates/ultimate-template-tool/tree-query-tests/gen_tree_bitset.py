@@ -354,6 +354,10 @@ def make(edge):
     p, c = here("Get")
     add_op("Get", [], [], "T", "log(N)", f"{val_word}({at}){either}", p + "        return self.values[self._bitAt(p)]\n",
            c + "        return values[bitAt(p)];\n", const=True)
+    full, py_text, cpp_text = G.get_all_methods(t, edge, 'self.values[self._bitAt(self.pos[v])]', 'values[bitAt(pos[v])]', 'N*log(N)')  # every value at once
+    costs[full] = 'N*log(N)'
+    py_ops.append(py_text)
+    cpp_ops.append(cpp_text)
     p, c = here("Assign")
     add_op("Assign", [x], ["T"], "void", upd, f"{val_word}({at}) = {x}{either}", p + f"        self._assign(p, p, {x})\n",
            c + f"        assignRange(p, p, {x});\n", mark=False)

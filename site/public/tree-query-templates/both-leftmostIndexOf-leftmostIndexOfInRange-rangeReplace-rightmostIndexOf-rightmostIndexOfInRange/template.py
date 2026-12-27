@@ -1,11 +1,12 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth edgeNearestAncestorEqX edgePathFirstEqX edgePathLastEqX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeGetAll edgeNearestAncestorEqX edgePathFirstEqX edgePathLastEqX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeGetAll nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: position-trees
 # @complexities:
 #   countAtDepthInSubtree: log(N)
 #   depth: 1
+#   edgeGetAll: N*log(N)
 #   edgeNearestAncestorEqX: log^2(N)
 #   edgePathFirstEqX: log^2(N)
 #   edgePathLastEqX: log^2(N)
@@ -17,6 +18,7 @@
 #   lcaRootedAt: log(N)
 #   median: log(N)
 #   nextNodeOnPath: log(N)
+#   nodeGetAll: N*log(N)
 #   nodeNearestAncestorEqX: log^2(N)
 #   nodePathFirstEqX: log^2(N)
 #   nodePathLastEqX: log^2(N)
@@ -362,6 +364,15 @@ class Tree:
         self.nodeSeg = PositionTrees([vals[v] for v in order])  # the node values, in position order
         self.edgeSeg = PositionTrees(arr)  # each edge's weight, at its lower end's position
 
+    # O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    # 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(log^2 n) -- nearest ancestor of node (node included) with val = x (-1 if none)
     def nodeNearestAncestorEqX(self, node, x):
         if not self.lo <= node <= self.hi:
@@ -416,6 +427,11 @@ class Tree:
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
             self._bad("nodePathLastEqX", a, b)
         return self._nodeFirstEqX(b, a, x)
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- nearest edge above node (toward the root) with weight = x, as its lower end (-1 if none)
     def edgeNearestAncestorEqX(self, node, x):

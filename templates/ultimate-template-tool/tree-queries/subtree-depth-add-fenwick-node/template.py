@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/subtree-depth-add-fenwick-node/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathSum nodeSubtreeAdd nodeSubtreeAddByDepth nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathSum nodeSubtreeAdd nodeSubtreeAddByDepth nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: euler-fenwick
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -18,6 +18,7 @@
 #   nodeChmax: log(N)
 #   nodeChmin: log(N)
 #   nodeGet: log(N)
+#   nodeGetAll: N*log(N)
 #   nodePathSum: log(N)
 #   nodeSubtreeAdd: log(N)
 #   nodeSubtreeAddByDepth: log(N)
@@ -247,6 +248,14 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeGet", node)
         return self._value(node)
+
+    # O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    # 1..n)
+    def nodeGetAll(self):
+        res = [None] * (self.hi + 1)
+        for v in range(self.lo, self.hi + 1):
+            res[v] = self._value(v)
+        return res
 
     # O(log n) -- val(node) = x
     def nodeAssign(self, node, x):

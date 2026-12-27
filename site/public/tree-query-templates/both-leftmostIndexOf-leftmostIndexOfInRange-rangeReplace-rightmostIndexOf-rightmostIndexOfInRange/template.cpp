@@ -1,11 +1,12 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/template.cpp
 // The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/leftmostIndexOf-leftmostIndexOfInRange-rangeReplace-rightmostIndexOf-rightmostIndexOfInRange/fast.cpp
-// @operations: countAtDepthInSubtree depth edgeNearestAncestorEqX edgePathFirstEqX edgePathLastEqX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeGetAll edgeNearestAncestorEqX edgePathFirstEqX edgePathLastEqX isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeGetAll nodeNearestAncestorEqX nodePathFirstEqX nodePathLastEqX parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: position-trees
 // @complexities:
 //   countAtDepthInSubtree: log(N)
 //   depth: 1
+//   edgeGetAll: N*log(N)
 //   edgeNearestAncestorEqX: log^2(N)
 //   edgePathFirstEqX: log^2(N)
 //   edgePathLastEqX: log^2(N)
@@ -17,6 +18,7 @@
 //   lcaRootedAt: log(N)
 //   median: log(N)
 //   nextNodeOnPath: log(N)
+//   nodeGetAll: N*log(N)
 //   nodeNearestAncestorEqX: log^2(N)
 //   nodePathFirstEqX: log^2(N)
 //   nodePathLastEqX: log^2(N)
@@ -424,6 +426,15 @@ struct Tree {
         return inOrder;
     }
 
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE auto nodeGetAll() {
+        auto a = nodeSeg.getAll();
+        vector<typename decltype(a)::value_type> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = a[pos[v]];
+        return res;
+    }
+
     // O(log^2 n) -- nearest ancestor of node (node included) with val = x (-1 if none)
     LEETCODE_NO_SANITIZE int nodeNearestAncestorEqX(int node, const T& x) {
         if (node < lo || node > hi) bad("nodeNearestAncestorEqX");
@@ -475,6 +486,16 @@ struct Tree {
     LEETCODE_NO_SANITIZE int nodePathLastEqX(int a, int b, const T& x) {
         if (a < lo || a > hi || b < lo || b > hi) bad("nodePathLastEqX");
         return nodeFirstEqX(b, a, x);
+    }
+
+    // O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE auto edgeGetAll() {
+        auto a = edgeSeg.getAll();
+        vector<tuple<int, int, typename decltype(a)::value_type>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, a[pos[v]]);
+        return res;
     }
 
     // O(log^2 n) -- nearest edge above node (toward the root) with weight = x, as its lower end (-1 if none)

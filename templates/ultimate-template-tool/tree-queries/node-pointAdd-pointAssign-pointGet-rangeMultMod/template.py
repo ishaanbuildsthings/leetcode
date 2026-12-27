@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-pointAdd-pointAssign-pointGet-rangeMultMod/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/pointAdd-pointAssign-pointGet-rangeMultMod/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeGet nodePathMultMod nodeSubtreeMultMod parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeGet nodeGetAll nodePathMultMod nodeSubtreeMultMod parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -17,6 +17,7 @@
 #   nodeAdd: log(N)
 #   nodeAssign: log(N)
 #   nodeGet: log(N)
+#   nodeGetAll: N
 #   nodePathMultMod: log^2(N)
 #   nodeSubtreeMultMod: log(N)
 #   parent: 1
@@ -265,6 +266,14 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeAdd", node)
         self.seg.pointAdd(self.pos[node], x)
+
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n) -- val = (val * m) % MOD for every node on the path a..b
     def nodePathMultMod(self, a, b, m):

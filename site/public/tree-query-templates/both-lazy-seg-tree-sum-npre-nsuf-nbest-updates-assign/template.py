@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-lazy-seg-tree-sum-npre-nsuf-nbest-updates-assign/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/lazy-seg-tree-sum-npre-nsuf-nbest-updates-assign/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathAssign edgePathFirstPrefixSumLtX edgePathFirstPrefixSumLteX edgePathLastSuffixSumLtX edgePathLastSuffixSumLteX edgePathMinPrefixSum edgePathMinSubarraySum edgePathMinSuffixSum edgePathSum edgeSubtreeAssign edgeSubtreeSum isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathAssign nodePathFirstPrefixSumLtX nodePathFirstPrefixSumLteX nodePathLastSuffixSumLtX nodePathLastSuffixSumLteX nodePathMinPrefixSum nodePathMinSubarraySum nodePathMinSuffixSum nodePathSum nodeSubtreeAssign nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathAssign edgePathFirstPrefixSumLtX edgePathFirstPrefixSumLteX edgePathLastSuffixSumLtX edgePathLastSuffixSumLteX edgePathMinPrefixSum edgePathMinSubarraySum edgePathMinSuffixSum edgePathSum edgeSubtreeAssign edgeSubtreeSum isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathAssign nodePathFirstPrefixSumLtX nodePathFirstPrefixSumLteX nodePathLastSuffixSumLtX nodePathLastSuffixSumLteX nodePathMinPrefixSum nodePathMinSubarraySum nodePathMinSuffixSum nodePathSum nodeSubtreeAssign nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: lazy-seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -11,6 +11,7 @@
 #   edgeChmax: log(N)
 #   edgeChmin: log(N)
 #   edgeGet: log(N)
+#   edgeGetAll: N
 #   edgePathAssign: log^2(N)
 #   edgePathFirstPrefixSumLtX: log^2(N)
 #   edgePathFirstPrefixSumLteX: log^2(N)
@@ -35,6 +36,7 @@
 #   nodeChmax: log(N)
 #   nodeChmin: log(N)
 #   nodeGet: log(N)
+#   nodeGetAll: N
 #   nodePathAssign: log^2(N)
 #   nodePathFirstPrefixSumLtX: log^2(N)
 #   nodePathFirstPrefixSumLteX: log^2(N)
@@ -551,6 +553,14 @@ class Tree:
             self._bad("nodeChmin", node)
         self.nodeSeg.pointChmin(self.pos[node], x)
 
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(log^2 n) -- val = x for every node on the path a..b
     def nodePathAssign(self, a, b, x):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
@@ -825,6 +835,11 @@ class Tree:
     # O(log n) -- weight(a - b) = min(weight, w); a and b are the edge's two ends, in either order
     def edgeChmin(self, a, b, w):
         self.edgeSeg.pointChmin(self._edge("edgeChmin", a, b), w)
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log^2 n) -- weight = w for every edge on the path a..b
     def edgePathAssign(self, a, b, w):

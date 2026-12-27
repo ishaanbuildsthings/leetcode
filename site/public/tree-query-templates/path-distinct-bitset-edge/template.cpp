@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-distinct-bitset-edge/template.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathAllDistinct edgePathAssign edgePathCountDistinct edgeSubtreeAllDistinct edgeSubtreeAssign edgeSubtreeCountDistinct isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathAllDistinct edgePathAssign edgePathCountDistinct edgeSubtreeAllDistinct edgeSubtreeAssign edgeSubtreeCountDistinct isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: bitset-seg-tree
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -10,6 +10,7 @@
 //   edgeChmax: log(N)*D/64 amortized
 //   edgeChmin: log(N)*D/64 amortized
 //   edgeGet: log(N)
+//   edgeGetAll: N*log(N)
 //   edgePathAllDistinct: log^2(N)*D/64
 //   edgePathAssign: log^2(N)*D/64 amortized
 //   edgePathCountDistinct: log^2(N)*D/64
@@ -368,6 +369,15 @@ struct Tree {
     LEETCODE_NO_SANITIZE T edgeGet(int a, int b) const {
         int p = pos[edgeAt("edgeGet", a, b)];
         return values[bitAt(p)];
+    }
+
+    // O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE vector<tuple<int, int, T>> edgeGetAll() {
+        vector<tuple<int, int, T>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, values[bitAt(pos[v])]);
+        return res;
     }
 
     // O(log n * D/64) -- weight(a - b) = w; a and b are the edge's two ends, in either order

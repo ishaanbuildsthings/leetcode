@@ -194,6 +194,10 @@ def make(edge):
     p, c = here("Get")
     add_op("Get", [], [], "T", f"{val_word}({at}){either}", p + f"        return self._value({v})\n",
            c + f"        return (T)(long long)valueOf({v});\n")
+    full, py_text, cpp_text = G.get_all_methods(t, edge, 'self._value(v)', '(T)(long long)valueOf(v)', 'N*log(N)')  # every value at once
+    costs[full] = 'N*log(N)'
+    py_ops.append(py_text)
+    cpp_ops.append(cpp_text)
     p, c = here("Assign")
     add_op("Assign", [x], ["T"], "void", f"{val_word}({at}) = {x}{either}",
            p + f"        self._bump({v}, {x} ^ self._value({v}))\n", c + f"        bump({v}, bitsOf({x}) ^ valueOf({v}));\n")

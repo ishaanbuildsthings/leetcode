@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-add-arith-mod-fenwick-edge/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeGet edgePathAddArithSeqMod edgePathAddMod edgeSubtreeAddMod edgeSubtreeSumMod isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeGet edgeGetAll edgePathAddArithSeqMod edgePathAddMod edgeSubtreeAddMod edgeSubtreeSumMod isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: euler-fenwick
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -8,6 +8,7 @@
 #   edgeAdd: log(N)
 #   edgeAssign: log(N)
 #   edgeGet: log(N)
+#   edgeGetAll: N*log(N)
 #   edgePathAddArithSeqMod: log(N)
 #   edgePathAddMod: log(N)
 #   edgeSubtreeAddMod: log(N)
@@ -254,6 +255,11 @@ class Tree:
     def edgeGet(self, a, b):
         v = self._edge("edgeGet", a, b)
         return self._value(v)
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        par = self.par
+        return [(par[v], v, self._value(v)) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log n) -- weight(a - b) = w % MOD; a and b are the edge's two ends, in either order
     def edgeAssign(self, a, b, w):

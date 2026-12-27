@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-rank-updates-edge/template.py
-# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathCountGtX edgePathCountGteX edgePathCountInValRange edgePathCountLtX edgePathCountLteX edgePathCountOccurrences edgePathKthLargest edgePathKthSmallest edgePathLargestLtX edgePathLargestLteX edgePathMax edgePathMin edgePathSmallestGtX edgePathSmallestGteX edgePathSum edgePathSumAbsDiffToMedian edgePathSumAbsDiffToX edgePathSumGtX edgePathSumGteX edgePathSumInValRange edgePathSumKthLargestRange edgePathSumKthSmallestRange edgePathSumLargestK edgePathSumLtX edgePathSumLteX edgePathSumSmallestK isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathCountGtX edgePathCountGteX edgePathCountInValRange edgePathCountLtX edgePathCountLteX edgePathCountOccurrences edgePathKthLargest edgePathKthSmallest edgePathLargestLtX edgePathLargestLteX edgePathMax edgePathMin edgePathSmallestGtX edgePathSmallestGteX edgePathSum edgePathSumAbsDiffToMedian edgePathSumAbsDiffToX edgePathSumGtX edgePathSumGteX edgePathSumInValRange edgePathSumKthLargestRange edgePathSumKthSmallestRange edgePathSumLargestK edgePathSumLtX edgePathSumLteX edgePathSumSmallestK isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: persistent-paths
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -10,6 +10,7 @@
 #   edgeChmax: log(N)*log(U)
 #   edgeChmin: log(N)*log(U)
 #   edgeGet: 1
+#   edgeGetAll: N
 #   edgePathCountGtX: log(N)*log(U)
 #   edgePathCountGteX: log(N)*log(U)
 #   edgePathCountInValRange: log(N)*log(U)
@@ -399,6 +400,11 @@ class Tree:
     def edgeGet(self, a, b):
         v = self._edge("edgeGet", a, b)
         return self.val[v]
+
+    # O(n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        par = self.par
+        return [(par[v], v, self.val[v]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(log n * log U) -- weight(a - b) = w; the new value must lie in [valLo, valHi]; a and b are the edge's two ends,
     # in either order

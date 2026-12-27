@@ -1,13 +1,14 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/both-countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeAssign-rangeReplace-rangeSum-rightmostIndexOf-rightmostIndexOfInRange/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/countOccurrences-leftmostIndexOf-leftmostIndexOfInRange-pointAssign-pointGet-rangeAssign-rangeReplace-rangeSum-rightmostIndexOf-rightmostIndexOfInRange/template.py
-# @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeNearestAncestorEqX edgePathAssign edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgePathSum edgeSubtreeAssign edgeSubtreeCountOccurrences edgeSubtreeSum isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeNearestAncestorEqX nodePathAssign nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodePathSum nodeSubtreeAssign nodeSubtreeCountOccurrences nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth edgeAssign edgeGet edgeGetAll edgeNearestAncestorEqX edgePathAssign edgePathCountOccurrences edgePathFirstEqX edgePathLastEqX edgePathSum edgeSubtreeAssign edgeSubtreeCountOccurrences edgeSubtreeSum isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAssign nodeGet nodeGetAll nodeNearestAncestorEqX nodePathAssign nodePathCountOccurrences nodePathFirstEqX nodePathLastEqX nodePathSum nodeSubtreeAssign nodeSubtreeCountOccurrences nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: lazy-seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
 #   depth: 1
 #   edgeAssign: U*log(N)
 #   edgeGet: log(N)
+#   edgeGetAll: N*log(N)
 #   edgeNearestAncestorEqX: U*log^2(N)
 #   edgePathAssign: U*log^2(N)
 #   edgePathCountOccurrences: U*log^2(N)
@@ -27,6 +28,7 @@
 #   nextNodeOnPath: log(N)
 #   nodeAssign: U*log(N)
 #   nodeGet: log(N)
+#   nodeGetAll: N*log(N)
 #   nodeNearestAncestorEqX: U*log^2(N)
 #   nodePathAssign: U*log^2(N)
 #   nodePathCountOccurrences: U*log^2(N)
@@ -453,6 +455,15 @@ class Tree:
             self._bad("nodeAssign", node)
         self.nodeSeg.pointAssign(self.pos[node], x)
 
+    # O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    # 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
+
     # O(U * log^2 n) -- val = x for every node on the path a..b
     def nodePathAssign(self, a, b, x):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
@@ -593,6 +604,11 @@ class Tree:
     # O(U * log n) -- weight(a - b) = w; a and b are the edge's two ends, in either order
     def edgeAssign(self, a, b, w):
         self.edgeSeg.pointAssign(self._edge("edgeAssign", a, b), w)
+
+    # O(n * log n) -- every edge as (parent, child, weight), sorted by child
+    def edgeGetAll(self):
+        a, par, pos = self.edgeSeg.getAll(), self.par, self.pos
+        return [(par[v], v, a[pos[v]]) for v in range(self.lo, self.hi + 1) if par[v] >= 0]
 
     # O(U * log^2 n) -- weight = w for every edge on the path a..b
     def edgePathAssign(self, a, b, w):

@@ -8,7 +8,7 @@
 //   depth: 1
 //   edgeGet: log(N)
 //   edgeGetAll: N
-//   edgePathAdd: log^2(N) amortized †*log(N)
+//   edgePathAdd: log^3(N) amortized †
 //   edgePathSum: log^2(N)
 //   edgeSubtreeAdd: log^2(N) amortized †
 //   edgeSubtreeSum: log(N)
@@ -30,6 +30,7 @@
 //   unweightedDistBetweenPaths: log(N)
 //   unweightedDistToPath: log(N)
 //   build: N
+//   note: from the range structure inside: † only while your adds keep one sign (all >= 0, or all <= 0; the tree starts set up for >= 0); each switch of sign rebuilds the whole tree, O(N), so signs that switch often make every add O(N) (use the hull bridge template then). The log^2(N) amortized bound is proven: a range add tilts the prefix sums with slopes rising left to right, so a node's winner only moves one way under adds that cover it, and an add on part of the array can undo that only in the O(log N) nodes it cuts. With only addAll it is O(N log N) in total over the whole run
 // @memory:
 //   layout: 4n-recursive
 //   node: mxI[4*N] mxV[4*N] mxM[4*N]
@@ -443,7 +444,7 @@ struct Tree {
         return res;
     }
 
-    // O(log^2(N) amortized † * log n) -- weight += w for every edge on the path a..b
+    // O(log^3 n) -- weight += w for every edge on the path a..b
     LEETCODE_NO_SANITIZE void edgePathAdd(int a, int b, T w) {
         if (a < lo || a > hi || b < lo || b > hi) bad("edgePathAdd");
         while (head[a] != head[b]) {
@@ -485,7 +486,7 @@ struct Tree {
         return res;
     }
 
-    // O(log^2(N) amortized †) -- weight += w for every edge in node's subtree
+    // O(log^2 n) -- weight += w for every edge in node's subtree
     LEETCODE_NO_SANITIZE void edgeSubtreeAdd(int node, T w) {
         if (node < lo || node > hi) bad("edgeSubtreeAdd");
         int l = pos[node] + 1, r = pos[node] + sz[node] - 1;  // (l > r for a leaf: no edges below it)

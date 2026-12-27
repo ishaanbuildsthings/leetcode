@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-rank-updates-edge/template.cpp
-// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgePathCountGtX edgePathCountGteX edgePathCountInValRange edgePathCountLtX edgePathCountLteX edgePathCountOccurrences edgePathKthLargest edgePathKthSmallest edgePathLargestLtX edgePathLargestLteX edgePathMax edgePathMin edgePathSmallestGtX edgePathSmallestGteX edgePathSum edgePathSumAbsDiffToMedian edgePathSumAbsDiffToX edgePathSumGtX edgePathSumGteX edgePathSumInValRange edgePathSumKthLargestRange edgePathSumKthSmallestRange edgePathSumLargestK edgePathSumLtX edgePathSumLteX edgePathSumSmallestK isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth edgeAdd edgeAssign edgeChmax edgeChmin edgeGet edgeGetAll edgePathCountGtX edgePathCountGteX edgePathCountInValRange edgePathCountLtX edgePathCountLteX edgePathCountOccurrences edgePathKthLargest edgePathKthSmallest edgePathLargestLtX edgePathLargestLteX edgePathMax edgePathMin edgePathSmallestGtX edgePathSmallestGteX edgePathSum edgePathSumAbsDiffToMedian edgePathSumAbsDiffToX edgePathSumGtX edgePathSumGteX edgePathSumInValRange edgePathSumKthLargestRange edgePathSumKthSmallestRange edgePathSumLargestK edgePathSumLtX edgePathSumLteX edgePathSumSmallestK isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: persistent-paths
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -10,6 +10,7 @@
 //   edgeChmax: log(N)*log(U)
 //   edgeChmin: log(N)*log(U)
 //   edgeGet: 1
+//   edgeGetAll: N
 //   edgePathCountGtX: log(N)*log(U)
 //   edgePathCountGteX: log(N)*log(U)
 //   edgePathCountInValRange: log(N)*log(U)
@@ -451,6 +452,15 @@ struct Tree {
     LEETCODE_NO_SANITIZE T edgeGet(int a, int b) const {
         int v = edgeAt("edgeGet", a, b);
         return val[v];
+    }
+
+    // O(n) -- every edge as (parent, child, weight), sorted by child
+    LEETCODE_NO_SANITIZE vector<tuple<int, int, T>> edgeGetAll() {
+        vector<tuple<int, int, T>> res;
+        res.reserve(hi - lo);
+        for (int v = lo; v <= hi; v++)
+            if (par[v] >= 0) res.emplace_back(par[v], v, val[v]);
+        return res;
     }
 
     // O(log n * log U) -- weight(a - b) = w; the new value must lie in [valLo, valHi]; a and b are the edge's two ends,

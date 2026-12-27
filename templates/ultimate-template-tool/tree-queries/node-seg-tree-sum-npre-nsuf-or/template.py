@@ -1,7 +1,7 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/node-seg-tree-sum-npre-nsuf-or/template.py
 # The range structure inside is https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/range-queries/seg-tree-sum-npre-nsuf-or/template.py
-# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathFirstPrefixSumLtX nodePathFirstPrefixSumLteX nodePathLastSuffixSumLtX nodePathLastSuffixSumLteX nodePathMinPrefixSum nodePathMinSuffixSum nodePathOR nodePathSum nodeSubtreeOR nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+# @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathFirstPrefixSumLtX nodePathFirstPrefixSumLteX nodePathLastSuffixSumLtX nodePathLastSuffixSumLteX nodePathMinPrefixSum nodePathMinSuffixSum nodePathOR nodePathSum nodeSubtreeOR nodeSubtreeSum parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 # @data-structure-type: seg-tree
 # @complexities:
 #   countAtDepthInSubtree: log(N)
@@ -19,6 +19,7 @@
 #   nodeChmax: log(N)
 #   nodeChmin: log(N)
 #   nodeGet: log(N)
+#   nodeGetAll: N
 #   nodePathFirstPrefixSumLtX: log^2(N)
 #   nodePathFirstPrefixSumLteX: log^2(N)
 #   nodePathLastSuffixSumLtX: log^2(N)
@@ -450,6 +451,14 @@ class Tree:
         if not self.lo <= node <= self.hi:
             self._bad("nodeChmin", node)
         self.seg.pointChmin(self.pos[node], x)
+
+    # O(n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.seg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n) -- sum of the node values on the path a..b
     def nodePathSum(self, a, b):

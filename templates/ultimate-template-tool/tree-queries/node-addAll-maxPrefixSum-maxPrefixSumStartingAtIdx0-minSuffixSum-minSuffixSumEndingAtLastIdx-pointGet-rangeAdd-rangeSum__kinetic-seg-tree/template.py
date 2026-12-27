@@ -16,7 +16,7 @@
 #   nextNodeOnPath: log(N)
 #   nodeGet: log(N)
 #   nodeGetAll: N
-#   nodePathAdd: log^2(N) amortized †*log(N)
+#   nodePathAdd: log^3(N) amortized †
 #   nodePathSum: log^2(N)
 #   nodeSubtreeAdd: log^2(N) amortized †
 #   nodeSubtreeSum: log(N)
@@ -30,6 +30,7 @@
 #   unweightedDistBetweenPaths: log(N)
 #   unweightedDistToPath: log(N)
 #   build: N
+#   note: from the range structure inside: † only while your adds keep one sign (all >= 0, or all <= 0; the tree starts set up for >= 0); each switch of sign rebuilds the whole tree, O(N), so signs that switch often make every add O(N) (use the hull bridge template then). The log^2(N) amortized bound is proven: a range add tilts the prefix sums with slopes rising left to right, so a node's winner only moves one way under adds that cover it, and an add on part of the array can undo that only in the O(log N) nodes it cuts. With only addAll it is O(N log N) in total over the whole run
 # @memory:
 #   layout: 4n-recursive
 #   node: mxI[4*N] mxV[4*N] mxM[4*N]
@@ -405,7 +406,7 @@ class Tree:
             res[0] = None  # no node 0
         return res
 
-    # O(log^2(N) amortized † * log n) -- val += x for every node on the path a..b
+    # O(log^3 n) -- val += x for every node on the path a..b
     def nodePathAdd(self, a, b, x):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
             self._bad("nodePathAdd", a, b)
@@ -435,7 +436,7 @@ class Tree:
         res += query(l, r)
         return res
 
-    # O(log^2(N) amortized †) -- val += x for every node in node's subtree
+    # O(log^2 n) -- val += x for every node in node's subtree
     def nodeSubtreeAdd(self, node, x):
         if not self.lo <= node <= self.hi:
             self._bad("nodeSubtreeAdd", node)

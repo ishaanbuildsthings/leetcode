@@ -1,6 +1,6 @@
 // Template by https://github.com/ishaanbuildsthings
 // https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/tree-queries/path-hash-fenwick-node/template.cpp
-// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodePathHash nodePathHashReversed nodePathIsPalindrome nodePathSum nodePathsEqual nodeSubtreeAdd parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
+// @operations: countAtDepthInSubtree depth isAncestor isOnPath kthAncestor kthNodeOnPath lca lcaRootedAt median nextNodeOnPath nodeAdd nodeAssign nodeChmax nodeChmin nodeGet nodeGetAll nodePathHash nodePathHashReversed nodePathIsPalindrome nodePathSum nodePathsEqual nodeSubtreeAdd parent parentRootedAt pathIntersection pathNodes subtreeSize subtreeSizeRootedAt unweightedDist unweightedDistBetweenPaths unweightedDistToPath
 // @data-structure-type: euler-fenwick
 // @complexities:
 //   countAtDepthInSubtree: log(N)
@@ -18,6 +18,7 @@
 //   nodeChmax: log(N)
 //   nodeChmin: log(N)
 //   nodeGet: log(N)
+//   nodeGetAll: N*log(N)
 //   nodePathHash: log(N)
 //   nodePathHashReversed: log(N)
 //   nodePathIsPalindrome: log(N)
@@ -343,6 +344,14 @@ struct Tree {
         if (node < lo || node > hi) bad("nodeGet");
         int v = node;
         return valueOf(v);
+    }
+
+    // O(n * log n) -- every node's value, shaped like vals: res[node] is node's value (res[0] unused when nodes are
+    // 1..n)
+    LEETCODE_NO_SANITIZE vector<T> nodeGetAll() {
+        vector<T> res(hi + 1);
+        for (int v = lo; v <= hi; v++) res[v] = valueOf(v);
+        return res;
     }
 
     // O(log n) -- val(node) = x

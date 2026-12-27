@@ -227,14 +227,23 @@ struct LazyDynamicSeg {
     //     for (auto& [l, r, node] : seg.getAllPieces()) ...
     LEETCODE_NO_SANITIZE vector<tuple<long long, long long, Node>> getAllPieces() {
         vector<tuple<long long, long long, Node>> res;
-        auto walk = [&](auto&& self, int k, long long nl, long long nr) -> void {
-            if (!k || nl == nr || !(L[k] || R[k])) return void(res.emplace_back(nl, nr, at(k, nl, nr)));
-            push(k, nl, nr);
+        // g: the tags from above that were never pushed down to k (carried, so reading makes no nodes)
+        auto walk = [&](auto&& self, int k, long long nl, long long nr, const Tag* g) -> void {
+            if (!k || nl == nr || !(L[k] || R[k])) {
+                Node node = at(k, nl, nr);
+                res.emplace_back(nl, nr, g ? apply(node, *g) : node);
+                return;
+            }
+            Tag own;
+            if (tagged[k]) {
+                own = g ? compose(lz[k], *g) : lz[k];
+                g = &own;
+            }
             long long m = mid(nl, nr);
-            self(self, L[k], nl, m);
-            self(self, R[k], m + 1, nr);
+            self(self, L[k], nl, m, g);
+            self(self, R[k], m + 1, nr, g);
         };
-        walk(walk, root, lo, hi);
+        walk(walk, root, lo, hi, nullptr);
         return res;
     }
 

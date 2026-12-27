@@ -95,6 +95,12 @@ class _LazySeg:
             self._push(k >> j)
         return self.t[k]
 
+    # every item, in order (hands every waiting tag down first)
+    def getAll(self):
+        for k in range(1, self.cap):
+            self._push(k)
+        return self.t[self.cap:self.cap + self.n]
+
     # item i becomes data
     def set(self, i, data):
         k = self.cap + i
@@ -288,6 +294,14 @@ class Tree:
             self._bad("nodeUpdate", node)
         p = self.pos[node]
         self.nodeSeg.update(p, p, tag)
+
+    # O(n) -- every node's data, shaped like vals: res[node] is node's data (res[0] unused when nodes are 1..n)
+    def nodeGetAll(self):
+        a = self.nodeSeg.getAll()
+        res = [a[p] for p in self.pos]
+        if self.lo:
+            res[0] = None  # no node 0
+        return res
 
     # O(log^2 n) -- the data of the nodes on the path a..b
     def nodePathQuery(self, a, b):

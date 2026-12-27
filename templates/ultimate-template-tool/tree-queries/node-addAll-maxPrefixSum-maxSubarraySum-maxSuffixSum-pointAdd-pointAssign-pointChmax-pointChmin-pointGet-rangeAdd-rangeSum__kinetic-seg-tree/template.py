@@ -20,7 +20,7 @@
 #   nodeChmin: log^3(N) amortized
 #   nodeGet: log(N)
 #   nodeGetAll: N
-#   nodePathAdd: log^3(N) amortized †*log(N)
+#   nodePathAdd: log^3(N)*log(N) amortized †
 #   nodePathMaxPrefixSum: log^2(N)
 #   nodePathMaxSubarraySum: log^2(N)
 #   nodePathMaxSuffixSum: log^2(N)
@@ -37,6 +37,7 @@
 #   unweightedDistBetweenPaths: log(N)
 #   unweightedDistToPath: log(N)
 #   build: N
+#   note: from the range structure inside: † only while your adds keep one sign (all >= 0, or all <= 0; the tree starts set up for >= 0; point updates don't count); each switch of sign rebuilds the whole tree, O(N), so signs that switch often make every add O(N) (use the sqrt template then). log^3(N) amortized is the proven bound for kinetic trees of best subarray sums (a longer sum only gains on a shorter one, but the best prefix, suffix and subarray of a node can trade places in more ways than a single max can); in practice it runs near log^2(N). A point update does O(log N) work itself; its amortized cost counts the overtakes it can set up for later adds
 # @memory:
 #   layout: 4n-recursive
 #   node: sm[4*N] melt[4*N] maxPreV[4*N] maxPreK[4*N] maxSufV[4*N] maxSufK[4*N] maxBestV[4*N] maxBestK[4*N]
@@ -464,7 +465,7 @@ class Tree:
             res[0] = None  # no node 0
         return res
 
-    # O(log^3(N) amortized † * log n) -- val += x for every node on the path a..b
+    # O(log^3 n * log n) -- val += x for every node on the path a..b
     def nodePathAdd(self, a, b, x):
         if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
             self._bad("nodePathAdd", a, b)
@@ -597,7 +598,7 @@ class Tree:
             self._bad("nodePathMaxSuffixSum", a, b)
         return self._maxPrefixSum(b, a)
 
-    # O(log^3(N) amortized †) -- val += x for every node in node's subtree
+    # O(log^3 n) -- val += x for every node in node's subtree
     def nodeSubtreeAdd(self, node, x):
         if not self.lo <= node <= self.hi:
             self._bad("nodeSubtreeAdd", node)
