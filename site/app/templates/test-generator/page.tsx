@@ -6,7 +6,7 @@ import { TestGenerator } from "@/components/TestGenerator";
 import { AuthProvider } from "@/contexts/AuthContext";
 
 export const metadata = {
-  title: "Test Generator — LeetGoat",
+  title: "Test Generator & Shrinker — LeetGoat",
 };
 
 export default async function TestGeneratorPage() {
@@ -31,7 +31,7 @@ export default async function TestGeneratorPage() {
         <Nav isDev={isDev} />
         <main className="mx-auto max-w-[1800px] px-6 pb-16 pt-16 font-[family-name:var(--font-dm-sans)]">
           <div className="sticky top-16 z-30 -mx-6 bg-background px-6 pt-2">
-            <h1 className="sr-only">Test generator</h1>
+            <h1 className="sr-only">Test generator &amp; shrinker</h1>
             <PickerTabs />
           </div>
           <TestGenerator />

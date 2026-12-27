@@ -1,7 +1,8 @@
 "use client";
 
-// Test generator tab: list the parts of one test (a number, a list, a string, a tree, ...) and copy a block of
-// Python or C++ that makes one random test from them. Logic: lib/test-gen.ts.
+// Test generator & shrinker tab: list the parts of one test (a number, a list, a string, a tree, ...) and copy a block
+// of Python or C++ that makes one random test from them (lib/test-gen.ts), or one that also finds a test a solution
+// fails and shrinks it (lib/test-shrinker.ts).
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
@@ -14,6 +15,7 @@ import {
   type Ingredient,
   type Kind,
 } from "@/lib/test-gen";
+import { cppShrinkFile, joinShrinkFile, pythonShrinkFile, type Judge } from "@/lib/test-shrinker";
 
 type Lang = "py" | "cpp";
 const noSubscribe = () => () => {};
@@ -21,6 +23,8 @@ const noSubscribe = () => () => {};
 export function TestGenerator() {
   const [items, setItems] = useState<Ingredient[]>(DEFAULT_INGREDIENTS);
   const [lang, setLang] = useState<Lang>("py");
+  const [shrink, setShrink] = useState(false);
+  const [judge, setJudge] = useState<Judge>("brute");
   const [seed, setSeed] = useState(0); // bump to re-roll the preview
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -40,8 +44,9 @@ export function TestGenerator() {
   const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pv = useMemo(() => (inBrowser ? preview(items) : { lines: [], errors: new Map<number, string>() }), [items, seed, inBrowser]);
-  // one block: a function that returns one random test, with a usage comment on top
-  const block = lang === "py" ? pythonProgram(items) : cppProgram(items);
+  // what gets copied: a function that returns one random test, or a whole file that finds and shrinks a failing one
+  const file = shrink ? (lang === "py" ? pythonShrinkFile : cppShrinkFile)(items, judge) : null;
+  const block = file ? joinShrinkFile(file) : (lang === "py" ? pythonProgram : cppProgram)(items);
 
   const copy = (what: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -83,23 +88,49 @@ export function TestGenerator() {
 
       {/* ---- right: code + preview ---- */}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <div className="flex overflow-hidden rounded-md border border-border text-xs">
-            {(["py", "cpp"] as const).map((l) => (
-              <button
-                key={l}
-                onClick={() => setLang(l)}
-                className={`px-2.5 py-1 ${lang === l ? "bg-[hsl(var(--primary))] text-white" : "hover:bg-muted"}`}
-              >
-                {l === "cpp" ? "C++" : "Python"}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Toggle value={lang} onChange={setLang} options={[["py", "Python"], ["cpp", "C++"]]} />
+          <Toggle
+            value={shrink ? "shrink" : "gen"}
+            onChange={(v) => setShrink(v === "shrink")}
+            options={[["gen", "generator"], ["shrink", "generator + shrinker"]]}
+          />
+          {shrink && (
+            <Toggle
+              value={judge}
+              onChange={setJudge}
+              options={[["brute", "one right answer: brute force"], ["checker", "many right answers: checker"]]}
+            />
+          )}
         </div>
+        {shrink && (
+          <p className="text-xs text-muted-foreground">
+            Copy it into its own file, fill in <span className="font-mono text-foreground">solve</span> and{" "}
+            <span className="font-mono text-foreground">{judge}</span>, and run the file. Use the problem&apos;s real limits on the
+            left: tests start tiny and grow until {judge} gets too slow. It prints the smallest test your solution gets wrong.
+          </p>
+        )}
+        {shrink && (
+          <p className="text-xs text-muted-foreground">
+            Best run from a terminal:{" "}
+            {lang === "py" ? (
+              <>
+                <span className="font-mono text-foreground">python3 fileNameHere.py</span> or{" "}
+                <span className="font-mono text-foreground">pypy3 fileNameHere.py</span>
+              </>
+            ) : (
+              <span className="font-mono text-foreground">g++ -std=c++17 -O2 fileNameHere.cpp -o shrink && ./shrink</span>
+            )}
+            . The CPH extension stops a run after 3 seconds by default; set{" "}
+            <span className="font-mono text-foreground">cph.general.timeOut</span> to 10000 (its maximum) to run it there.
+          </p>
+        )}
 
         <CodeBox
-          title="Paste this once; each call gives a new random test"
-          code={block}
+          title={file ? "A whole file" : "Paste this once; each call gives a new random test"}
+          code={file ? file.fillIn : block}
+          hidden={file?.machinery}
+          after={file?.run}
           copied={copied === "block"}
           onCopy={() => copy("block", block)}
           tall
@@ -126,18 +157,61 @@ export function TestGenerator() {
   );
 }
 
-function CodeBox({ title, code, copied, onCopy, tall }: { title: string; code: string; copied: boolean; onCopy: () => void; tall?: boolean }) {
+function Toggle<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
+  return (
+    <div className="flex overflow-hidden rounded-md border border-border text-xs">
+      {options.map(([v, label]) => (
+        <button
+          key={v}
+          onClick={() => onChange(v)}
+          aria-pressed={value === v}
+          className={`px-2.5 py-1 ${value === v ? "bg-[hsl(var(--primary))] text-white" : "hover:bg-muted"}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// hidden: code in the middle that is copied but folded away until asked for; after: code shown below it
+function CodeBox({
+  title,
+  code,
+  hidden,
+  after,
+  copied,
+  onCopy,
+  tall,
+}: {
+  title: string;
+  code: string;
+  hidden?: string;
+  after?: string;
+  copied: boolean;
+  onCopy: () => void;
+  tall?: boolean;
+}) {
   return (
     <div>
       <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
         <span>{title}</span>
         <button onClick={onCopy} className="ml-auto rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted">
-          {copied ? "copied" : "copy"}
+          {copied ? "copied" : hidden ? "copy whole file" : "copy"}
         </button>
       </div>
-      <pre className={`overflow-auto rounded-md border border-border bg-card p-3 font-mono text-xs text-foreground ${tall ? "max-h-[50vh] min-h-24" : ""}`}>
-        {code || " "}
-      </pre>
+      <div className={`overflow-auto rounded-md border border-border bg-card p-3 font-mono text-xs text-foreground ${tall ? `${hidden ? "max-h-[70vh]" : "max-h-[50vh]"} min-h-24` : ""}`}>
+        <pre>{code || " "}</pre>
+        {hidden && (
+          <details className="my-4 rounded border border-dashed border-border px-2 py-1">
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              the shrinker itself, {hidden.split("\n").length} lines you never touch (included when you copy)
+            </summary>
+            <pre className="mt-2">{hidden}</pre>
+          </details>
+        )}
+        {after && <pre>{after}</pre>}
+      </div>
     </div>
   );
 }
