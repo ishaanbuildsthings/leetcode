@@ -20,6 +20,7 @@ import {
   ordersFor,
   makeSpot,
   spotsAllowed,
+  edgeToggles,
   type Spot,
   isStrict,
   pythonProgram,
@@ -93,6 +94,7 @@ export function TestGenerator() {
             <Card
               it={it}
               where="top"
+              shrink={shrink}
               handle={<Handle {...handle} />}
               errors={pv.errors}
               ops={ops}
@@ -208,7 +210,10 @@ function OwnRules({ lang }: { lang: Lang }) {
     <div className="flex flex-col gap-1.5 rounded-md border border-red-600/40 p-2.5 text-xs text-red-600">
       <p>
         <span className="font-semibold">You can edit the generated tests.</span> Edit the test generator with your own logic if needed.
-        You can also{" "}
+        Every random choice must come from <span className="font-mono">rand</span> (like{" "}
+        <span className="font-mono">rand.number</span>, <span className="font-mono">rand.numbers</span>,{" "}
+        <span className="font-mono">rand.tree</span>), never from {py ? <span className="font-mono">random</span> : <span className="font-mono">rng</span>}, or
+        the shrinker can&apos;t shrink it. You can also{" "}
         {py ? (
           <>
             raise a <span className="font-mono">ValueError</span>
@@ -338,9 +343,44 @@ const canBeDistinct = (item?: Ingredient) =>
   !!item && (item.kind === "number" || item.kind === "string" || (item.kind === "tuple" && item.of.every((p) => p.kind === "number" || p.kind === "string")));
 
 // one field; a list shows its item inside it, a tuple its parts (both are cards too)
+// shrink mode: the edge cases this field can lean to. Folded to one line ("all on"); open it to turn some off
+function EdgeCases({ it, parent, update }: { it: Ingredient; parent?: Ingredient; update: (p: Partial<Ingredient>) => void }) {
+  const [open, setOpen] = useState(false);
+  const toggles = edgeToggles(it, parent);
+  if (!toggles.length) return null;
+  const off = (it.edgeOff ?? []).filter((id) => toggles.some((t) => t.id === id));
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
+      <button
+        onClick={() => setOpen(!open)}
+        className="text-muted-foreground hover:text-foreground"
+        title="About 1 in 4 tests, one or two fields lean to one of their edge cases. Open to turn some off for this field."
+      >
+        {open ? "▾" : "▸"} edge cases: {off.length ? `${toggles.length - off.length} of ${toggles.length} on` : "all on"}
+      </button>
+      {open &&
+        toggles.map((t) => {
+          const on = !off.includes(t.id);
+          return (
+            <button
+              key={t.id}
+              onClick={() => update({ edgeOff: on ? [...off, t.id] : off.filter((x) => x !== t.id) })}
+              className={`rounded border px-1.5 leading-5 ${on ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-white" : "border-border text-muted-foreground line-through hover:bg-muted"}`}
+              title={on ? "on: click to turn it off" : "off: click to turn it back on"}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+    </div>
+  );
+}
+
 function Card({
   it,
   where,
+  parent,
+  shrink,
   handle,
   errors,
   ops,
@@ -350,6 +390,8 @@ function Card({
 }: {
   it: Ingredient;
   where: Where;
+  parent?: Ingredient; // the list or tuple it's inside
+  shrink: boolean;
   handle?: React.ReactNode;
   errors: Map<number, string>;
   ops: Ops;
@@ -580,11 +622,12 @@ function Card({
 
       {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {shrink && <EdgeCases it={it} parent={parent} update={update} />}
 
       {it.kind === "list" && it.of[0] && (
         <div className="mt-2 border-l-2 border-border pl-3">
           <div className="mb-1 text-[11px] text-muted-foreground">each item is a</div>
-          <Card it={it.of[0]} where="item" errors={errors} ops={ops} />
+          <Card it={it.of[0]} where="item" parent={it} shrink={shrink} errors={errors} ops={ops} />
         </div>
       )}
       {where === "top" && it.kind === "list" && (it.spots.length > 0 || spotsAllowed(it)) && (
@@ -630,6 +673,8 @@ function Card({
               <Card
                 it={p}
                 where="part"
+                parent={it}
+                shrink={shrink}
                 handle={<Handle {...h} />}
                 errors={errors}
                 ops={ops}

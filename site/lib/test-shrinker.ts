@@ -27,8 +27,17 @@ const PY_RAND = `class Rand:
     #
     # Each line of gen_test that asks for numbers has its own cap: how far from the simplest
     # allowed number (the one closest to 0) it may go. That is what the search below grows.
-    def __init__(self, replay=None, caps=None, focus=None, no_leaps=()):
+    #
+    # Edge cases: in about 1 in 4 tests (edgy), one or two lines of gen_test lean to an extreme, like
+    # all values equal or a straight-line tree. What they draw is written down as usual, so replaying and
+    # shrinking work the same. rand.no_edge_cases("sorted").numbers(...) turns some off for that one call.
+    def __init__(self, replay=None, caps=None, focus=None, no_leaps=(), edgy=False):
         self.replay = replay  # the numbers to hand out, or None for new random ones
+        self.edgy = edgy
+        self.edges = {}  # (line, method) -> its edge case in this test, or None
+        self.used = []  # (file, line, edge case) for each one used in this test
+        self.same = {}  # (line, method) -> the value an "all equal" line repeats
+        self.last_key = None
         self.drawn = []
         self.caps = caps  # line -> cap
         self.focus = focus  # the line being grown, always used at its full cap
@@ -47,6 +56,31 @@ const PY_RAND = `class Rand:
             x = min(max(x, lo), hi)
         self.drawn.append(x)
         return x
+
+    # the edge case a call of gen_test gets in this test ("" or None for none). Calls from Rand's own
+    # methods (tree asking distinct for labels, say) never get one
+    def edge(self, method, choices, turned_off):
+        if not self.edgy or self.replay is not None:
+            return None
+        caller = sys._getframe(2)
+        if caller.f_locals.get("self") is self:
+            return None
+        key = self.last_key = (caller.f_lineno, method)
+        if key not in self.edges:
+            ok = [c for c in choices if c not in turned_off]
+            name = random.choice(ok) if ok and len(self.used) < 2 and random.random() < 0.6 else None
+            self.edges[key] = name
+            if name:
+                self.used.append((caller.f_code.co_filename, caller.f_lineno, name))
+        return self.edges[key]
+
+    # rand.no_edge_cases("sorted", "reversed").numbers(n, 1, 10): that call, without those edge cases
+    def no_edge_cases(self, *names):
+        rand = self
+        class Without:
+            def __getattr__(self, method):
+                return functools.partial(getattr(rand, method), no_edge_cases=names)
+        return Without()
 
     def near(self, lo, hi, is_value=False, at_least=0):
         if self.replay is not None:
@@ -70,35 +104,66 @@ const PY_RAND = `class Rand:
         return low, high
 
     # a number on its own: a length, k, a target, ...
-    def number(self, lo, hi):
+    def number(self, lo, hi, no_edge_cases=()):
+        edge = self.edge("number", ("smallest", "biggest"), no_edge_cases)
         lo, hi = self.near(lo, hi)
-        if self.focus and sys._getframe(1).f_lineno == self.focus and random.random() < 0.5:
-            lo = hi  # try the biggest one too, to see if it is too slow
+        if edge == "smallest":
+            hi = lo
+        elif edge == "biggest" or (self.focus and sys._getframe(1).f_lineno == self.focus and random.random() < 0.5):
+            lo = hi  # (the focus tries the biggest one too, to see if it is too slow)
         return self.pick(lo, hi)
 
     # a number inside a list, or a weight: big ones never make the test longer
-    def value(self, lo, hi):
-        return self.pick(*self.near(lo, hi, is_value=True))
+    def value(self, lo, hi, no_edge_cases=()):
+        edge = self.edge("value", ("lowest", "highest", "all equal"), no_edge_cases)
+        if edge == "lowest":
+            return self.pick(lo, lo)
+        if edge == "highest":
+            return self.pick(hi, hi)
+        key = self.last_key
+        low, high = self.near(lo, hi, is_value=True)
+        if edge == "all equal" and key in self.same:
+            x = min(max(self.same[key], lo), hi)
+            return self.pick(x, x)
+        x = self.pick(low, high)
+        if edge == "all equal":
+            self.same[key] = x
+        return x
 
     # count numbers from lo to hi; with sum_at_most / sum_at_least, their sum stays within those
-    def numbers(self, count, lo, hi, sum_at_most=None, sum_at_least=None):
+    def numbers(self, count, lo, hi, sum_at_most=None, sum_at_least=None, no_edge_cases=()):
+        sums = sum_at_most is not None or sum_at_least is not None
+        edge = self.edge("numbers", ("all lowest", "all highest", "all equal") + (() if sums else ("sorted", "reversed")), no_edge_cases)
         low, high = self.near(lo, hi, is_value=True)
-        if sum_at_most is None and sum_at_least is None:
+        if not sums and not edge:
             return [self.pick(low, high) for _ in range(count)]
         most = count * hi if sum_at_most is None else min(count * hi, sum_at_most)
         least = count * lo if sum_at_least is None else max(count * lo, sum_at_least)
         if least > most:
             raise ValueError(f"impossible test: {count} numbers from {lo} to {hi} can't fit the sum limits")
-        out, total = [], 0
+        start, out, total = len(self.drawn), [], 0
         for i in range(count):
             rest = count - 1 - i  # leaves room for the ones still to come: each is at least lo and at most hi
             a, b = max(lo, least - total - rest * hi), min(hi, most - total - rest * lo)
-            a = min(max(low, a), b)
-            out.append(self.pick(a, max(a, min(high, b))))
+            if edge == "all lowest" or edge == "all highest":
+                x = a if edge == "all lowest" else b
+                out.append(self.pick(x, x))
+            elif edge == "all equal" and out:
+                x = min(max(out[0], a), b)
+                out.append(self.pick(x, x))
+            else:
+                a = min(max(low, a), b)
+                out.append(self.pick(a, max(a, min(high, b))))
             total += out[-1]
+        if edge == "sorted" or edge == "reversed":
+            out.sort(reverse=edge == "reversed")
+            self.drawn[start:] = out
         return out
 
-    def string(self, length, chars):
+    def string(self, length, chars, no_edge_cases=()):
+        if self.edge("string", ("one letter",), no_edge_cases) and length > 0:
+            k = self.pick(0, len(chars) - 1)
+            return chars[k] + "".join(chars[self.pick(k, k)] for _ in range(length - 1))
         return "".join(chars[self.pick(0, len(chars) - 1)] for _ in range(length))
 
     # count new numbers from lo to hi, none of them in used (a set, which gets them) and none twice. Each is
@@ -144,17 +209,34 @@ const PY_RAND = `class Rand:
             self.drawn.append(x)
         return out
 
-    def distinct(self, count, lo, hi):
+    def distinct(self, count, lo, hi, no_edge_cases=()):
+        edge = self.edge("distinct", ("all lowest", "all highest", "sorted", "reversed"), no_edge_cases)
+        if (edge == "all lowest" or edge == "all highest") and 0 < count <= hi - lo + 1:
+            out = list(range(lo, lo + count) if edge == "all lowest" else range(hi - count + 1, hi + 1))
+            random.shuffle(out)
+            self.drawn += out
+            return out
+        start = len(self.drawn)
         lo, hi = self.near(lo, hi, is_value=True, at_least=count)
-        return self.fresh(lo, hi, count, set())
+        out = self.fresh(lo, hi, count, set())
+        if edge == "sorted" or edge == "reversed":
+            out.sort(reverse=edge == "reversed")
+            self.drawn[start:] = out
+        return out
 
-    def tree(self, num_nodes, first_node):
+    # the parent of position i in label: any earlier one, or the one just before (a line) or the first (a star)
+    def parent(self, i, edge):
+        return self.pick(i - 1, i - 1) if edge == "line" else self.pick(0, 0) if edge == "star" else self.pick(0, i - 1)
+
+    def tree(self, num_nodes, first_node, no_edge_cases=()):
+        edge = self.edge("tree", ("line", "star"), no_edge_cases)
         label = self.distinct(num_nodes, first_node, first_node + num_nodes - 1)
-        return [(label[self.pick(0, i - 1)], label[i]) for i in range(1, num_nodes)]
+        return [(label[self.parent(i, edge)], label[i]) for i in range(1, num_nodes)]
 
     # no loops or repeated edges, and following the edges as (from, to) never makes a cycle, unless directed
     # (then some edges point back). Pair number j * (j - 1) / 2 + i is nodes (i, j) with i < j
-    def graph(self, num_nodes, num_edges, first_node, connected, directed=False, loops=False, repeats=False):
+    def graph(self, num_nodes, num_edges, first_node, connected, directed=False, loops=False, repeats=False, no_edge_cases=()):
+        edge = self.edge("graph", ("line", "star") if connected else (), no_edge_cases)  # the shape of its tree part
         label = self.distinct(num_nodes, first_node, first_node + num_nodes - 1)
         # each edge is one number for a pair of positions in label: a < b (a <= b with loops)
         k = 1 if loops else 0
@@ -163,7 +245,7 @@ const PY_RAND = `class Rand:
             raise ValueError(f"impossible test: {num_nodes} nodes can't have {num_edges} edges")
         used = []
         if connected:  # a random tree first
-            used = [(i + k) * (i + k - 1) // 2 + self.pick(0, i - 1) for i in range(1, num_nodes)]
+            used = [(i + k) * (i + k - 1) // 2 + self.parent(i, edge) for i in range(1, num_nodes)]
         if repeats:
             used += [self.pick(0, pairs - 1) for _ in range(num_edges - len(used))]
         else:
@@ -365,7 +447,7 @@ const PY_SHRINK_REST = `
     def search():
         start = monotonic()
         caps, stuck, no_leaps, cut = defaultdict(lambda: 1), set(), set(), set()
-        tests, reached = 0, [0] * len(values)
+        tests, reached, edge_count = 0, [0] * len(values), defaultdict(int)
 
         # up to count random tests: a failing one, "slow" or None
         def batch(focus, count, seconds):
@@ -374,7 +456,7 @@ const PY_SHRINK_REST = `
             for _ in range(count):
                 if monotonic() - batch_start > seconds:
                     break
-                rand = Rand(None, caps, focus, no_leaps)
+                rand = Rand(None, caps, focus, no_leaps, edgy=random.random() < 0.25)
                 test = build(rand)
                 cut.update(rand.cut)
                 if test is None:
@@ -382,13 +464,17 @@ const PY_SHRINK_REST = `
                 try:
                     why = problem(rand.drawn)
                 except TooSlow:
+                    if rand.used:  # an edge case (big values, a long line) was too slow: not the sizes' fault
+                        continue
                     if not rand.leaped:
                         return "slow"
                     no_leaps.update(rand.leaped)  # may be the big values, so those stay small from now on
                     continue
                 if why:
-                    return rand.drawn, test
+                    return rand.drawn, test, rand.used
                 tests += 1
+                for _, _, name in rand.used:
+                    edge_count[name] += 1
                 for i, x in enumerate(test):
                     reached[i] = max(reached[i], len(x) if hasattr(x, "__len__") else x)
             return None
@@ -426,6 +512,8 @@ const PY_SHRINK_REST = `
         print(f"no failing test found in {tests} tests. Biggest ones tried:")
         for name, value, most in zip(input_names(), values, reached):
             print(f"  {name}: {'length ' if hasattr(value, '__len__') else ''}up to {most}")
+        if edge_count:
+            print("Edge cases among them: " + ", ".join(f"{name} x{n}" for name, n in sorted(edge_count.items(), key=lambda e: -e[1])))
         return None
 
     print(f"looking for a failing test, up to {max_seconds} seconds...", flush=True)
@@ -433,7 +521,7 @@ const PY_SHRINK_REST = `
     if found is None:
         stop_helper()
         return None
-    numbers, test = found
+    numbers, test, found_with = found
     deadline = monotonic() + max_seconds
     # keeps the edited numbers if they make a simpler test that still fails
     def keep(edited):
@@ -464,6 +552,10 @@ const PY_SHRINK_REST = `
         for i, x in enumerate(numbers):
             for y in closer_to_zero(x):
                 yield numbers[:i] + [y] + numbers[i + 1:]
+        for x in set(numbers):  # every copy of a repeated number at once, in case the test needs them equal
+            if x and numbers.count(x) > 1:
+                for y in closer_to_zero(x):
+                    yield [y if v == x else v for v in numbers]
         for i in range(len(numbers)):
             yield numbers[:i] + numbers[i + 1:]
         for removed in (1, 2) if len(numbers) <= 60 else (1,):
@@ -510,6 +602,8 @@ const PY_SHRINK_REST = `
                 break
 
     patience = 0.5
+    for file, line, name in found_with:
+        print(f"(found with an edge case: {name}, from line {line}: {linecache.getline(file, line).strip()})")
     print("FAILED. Smallest failing test found:")
     for name, value in zip(input_names(), test):
         print(f"{name} = {value!r}")
@@ -544,9 +638,8 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
       ...second,
     ].join("\n"),
     gen: [
-      `# Makes one random test. Use the problem's REAL limits: tests start tiny and grow until ${judge} is too slow.`,
-      "# Every random choice must come from rand (rand.number, rand.numbers, rand.distinct, ...), never from random.",
-      "# A test that breaks a rule you can't build in: raise ValueError, and the shrinker skips it.",
+      "# Every random choice must come from rand (rand.number, rand.value, rand.numbers, rand.distinct, rand.string,",
+      "# rand.tree, rand.graph, ...), never from random.",
       "def gen_test(rand):",
       indent(body || "pass"),
       "    # add your own randomization logic here if needed, or skip invalid cases if needed, for example:",
@@ -560,6 +653,8 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
       "import signal",
       "import sys",
       "import math",
+      "import functools",
+      "import linecache",
       "from collections import defaultdict",
       "from inspect import signature",
       "from multiprocessing import Pipe",
@@ -569,7 +664,11 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
       "",
       PY_SHRINK_TOP.replaceAll("JUDGE", judge) + PY_JUDGE[judge] + PY_SHRINK_REST.replaceAll("JUDGE", judge),
     ].join("\n")),
-    run: [banner("#", RUN), "", `find_smallest_failure(solve, ${judge}, gen_test)`].join("\n"),
+    run: [
+      banner("#", RUN),
+      "",
+      `find_smallest_failure(solve, ${judge}, gen_test)`,
+    ].join("\n"),
   };
 }
 
@@ -597,30 +696,102 @@ struct Rand {
     set<int> leaped;  // lines of list values that got their real limits in this test
     set<int> cut;  // lines where the cap mattered (cleared by the search)
 
+    // Edge cases: in about 1 in 4 tests (edgy), one or two lines of genTest lean to an extreme, like
+    // all values equal or a straight-line tree. What they draw is written down as usual, so replaying and
+    // shrinking work the same. rand.noEdgeCases({"sorted"}).numbers(...) turns some off for that one call.
+    bool edgy = false;
+    map<pair<int, string>, string> edges;  // (line, method) -> its edge case in this test, or ""
+    vector<pair<int, string>> edgeCasesUsed;  // (line, edge case) for each one used in this test
+    map<pair<int, string>, long long> same;  // (line, method) -> the value an "all equal" line repeats
+    pair<int, string> lastKey;
+    vector<string> turnedOff;  // set by noEdgeCases for the next call
+    int depth = 0;  // how many of Rand's methods are running (1: called by genTest)
+    struct Inside {
+        int& depth;
+        Inside(int& d) : depth(d) { depth++; }
+        ~Inside() { depth--; }
+    };
+
     void startRandom() {
         replaying = false;
         drawn.clear();
         chosen.clear();
         leaped.clear();
+        edges.clear();
+        edgeCasesUsed.clear();
+        same.clear();
     }
 
     void startReplay(const vector<long long>& numbers) {
         replay = numbers;
         replaying = true;
+        edgy = false;
         drawn.clear();
     }
 
+    // the edge case a call of genTest gets in this test ("" for none). Calls from Rand's own methods
+    // (tree asking distinct for labels, say) never get one
+    string edge(int line, const string& method, const vector<string>& choices) {
+        if (depth != 1) return "";
+        vector<string> off = move(turnedOff);
+        turnedOff.clear();
+        if (!edgy || replaying) return "";
+        auto key = lastKey = {line, method};
+        auto it = edges.find(key);
+        if (it == edges.end()) {
+            vector<string> ok;
+            for (auto& c : choices)
+                if (find(off.begin(), off.end(), c) == off.end()) ok.push_back(c);
+            string name = !ok.empty() && edgeCasesUsed.size() < 2 && rng() % 5 < 3 ? ok[rng() % ok.size()] : "";
+            it = edges.emplace(key, name).first;
+            if (!name.empty()) edgeCasesUsed.push_back({line, name});
+        }
+        return it->second;
+    }
+
+    // rand.noEdgeCases({"sorted", "reversed"}).numbers(n, 1, 10): that call, without those edge cases
+    struct Without {
+        Rand& rand;
+        vector<string> off;
+        long long number(long long lo, long long hi, int line = __builtin_LINE()) { return rand.turnedOff = off, rand.number(lo, hi, line); }
+        long long value(long long lo, long long hi, int line = __builtin_LINE()) { return rand.turnedOff = off, rand.value(lo, hi, line); }
+        NumberList numbers(long long count, long long lo, long long hi, long long sumAtMost = LLONG_MAX, long long sumAtLeast = LLONG_MIN, int line = __builtin_LINE()) {
+            return rand.turnedOff = off, rand.numbers(count, lo, hi, sumAtMost, sumAtLeast, line);
+        }
+        NumberList distinct(long long count, long long lo, long long hi, int line = __builtin_LINE()) { return rand.turnedOff = off, rand.distinct(count, lo, hi, line); }
+        string text(int length, const string& chars, int line = __builtin_LINE()) { return rand.turnedOff = off, rand.text(length, chars, line); }
+        vector<pair<int, int>> tree(int numNodes, int firstNode, int line = __builtin_LINE()) { return rand.turnedOff = off, rand.tree(numNodes, firstNode, line); }
+        vector<pair<int, int>> graph(int numNodes, int numEdges, int firstNode, bool connected, bool directed = false, bool loops = false, bool repeats = false, int line = __builtin_LINE()) {
+            return rand.turnedOff = off, rand.graph(numNodes, numEdges, firstNode, connected, directed, loops, repeats, line);
+        }
+    };
+    Without noEdgeCases(vector<string> off) { return {*this, off}; }
+
     // a number on its own: a length, k, a target, ... (line is filled in by the compiler)
     long long number(long long lo, long long hi, int line = __builtin_LINE()) {
+        Inside in(depth);
+        string e = edge(line, "number", {"smallest", "biggest"});
         tie(lo, hi) = near(lo, hi, line, false);
-        if (!replaying && focus && line == focus && rng() % 2) lo = hi;  // try the biggest one too, to see if it is too slow
+        if (e == "smallest") hi = lo;
+        else if (e == "biggest" || (!replaying && focus && line == focus && rng() % 2)) lo = hi;  // (the focus tries the biggest one too, to see if it is too slow)
         return pick(lo, hi);
     }
 
     // a number inside a list, or a weight: big ones never make the test longer
     long long value(long long lo, long long hi, int line = __builtin_LINE()) {
-        tie(lo, hi) = near(lo, hi, line, true);
-        return pick(lo, hi);
+        Inside in(depth);
+        string e = edge(line, "value", {"lowest", "highest", "all equal"});
+        if (e == "lowest") return pick(lo, lo);
+        if (e == "highest") return pick(hi, hi);
+        auto key = lastKey;
+        auto [low, high] = near(lo, hi, line, true);
+        if (e == "all equal" && same.count(key)) {
+            long long x = min(max(same[key], lo), hi);
+            return pick(x, x);
+        }
+        long long x = pick(low, high);
+        if (e == "all equal") same[key] = x;
+        return x;
     }
 
     pair<long long, long long> near(long long lo, long long hi, int line, bool isValue, long long atLeast = 0) {
@@ -655,9 +826,14 @@ struct Rand {
 
     // count numbers from lo to hi; with sumAtMost / sumAtLeast, their sum stays within those
     NumberList numbers(long long count, long long lo, long long hi, long long sumAtMost = LLONG_MAX, long long sumAtLeast = LLONG_MIN, int line = __builtin_LINE()) {
+        Inside in(depth);
+        bool sums = sumAtMost != LLONG_MAX || sumAtLeast != LLONG_MIN;
+        vector<string> choices = {"all lowest", "all highest", "all equal"};
+        if (!sums) choices.insert(choices.end(), {"sorted", "reversed"});
+        string e = edge(line, "numbers", choices);
         auto [low, high] = near(lo, hi, line, true);
         NumberList out;
-        if (sumAtMost == LLONG_MAX && sumAtLeast == LLONG_MIN) {
+        if (!sums && e.empty()) {
             for (long long k = 0; k < count; k++) out.push_back(pick(low, high));
             return out;
         }
@@ -665,18 +841,39 @@ struct Rand {
         if (least > most)
             throw invalid_argument("impossible test: " + to_string(count) + " numbers from " + to_string(lo) + " to " + to_string(hi) + " can't fit the sum limits");
         long long total = 0;
+        size_t start = drawn.size();
         for (long long k = 0; k < count; k++) {
             long long rest = count - 1 - k;  // leaves room for the ones still to come: each is at least lo and at most hi
             long long a = max(lo, least - total - rest * hi), b = min(hi, most - total - rest * lo);
-            a = min(max(low, a), b);
-            out.push_back(pick(a, max(a, min(high, b))));
+            if (e == "all lowest" || e == "all highest") {
+                long long x = e == "all lowest" ? a : b;
+                out.push_back(pick(x, x));
+            } else if (e == "all equal" && !out.empty()) {
+                long long x = min(max(out[0], a), b);
+                out.push_back(pick(x, x));
+            } else {
+                a = min(max(low, a), b);
+                out.push_back(pick(a, max(a, min(high, b))));
+            }
             total += out.back();
+        }
+        if (e == "sorted" || e == "reversed") {
+            sort(out.begin(), out.end());
+            if (e == "reversed") reverse(out.begin(), out.end());
+            copy(out.begin(), out.end(), drawn.begin() + start);
         }
         return out;
     }
 
-    string text(int length, const string& chars) {
+    string text(int length, const string& chars, int line = __builtin_LINE()) {
+        Inside in(depth);
         string result;
+        if (!edge(line, "text", {"one letter"}).empty() && length > 0) {
+            long long k = pick(0, (int)chars.size() - 1);
+            result += chars[k];
+            for (int i = 1; i < length; i++) result += chars[pick(k, k)];
+            return result;
+        }
         for (int i = 0; i < length; i++) result += chars[pick(0, (int)chars.size() - 1)];
         return result;
     }
@@ -728,28 +925,51 @@ struct Rand {
     }
 
     NumberList distinct(long long count, long long lo, long long hi, int line = __builtin_LINE()) {
+        Inside in(depth);
+        string e = edge(line, "distinct", {"all lowest", "all highest", "sorted", "reversed"});
+        if ((e == "all lowest" || e == "all highest") && count > 0 && count <= hi - lo + 1) {
+            NumberList out;
+            for (long long k = 0; k < count; k++) out.push_back(e == "all lowest" ? lo + k : hi - count + 1 + k);
+            shuffle(out.begin(), out.end(), rng);
+            drawn.insert(drawn.end(), out.begin(), out.end());
+            return out;
+        }
+        size_t start = drawn.size();
         tie(lo, hi) = near(lo, hi, line, true, count);
-        unordered_set<long long> used;
-        return fresh(lo, hi, count, used);
+        unordered_set<long long> taken;
+        NumberList out = fresh(lo, hi, count, taken);
+        if (e == "sorted" || e == "reversed") {
+            sort(out.begin(), out.end());
+            if (e == "reversed") reverse(out.begin(), out.end());
+            copy(out.begin(), out.end(), drawn.begin() + start);
+        }
+        return out;
     }
 
-    vector<pair<int, int>> tree(int numNodes, int firstNode) {
+    // the parent of position i in label: any earlier one, or the one just before (a line) or the first (a star)
+    long long parent(int i, const string& e) { return e == "line" ? pick(i - 1, i - 1) : e == "star" ? pick(0, 0) : pick(0, i - 1); }
+
+    vector<pair<int, int>> tree(int numNodes, int firstNode, int line = __builtin_LINE()) {
+        Inside in(depth);
+        string e = edge(line, "tree", {"line", "star"});
         auto label = distinct(numNodes, firstNode, firstNode + numNodes - 1);
-        vector<pair<int, int>> edges;
-        for (int i = 1; i < numNodes; i++) edges.push_back({label[pick(0, i - 1)], label[i]});
-        return edges;
+        vector<pair<int, int>> out;
+        for (int i = 1; i < numNodes; i++) out.push_back({label[parent(i, e)], label[i]});
+        return out;
     }
 
     // no loops or repeated edges, and following the edges as {from, to} never makes a cycle, unless directed
     // (then some edges point back). Pair number j * (j - 1) / 2 + i is nodes {i, j} with i < j
-    vector<pair<int, int>> graph(int numNodes, int numEdges, int firstNode, bool connected, bool directed = false, bool loops = false, bool repeats = false) {
+    vector<pair<int, int>> graph(int numNodes, int numEdges, int firstNode, bool connected, bool directed = false, bool loops = false, bool repeats = false, int line = __builtin_LINE()) {
+        Inside in(depth);
+        string e = edge(line, "graph", connected ? vector<string>{"line", "star"} : vector<string>{});  // the shape of its tree part
         auto label = distinct(numNodes, firstNode, firstNode + numNodes - 1);
         // each edge is one number for a pair of positions in label: a < b (a <= b with loops)
         long long k = loops ? 1 : 0, pairs = (numNodes + k) * (numNodes + k - 1) / 2;
         if ((!repeats && numEdges > pairs) || (pairs == 0 && numEdges > 0)) throw invalid_argument("impossible test: too many edges for the nodes");
         vector<long long> used;
         if (connected)  // a random tree first
-            for (int i = 1; i < numNodes; i++) used.push_back((i + k) * (i + k - 1) / 2 + pick(0, i - 1));
+            for (int i = 1; i < numNodes; i++) used.push_back((i + k) * (i + k - 1) / 2 + parent(i, e));
         if (repeats)
             while ((long long)used.size() < numEdges) used.push_back(pick(0, pairs - 1));
         else {
@@ -775,6 +995,7 @@ const CPP_RAND_EXTRA: Record<string, string> = {
   strings: String.raw`
     // count strings, each shortest to longest long; with totalLengthAtMost / AtLeast, their total length stays within those
     vector<string> strings(long long count, long long shortest, long long longest, const string& chars, long long totalLengthAtMost = LLONG_MAX, long long totalLengthAtLeast = LLONG_MIN) {
+        Inside in(depth);
         long long most = min(count * longest, totalLengthAtMost), least = max(count * shortest, totalLengthAtLeast);
         if (least > most) throw invalid_argument("impossible test: " + to_string(count) + " strings can't fit the total length limits");
         vector<string> out;
@@ -788,6 +1009,7 @@ const CPP_RAND_EXTRA: Record<string, string> = {
     }`,
   palindrome: String.raw`
     string palindrome(int length, const string& chars) {
+        Inside in(depth);
         string half = text((length + 1) / 2, chars);
         return half + string(half.rbegin() + length % 2, half.rend());
     }`,
@@ -863,7 +1085,16 @@ const CPP_JUDGE: Record<Judge, string> = {
                 if (!right) cout << "checker says that is wrong" << endl;`,
 };
 
-const CPP_SHRINK = String.raw`template <class Solve, class Judge, class GenTest>
+const CPP_SHRINK = String.raw`// line number line of this file, for saying which line an edge case came from ("" if the file can't be read)
+string sourceLine(int line) {
+    ifstream file(__FILE__);
+    string text;
+    for (int i = 0; i < line && getline(file, text); i++) {}
+    size_t first = text.find_first_not_of(" \t");
+    return first == string::npos ? "" : text.substr(first);
+}
+
+template <class Solve, class Judge, class GenTest>
 void findSmallestFailure(Solve solve, Judge JUDGE, GenTest genTest, vector<string> names, double maxSeconds = 10) {
     Rand rand;
     using Numbers = vector<long long>;
@@ -947,9 +1178,11 @@ BODY
     // JUDGE too slow, that one stays where it was and the others go on. Then it mixes all sizes up to those.
     Test test;
     Numbers numbers;
+    vector<pair<int, string>> foundWith;  // the edge cases of the first failing test
     auto search = [&] {
         double start = now();
         long long tests = 0;
+        map<string, long long> edgeCount;
         set<int> stuck;
         vector<long long> reached(names.size());
         vector<bool> isList(names.size());
@@ -961,6 +1194,7 @@ BODY
             rand.focus = focus;
             for (int i = 0; i < count && now() - batchStart < seconds; i++) {
                 rand.startRandom();
+                rand.edgy = rand.rng() % 4 == 0;  // about 1 in 4 tests leans toward edge cases
                 try {
                     test = genTest(rand);
                 } catch (const invalid_argument&) {
@@ -974,15 +1208,18 @@ BODY
                     exit(1);
                 }
                 if (result == TOO_SLOW) {
+                    if (!rand.edgeCasesUsed.empty()) continue;  // an edge case (big values, a long line) was too slow: not the sizes' fault
                     if (rand.leaped.empty()) return SLOW;
                     rand.noLeaps.insert(rand.leaped.begin(), rand.leaped.end());  // may be the big values, so those stay small from now on
                     continue;
                 }
                 if (result == WRONG) {
                     numbers = rand.drawn;
+                    foundWith = rand.edgeCasesUsed;
                     return FOUND;
                 }
                 tests++;
+                for (auto& [line, name] : rand.edgeCasesUsed) edgeCount[name]++;
                 int at = 0;
                 auto measure = [&](const auto& value) {
                     if constexpr (is_arithmetic_v<decay_t<decltype(value)>>) reached[at] = max(reached[at], (long long)value);
@@ -1033,6 +1270,14 @@ BODY
         }
         cout << "no failing test found in " << tests << " tests. Biggest ones tried:\n";
         for (int i = 0; i < (int)tuple_size_v<Test>; i++) cout << "  " << names[i] << ": " << (isList[i] ? "length " : "") << "up to " << reached[i] << endl;
+        if (!edgeCount.empty()) {
+            vector<pair<long long, string>> counts;
+            for (auto& [name, n] : edgeCount) counts.push_back({-n, name});
+            sort(counts.begin(), counts.end());
+            cout << "Edge cases among them: ";
+            for (size_t i = 0; i < counts.size(); i++) cout << (i ? ", " : "") << counts[i].second << " x" << -counts[i].first;
+            cout << endl;
+        }
         return false;
     };
     cout << "looking for a failing test, up to " << maxSeconds << " seconds..." << endl;
@@ -1071,6 +1316,18 @@ BODY
             if (x < 0 && keep(edited)) return true;
             for (long long step = llabs(x); step > 0; step /= 2) {
                 edited[i] = x > 0 ? x - step : x + step;
+                if (keep(edited)) return true;
+                if (outOfTime()) return false;
+            }
+        }
+        map<long long, int> copies;  // every copy of a repeated number at once, in case the test needs them equal
+        for (long long x : numbers) copies[x]++;
+        for (auto [x, n] : copies) {
+            if (x == 0 || n < 2) continue;
+            for (long long step = llabs(x); step > 0; step /= 2) {
+                Numbers edited = numbers;
+                for (long long& v : edited)
+                    if (v == x) v = x > 0 ? x - step : x + step;
                 if (keep(edited)) return true;
                 if (outOfTime()) return false;
             }
@@ -1139,6 +1396,7 @@ BODY
     while (!outOfTime() && (shrinkOnce() || simplerRandomTest())) {}
 
     patience = 0.5;
+    for (auto& [line, name] : foundWith) cout << "(found with an edge case: " << name << ", from line " << line << ": " << sourceLine(line) << ")\n";
     cout << "FAILED. Smallest failing test found:\n";
     showTest(test);
     check(test, true);
@@ -1187,9 +1445,8 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
       ...second,
     ].join("\n"),
     gen: [
-      `// Makes one random test. Use the problem's REAL limits: tests start tiny and grow until ${judge} is too slow.`,
-      "// Every random choice must come from rand (rand.number, rand.value, rand.distinct, ...), never from rng or rand().",
-      "// A test that breaks a rule you can't build in: throw invalid_argument, and the shrinker skips it.",
+      "// Every random choice must come from rand (rand.number, rand.value, rand.numbers, rand.distinct, rand.text,",
+      "// rand.tree, rand.graph, ...), never from rng or rand().",
       "auto genTest = [](auto& rand) {",
       indent(body),
       "    // add your own randomization logic here if needed, or skip invalid cases if needed, for example:",

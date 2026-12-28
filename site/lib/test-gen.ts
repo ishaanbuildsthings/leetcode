@@ -61,6 +61,7 @@ export type Ingredient = {
   helper: boolean; // top level: only used by later fields (a length, say), not an input of solve
   of: Ingredient[]; // list: [its item]; tuple: its parts
   spots: Spot[]; // top-level list of numbers: rules for single spots, applied in order
+  edgeOff: string[]; // shrink mode: the edge cases (ids from edgeToggles) turned off for this field
 };
 
 export const KINDS: { kind: Kind; label: string; where: Where[] }[] = [
@@ -95,6 +96,7 @@ const BLANK: Omit<Ingredient, "id" | "kind"> = {
   rootParent: "-1",
   edgeAs: "list",
   spots: [],
+  edgeOff: [],
   helper: false,
   of: [],
 };
@@ -487,6 +489,66 @@ export function preview(items: Ingredient[]): Preview {
   return { lines, errors };
 }
 
+// ---- edge cases (shrink mode) ----
+
+// one toggle on a card: its id (kept in edgeOff while turned off) and its label
+export type EdgeToggle = { id: string; label: string };
+const isRange = (e: string) => rangeOf(e) !== null;
+
+// the edge cases a field can lean to, given the list or tuple it's inside (if any). Only what its own rand
+// calls can do: a number inside a list of numbers has none, its list has them
+export function edgeToggles(it: Ingredient, parent?: Ingredient): EdgeToggle[] {
+  const out: EdgeToggle[] = [];
+  const length = (e: string) => isRange(e) && out.push({ id: "short", label: "shortest" }, { id: "long", label: "longest" });
+  switch (it.kind) {
+    case "number":
+      if (parent?.kind === "list") return out;
+      out.push({ id: "low", label: "the min" }, { id: "high", label: "the max" });
+      if (parent?.kind === "tuple" && !usedAsSize(parent.of, parent.of.indexOf(it))) out.push({ id: "same", label: "same in every item" });
+      return out;
+    case "list": {
+      length(it.len);
+      if (it.of[0]?.kind !== "number") return out;
+      out.push({ id: "allLow", label: "every value the min" }, { id: "allHigh", label: "every value the max" });
+      if (!it.distinct) out.push({ id: "allSame", label: "all values equal" });
+      if (it.order === "any" && !hasTotal(it)) out.push({ id: "sorted", label: "sorted" }, { id: "reversed", label: "reversed" });
+      return out;
+    }
+    case "string":
+      length(it.len);
+      if (it.text === "any" && !(parent?.kind === "list" && hasTotal(parent))) out.push({ id: "oneLetter", label: "one letter only" });
+      return out;
+    case "tree":
+      return [{ id: "line", label: "a line (one long path)" }, { id: "star", label: "a star (one center node)" }];
+    case "graph":
+      if (it.connected) out.push({ id: "line", label: "a line plus random edges" }, { id: "star", label: "a star plus random edges" });
+      if (it.weighted) out.push({ id: "wLow", label: "every weight the min" }, { id: "wHigh", label: "every weight the max" }, { id: "wSame", label: "all weights equal" });
+      return out;
+    default:
+      return out;
+  }
+}
+
+// what each toggle turns off in one rand call: the names Rand uses, by which call it is
+const EDGE_NAMES = {
+  size: { low: ["smallest"], high: ["biggest"] },
+  value: { low: ["lowest"], high: ["highest"], same: ["all equal"] },
+  length: { short: ["smallest"], long: ["biggest"] },
+  list: { allLow: ["all lowest"], allHigh: ["all highest"], allSame: ["all equal"], sorted: ["sorted"], reversed: ["reversed"] },
+  string: { oneLetter: ["one letter"] },
+  shape: { line: ["line"], star: ["star"] },
+  parents: { line: ["highest"], star: ["lowest", "all equal"] }, // a parent array is values: all the highest parents make a line
+  weights: { wLow: ["lowest"], wHigh: ["highest"], wSame: ["all equal"] },
+  spot: { allLow: ["lowest"], allHigh: ["highest"], allSame: ["all equal"] }, // a rule for one spot follows its list
+} satisfies Record<string, Record<string, string[]>>;
+const edgesOff = (it: Ingredient, parent: Ingredient | undefined, call: keyof typeof EDGE_NAMES): string[] => {
+  const offered = new Set(edgeToggles(it, parent).map((t) => t.id));
+  const names: Record<string, string[]> = EDGE_NAMES[call];
+  const off = (it.edgeOff ?? []).filter((id) => offered.has(id)).flatMap((id) => names[id] ?? []);
+  if (call === "list" && it.order !== "any") off.push("sorted", "reversed"); // it gets sorted anyway
+  return [...new Set(off)];
+};
+
 // ---- code ----
 
 export type Mode = "plain" | "shrink";
@@ -514,10 +576,12 @@ const usedAsSize = (parts: Ingredient[], i: number) => parts.slice(i + 1).some((
 export function pythonCode(items: Ingredient[], mode: Mode): Code {
   const S = mode === "shrink";
   const uses = new Set<string>();
-  const number = (lo: string, hi: string, isSize: boolean) => (S ? `rand.${isSize ? "number" : "value"}(${lo}, ${hi})` : `randint(${lo}, ${hi})`);
-  const size = (e: string) => {
+  // rand, or rand without some edge cases for the call that follows
+  const R = (off: string[] = []) => (off.length ? `rand.no_edge_cases(${off.map(quote).join(", ")})` : "rand");
+  const number = (lo: string, hi: string, isSize: boolean, off: string[] = []) => (S ? `${R(off)}.${isSize ? "number" : "value"}(${lo}, ${hi})` : `randint(${lo}, ${hi})`);
+  const size = (e: string, off: string[] = []) => {
     const r = rangeOf(e);
-    return r ? number(py(r[0]), py(r[1]), true) : py(e);
+    return r ? number(py(r[0]), py(r[1]), true, off) : py(e);
   };
   const helper = (name: string) => (uses.add(name), S ? `rand.${name}` : `_${name}`);
   // the limits a list gives: sum_at_most=20, sum_at_least=5
@@ -525,42 +589,42 @@ export function pythonCode(items: Ingredient[], mode: Mode): Code {
     [it.total.trim() && `${what}_at_most=${py(it.total)}`, it.totalMin.trim() && `${what}_at_least=${py(it.totalMin)}`].filter(Boolean).join(", ");
 
   // an expression for one value of it. A tuple whose parts depend on each other gets a function, put in out first
-  const value = (it: Ingredient, out: string[], owner: string, isSize: boolean): string => {
+  const value = (it: Ingredient, out: string[], owner: string, isSize: boolean, parent?: Ingredient): string => {
     switch (it.kind) {
       case "number":
-        return number(py(it.lo), py(it.hi), isSize);
+        return number(py(it.lo), py(it.hi), isSize, edgesOff(it, parent, isSize ? "size" : "value"));
       case "string": {
-        const N = size(it.len);
+        const N = size(it.len, edgesOff(it, parent, "length"));
         if (it.text === "brackets") return `${helper("brackets")}(${N}, ${quote(it.chars)})`;
         const cs = quote(expandChars(it.chars));
         if (it.text === "palindrome") return `${helper("palindrome")}(${N}, ${cs})`;
-        return S ? `rand.string(${N}, ${cs})` : `"".join(choice(${cs}) for _ in range(${N}))`;
+        return S ? `${R(edgesOff(it, parent, "string"))}.string(${N}, ${cs})` : `"".join(choice(${cs}) for _ in range(${N}))`;
       }
       case "list": {
-        const N = size(it.len), item = it.of[0];
+        const N = size(it.len, edgesOff(it, parent, "length")), item = it.of[0], L = R(edgesOff(it, parent, "list"));
         let e: string;
         if (hasTotal(it) && item.kind === "number") {
           const [a, b] = [py(item.lo), py(item.hi)];
-          e = `${S ? "rand.numbers" : helper("numbers")}(${N}, ${a}, ${b}, ${limits(it, "sum")})`;
+          e = `${S ? `${L}.numbers` : helper("numbers")}(${N}, ${a}, ${b}, ${limits(it, "sum")})`;
         } else if (hasTotal(it)) {
           const [a, b] = lengthRange(item).map(py), cs = quote(expandChars(item.chars));
           if (!S) uses.add("numbers"); // (_strings uses _numbers)
           e = `${helper("strings")}(${N}, ${a}, ${b}, ${cs}, ${limits(it, "total_length")})`;
         } else if (item.kind === "number") {
           const [a, b] = [py(item.lo), py(item.hi)];
-          if (it.distinct) e = S ? `rand.distinct(${N}, ${a}, ${b})` : `sample(range(${a}, ${b} + 1), ${N})`;
-          else e = S ? `rand.numbers(${N}, ${a}, ${b})` : `[randint(${a}, ${b}) for _ in range(${N})]`;
+          if (it.distinct) e = S ? `${L}.distinct(${N}, ${a}, ${b})` : `sample(range(${a}, ${b} + 1), ${N})`;
+          else e = S ? `${L}.numbers(${N}, ${a}, ${b})` : `[randint(${a}, ${b}) for _ in range(${N})]`;
         } else {
-          const one = value(item, out, `${owner}_item`, false);
+          const one = value(item, out, `${owner}_item`, false, it);
           const maker = one.match(/^(\w+)\(\)$/)?.[1];
           e = it.distinct ? `${helper("unique")}(${N}, ${maker ?? `lambda: ${one}`})` : `[${one} for _ in range(${N})]`;
         }
         return it.order === "any" ? e : `sorted(${e}${isDown(it.order) ? ", reverse=True" : ""})`;
       }
       case "tuple": {
-        if (!partsDepend(it)) return `(${it.of.map((p, i) => value(p, out, `${owner}_${p.name}`, usedAsSize(it.of, i))).join(", ")})`;
+        if (!partsDepend(it)) return `(${it.of.map((p, i) => value(p, out, `${owner}_${p.name}`, usedAsSize(it.of, i), it)).join(", ")})`;
         const body: string[] = [];
-        it.of.forEach((p, i) => body.push(`${p.name} = ${value(p, body, `${owner}_${p.name}`, usedAsSize(it.of, i))}`));
+        it.of.forEach((p, i) => body.push(`${p.name} = ${value(p, body, `${owner}_${p.name}`, usedAsSize(it.of, i), it)}`));
         out.push(`def ${owner}():  # one item of ${owner.replace(/_item$/, "")}`, indent(body.join("\n")), `    return (${it.of.map((p) => p.name).join(", ")})`);
         return `${owner}()`;
       }
@@ -574,17 +638,17 @@ export function pythonCode(items: Ingredient[], mode: Mode): Code {
     const n = it.name, base = it.zero ? 0 : 1, lo = py(it.lo), hi = py(it.hi), N = py(it.len);
     const nodes = base ? `range(1, ${N} + 1)` : `range(${N})`;
     const edge = (a: string, b: string) => {
-      const inside = it.weighted ? `${a}, ${b}, ${number(lo, hi, false)}` : `${a}, ${b}`;
+      const inside = it.weighted ? `${a}, ${b}, ${number(lo, hi, false, edgesOff(it, undefined, "weights"))}` : `${a}, ${b}`;
       return it.edgeAs === "tuple" ? `(${inside})` : `[${inside}]`;
     };
     if (it.kind === "tree" && it.parents) {
-      const rest = `[${number(String(base), "node - 1", false)} for node in range(${base + 1}, ${N}${base ? " + 1" : ""})]`;
+      const rest = `[${number(String(base), "node - 1", false, edgesOff(it, undefined, "parents"))} for node in range(${base + 1}, ${N}${base ? " + 1" : ""})]`;
       out.push(`${n} = ${it.rootOut ? rest : `[${py(it.rootParent)}] + ${rest}`}  # ${parentsNote(it)}`);
     } else if ((it.kind === "tree" || it.kind === "graph") && S) {
       const call =
         it.kind === "tree"
-          ? `rand.tree(${N}, first_node=${base})`
-          : `rand.graph(${N}, ${py(it.m)}, first_node=${base}, connected=${it.connected ? "True" : "False"}${it.direction === "directed" ? ", directed=True" : ""}${it.loops ? ", loops=True" : ""}${it.repeats ? ", repeats=True" : ""})`;
+          ? `${R(edgesOff(it, undefined, "shape"))}.tree(${N}, first_node=${base})`
+          : `${R(edgesOff(it, undefined, "shape"))}.graph(${N}, ${py(it.m)}, first_node=${base}, connected=${it.connected ? "True" : "False"}${it.direction === "directed" ? ", directed=True" : ""}${it.loops ? ", loops=True" : ""}${it.repeats ? ", repeats=True" : ""})`;
       // (Rand gives (a, b) tuples)
       out.push(`${n} = ${it.weighted || it.edgeAs === "list" ? `[${edge("node1", "node2")} for node1, node2 in ${call}]` : call}`);
     } else if (it.kind === "tree") {
@@ -605,7 +669,7 @@ export function pythonCode(items: Ingredient[], mode: Mode): Code {
     for (const sp of it.spots) {
       const at = py(sp.at), lo = py(sp.lo), hi = py(sp.hi);
       const there = /^\d+$/.test(at) ? `len(${n}) > ${at}` : `0 <= ${at} < len(${n})`;
-      out.push(`if ${there}: ${n}[${at}] = ${lo === hi ? lo : number(lo, hi, false)}  # a rule for one spot`);
+      out.push(`if ${there}: ${n}[${at}] = ${lo === hi ? lo : number(lo, hi, false, edgesOff(it, undefined, "spot"))}  # a rule for one spot`);
     }
   }
   return { body: out.join("\n"), uses };
@@ -720,10 +784,12 @@ const graphFlags = (it: Ingredient) => {
 export function cppCode(items: Ingredient[], mode: Mode): Code {
   const S = mode === "shrink";
   const uses = new Set<string>();
-  const number = (lo: string, hi: string, isSize: boolean) => (S ? `rand.${isSize ? "number" : "value"}(${lo}, ${hi})` : `rnd(${lo}, ${hi})`);
-  const size = (e: string) => {
+  // rand, or rand without some edge cases for the call that follows
+  const R = (off: string[] = []) => (off.length ? `rand.noEdgeCases({${off.map(quote).join(", ")}})` : "rand");
+  const number = (lo: string, hi: string, isSize: boolean, off: string[] = []) => (S ? `${R(off)}.${isSize ? "number" : "value"}(${lo}, ${hi})` : `rnd(${lo}, ${hi})`);
+  const size = (e: string, off: string[] = []) => {
     const r = rangeOf(e);
-    return r ? number(cpp(r[0]), cpp(r[1]), true) : cpp(e);
+    return r ? number(cpp(r[0]), cpp(r[1]), true, off) : cpp(e);
   };
   const helper = (name: string) => (uses.add(name), S ? `rand.${name}` : `${name}Of`);
   // the limits a list gives: /*sumAtMost=*/20, /*sumAtLeast=*/5. A missing one is LLONG_MAX / LLONG_MIN; one at the end can be left out
@@ -734,79 +800,81 @@ export function cppCode(items: Ingredient[], mode: Mode): Code {
   };
 
   // an expression for one value of it, or null if it takes statements. (Returns null before writing to out.)
-  const simple = (it: Ingredient, out: string[], owner: string, isSize: boolean): string | null => {
+  const simple = (it: Ingredient, out: string[], owner: string, isSize: boolean, parent?: Ingredient): string | null => {
+    const length = () => size(it.len, edgesOff(it, parent, "length"));
     switch (it.kind) {
       case "number":
-        return number(cpp(it.lo), cpp(it.hi), isSize);
+        return number(cpp(it.lo), cpp(it.hi), isSize, edgesOff(it, parent, isSize ? "size" : "value"));
       case "string": {
-        const N = size(it.len);
+        const N = length();
         if (it.text === "brackets") return `${helper("brackets")}(${N}, ${quote(it.chars)})`;
         const cs = quote(expandChars(it.chars));
-        return it.text === "palindrome" ? `${helper("palindrome")}(${N}, ${cs})` : S ? `rand.text(${N}, ${cs})` : `${helper("text")}(${N}, ${cs})`;
+        return it.text === "palindrome" ? `${helper("palindrome")}(${N}, ${cs})` : S ? `${R(edgesOff(it, parent, "string"))}.text(${N}, ${cs})` : `${helper("text")}(${N}, ${cs})`;
       }
       case "list": {
-        const item = it.of[0];
+        const item = it.of[0], L = R(edgesOff(it, parent, "list"));
         if (it.order !== "any") return null;
-        if (hasTotal(it) && item.kind === "number") return S ? `rand.numbers(${size(it.len)}, ${cpp(item.lo)}, ${cpp(item.hi)}, ${limits(it, "sum", true)})` : null;
+        if (hasTotal(it) && item.kind === "number") return S ? `${L}.numbers(${length()}, ${cpp(item.lo)}, ${cpp(item.hi)}, ${limits(it, "sum", true)})` : null;
         if (hasTotal(it)) {
           const [a, b] = lengthRange(item).map(cpp);
           if (!S) uses.add("numbers"); // (stringsOf uses numbersOf)
-          return `${helper("strings")}(${size(it.len)}, ${a}, ${b}, ${quote(expandChars(item.chars))}, ${limits(it, "totalLength", S)})`;
+          return `${helper("strings")}(${length()}, ${a}, ${b}, ${quote(expandChars(item.chars))}, ${limits(it, "totalLength", S)})`;
         }
-        if (item.kind === "number") return S ? `rand.${it.distinct ? "distinct" : "numbers"}(${size(it.len)}, ${cpp(item.lo)}, ${cpp(item.hi)})` : null;
+        if (item.kind === "number") return S ? `${L}.${it.distinct ? "distinct" : "numbers"}(${length()}, ${cpp(item.lo)}, ${cpp(item.hi)})` : null;
         if (!it.distinct) return null;
-        return `${helper("unique")}(${size(it.len)}, ${maker(item, out, `${owner}Item`)})`;
+        return `${helper("unique")}(${length()}, ${maker(item, out, `${owner}Item`, it)})`;
       }
       case "tuple":
-        return partsDepend(it) ? null : `${cppType(it)}{${it.of.map((p, i) => value(p, out, `${owner}${cap(p.name)}`, usedAsSize(it.of, i))).join(", ")}}`;
+        return partsDepend(it) ? null : `${cppType(it)}{${it.of.map((p, i) => value(p, out, `${owner}${cap(p.name)}`, usedAsSize(it.of, i), it)).join(", ")}}`;
       default:
         return null;
     }
   };
   // an expression for one value: simple, or a call to a lambda put in out first
-  const value = (it: Ingredient, out: string[], owner: string, isSize: boolean) => simple(it, out, owner, isSize) ?? `${maker(it, out, owner)}()`;
+  const value = (it: Ingredient, out: string[], owner: string, isSize: boolean, parent?: Ingredient) =>
+    simple(it, out, owner, isSize, parent) ?? `${maker(it, out, owner, parent)}()`;
   // a lambda that makes one value: a short one written in place, or the name of one put in out
-  const maker = (it: Ingredient, out: string[], owner: string): string => {
+  const maker = (it: Ingredient, out: string[], owner: string, parent?: Ingredient): string => {
     const body: string[] = [];
-    const e = simple(it, body, owner, false);
+    const e = simple(it, body, owner, false, parent);
     // (a tuple's type is already in the lambda's: return {a, b}, not pair<int, int>{a, b})
     if (e !== null && !body.length) return `[&]() -> ${cppType(it)} { return ${e.startsWith(cppType(it) + "{") ? e.slice(cppType(it).length) : e}; }`;
     if (e !== null) body.push(`return ${e};`);
     else if (it.kind === "tuple") {
-      it.of.forEach((p, i) => body.push(`${cppType(p)} ${p.name} = ${value(p, body, `${owner}${cap(p.name)}`, usedAsSize(it.of, i))};`));
+      it.of.forEach((p, i) => body.push(`${cppType(p)} ${p.name} = ${value(p, body, `${owner}${cap(p.name)}`, usedAsSize(it.of, i), it)};`));
       body.push(`return {${it.of.map((p) => p.name).join(", ")}};`);
-    } else body.push(...statements(it, "result", body, owner), "return result;");
+    } else body.push(...statements(it, "result", body, owner, parent), "return result;");
     out.push(`auto ${owner} = [&]() -> ${cppType(it)} {${it.kind === "tuple" ? `  // one item of ${owner.replace(/Item$/, "")}` : ""}`, indent(body.join("\n")), "};");
     return owner;
   };
   // statements that declare v and fill it with a random value of it (lambdas they call go in out)
-  const statements = (it: Ingredient, v: string, out: string[], owner: string): string[] => {
+  const statements = (it: Ingredient, v: string, out: string[], owner: string, parent?: Ingredient): string[] => {
     const T = cppType(it), lo = cpp(it.lo), hi = cpp(it.hi), N = cpp(it.len), base = it.zero ? 0 : 1;
-    const e = simple(it, out, owner, it.kind === "number");
+    const e = simple(it, out, owner, it.kind === "number", parent);
     if (e !== null) return [`${T} ${v} = ${e};`];
     const lines: string[] = [];
     if (it.kind === "list") {
-      const item = it.of[0];
-      const unsorted = simple({ ...it, order: "any" }, out, owner, false);
+      const item = it.of[0], len = size(it.len, edgesOff(it, parent, "length"));
+      const unsorted = simple({ ...it, order: "any", edgeOff: [...(it.edgeOff ?? []), "sorted", "reversed"] }, out, owner, false, parent); // (sorted after, so those two are off)
       if (unsorted !== null) lines.push(`${T} ${v} = ${unsorted};`);
-      else if (hasTotal(it)) lines.push(`${T} ${v};`, `${helper("numbers")}(${v}, ${size(it.len)}, ${cpp(item.lo)}, ${cpp(item.hi)}, ${limits(it, "sum", false)});`);
+      else if (hasTotal(it)) lines.push(`${T} ${v};`, `${helper("numbers")}(${v}, ${len}, ${cpp(item.lo)}, ${cpp(item.hi)}, ${limits(it, "sum", false)});`);
       else if (item.kind === "number" && it.distinct) {
-        lines.push(`${T} ${v}(${size(it.len)});`, `{`, `    set<${cppType(item)}> seen;`);
+        lines.push(`${T} ${v}(${len});`, `{`, `    set<${cppType(item)}> seen;`);
         lines.push(`    for (auto& item : ${v}) do item = ${number(cpp(item.lo), cpp(item.hi), false)}; while (!seen.insert(item).second);`, `}`);
-      } else lines.push(`${T} ${v}(${size(it.len)});`, `for (auto& item : ${v}) item = ${value(item, out, `${owner}Item`, false)};`);
+      } else lines.push(`${T} ${v}(${len});`, `for (auto& item : ${v}) item = ${value(item, out, `${owner}Item`, false, it)};`);
       if (it.order !== "any") lines.push(isDown(it.order) ? `sort(${v}.rbegin(), ${v}.rend());  // biggest first` : `sort(${v}.begin(), ${v}.end());`);
     } else if (it.kind === "tuple") {
-      it.of.forEach((p, i) => lines.push(`${cppType(p)} ${p.name} = ${value(p, out, `${owner}${cap(p.name)}`, usedAsSize(it.of, i))};`));
+      it.of.forEach((p, i) => lines.push(`${cppType(p)} ${p.name} = ${value(p, out, `${owner}${cap(p.name)}`, usedAsSize(it.of, i), it)};`));
       lines.push(`${T} ${v} = {${it.of.map((p) => p.name).join(", ")}};`);
     } else if (it.kind === "tree" && it.parents) {
       lines.push(`${T} ${v}${it.rootOut ? "" : ` = {${cpp(it.rootParent)}}`};  // ${parentsNote(it)}`);
-      lines.push(`for (int node = ${base + 1}; node < ${base ? `${N} + 1` : N}; node++) ${v}.push_back(${number(String(base), "node - 1", false)});`);
+      lines.push(`for (int node = ${base + 1}; node < ${base ? `${N} + 1` : N}; node++) ${v}.push_back(${number(String(base), "node - 1", false, edgesOff(it, undefined, "parents"))});`);
     } else if ((it.kind === "tree" || it.kind === "graph") && S) {
       const call =
         it.kind === "tree"
-          ? `rand.tree(${N}, /*firstNode=*/${base})`
-          : `rand.graph(${N}, ${cpp(it.m)}, /*firstNode=*/${base}, /*connected=*/${it.connected}${graphFlags(it)})`;
-      if (it.weighted) lines.push(`${T} ${v};`, `for (auto [node1, node2] : ${call}) ${v}.push_back({node1, node2, (int)rand.value(${lo}, ${hi})});`);
+          ? `${R(edgesOff(it, undefined, "shape"))}.tree(${N}, /*firstNode=*/${base})`
+          : `${R(edgesOff(it, undefined, "shape"))}.graph(${N}, ${cpp(it.m)}, /*firstNode=*/${base}, /*connected=*/${it.connected}${graphFlags(it)})`;
+      if (it.weighted) lines.push(`${T} ${v};`, `for (auto [node1, node2] : ${call}) ${v}.push_back({node1, node2, (int)${R(edgesOff(it, undefined, "weights"))}.value(${lo}, ${hi})});`);
       else if (it.edgeAs === "list") lines.push(`${T} ${v};`, `for (auto [node1, node2] : ${call}) ${v}.push_back({node1, node2});`);
       else lines.push(`${T} ${v} = ${call};`);
     } else if (it.kind === "tree" || it.kind === "graph") {
@@ -844,7 +912,7 @@ export function cppCode(items: Ingredient[], mode: Mode): Code {
     for (const sp of it.spots) {
       const v = it.name, at = cpp(sp.at), lo = cpp(sp.lo), hi = cpp(sp.hi);
       const there = /^\d+$/.test(at) ? `(int)${v}.size() > ${at}` : `0 <= ${at} && ${at} < (int)${v}.size()`;
-      lines.push(`if (${there}) ${v}[${at}] = ${lo === hi ? lo : number(lo, hi, false)};  // a rule for one spot`);
+      lines.push(`if (${there}) ${v}[${at}] = ${lo === hi ? lo : number(lo, hi, false, edgesOff(it, undefined, "spot"))};  // a rule for one spot`);
     }
     out.push(...before, ...lines);
   }
