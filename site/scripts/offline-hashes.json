@@ -1,0 +1,13 @@
+{
+  "clang/22.0.0-git20695-13/gen/bundle.js": "d0af4569bff0c5b50fa51916ebec3d8ec1f7e8721adadbcbb43207434e4305eb",
+  "clang/22.0.0-git20695-13/gen/llvm-resources.tar": "3687836b08a7412da059c8ca041610a62fd74ec7b7e04f789f95a7f7ac2a4915",
+  "clang/22.0.0-git20695-13/gen/llvm.core.wasm": "543493113384141ee3a5a0007ed1064b9bce7e2db9636d0286c601d7d2c6af60",
+  "clang/22.0.0-git20695-13/gen/llvm.core2.wasm": "960c326eb9b5db7aedbc169540421587a2d3f3ff987e93d6ad5b4da43430ffd4",
+  "clang/22.0.0-git20695-13/gen/llvm.core3.wasm": "63680c043192abac4700bbda6a78e4c19b139fa086b1e872d1c6915d37a428a8",
+  "clang/22.0.0-git20695-13/gen/llvm.core4.wasm": "f544dc9cc46f88a0f22d1b839a4fb0853dce2d6e231d880bd19754c59a5a234d",
+  "pyodide/0.29.3/pyodide-lock.json": "3256ffc76388de0e37f4b34d42ab484268d1afc675179ff97b2a5bb14f84ccac",
+  "pyodide/0.29.3/pyodide.asm.js": "1263f02b5b26099b96112378156f242dd98b39a8201ba7765e5fe3d455c5ce91",
+  "pyodide/0.29.3/pyodide.asm.wasm": "e2f4ee75b325e35eb31bfb8c613d4dd5098f5502c156a97847686875b5025480",
+  "pyodide/0.29.3/pyodide.js": "718d40f1c015dd25ec724cc8fc4e2325d6a45a92ae225121ff6953f224a16f72",
+  "pyodide/0.29.3/python_stdlib.zip": "4298b6ee445cb724c3973437da47789752b9e6ff4e26619026b283ec801fc46b"
+}
