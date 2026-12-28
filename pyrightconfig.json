@@ -1,0 +1,9 @@
+{
+  "typeCheckingMode": "basic",
+  "reportArgumentType": "none",
+  "reportReturnType": "none",
+  "executionEnvironments": [
+    { "root": "problems/Leetcode" },
+    { "root": "." }
+  ]
+}

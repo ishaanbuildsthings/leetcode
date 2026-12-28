@@ -221,6 +221,9 @@ def _lc_show(value):
             out.append(repr(value.val))
             value = value.next
         return "[" + ",".join(out) + ("…cycle" if value is not None else "") + "]"
+    if isinstance(value, (list, tuple)) and any(isinstance(x, (TreeNode, ListNode, list, tuple)) for x in value):
+        # a list of trees / linked lists (e.g. a forest): each one shown as its list
+        return "[" + ",".join("null" if x is None else _lc_show(x) for x in value) + "]"
     return _short(value, 4000)
 
 

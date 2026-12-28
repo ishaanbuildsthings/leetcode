@@ -5,7 +5,7 @@
 //
 // The file has three parts: what the user fills in, the machinery (never touched, folded on the page), and the run line.
 
-import { cpp, cppBlock, expandChars, py, quote, type Ingredient } from "./test-gen";
+import { cppCode, cppType, inputs, pythonCode, type Ingredient } from "./test-gen";
 
 // how a wrong answer is noticed: compared with a brute force, or by a function that says if an answer is right
 export type Judge = "brute" | "checker";
@@ -80,9 +80,23 @@ const PY_RAND = `class Rand:
     def value(self, lo, hi):
         return self.pick(*self.near(lo, hi, is_value=True))
 
-    def numbers(self, count, lo, hi):
-        lo, hi = self.near(lo, hi, is_value=True)
-        return [self.pick(lo, hi) for _ in range(count)]
+    # count numbers from lo to hi; with sum_at_most / sum_at_least, their sum stays within those
+    def numbers(self, count, lo, hi, sum_at_most=None, sum_at_least=None):
+        low, high = self.near(lo, hi, is_value=True)
+        if sum_at_most is None and sum_at_least is None:
+            return [self.pick(low, high) for _ in range(count)]
+        most = count * hi if sum_at_most is None else min(count * hi, sum_at_most)
+        least = count * lo if sum_at_least is None else max(count * lo, sum_at_least)
+        if least > most:
+            raise ValueError(f"impossible test: {count} numbers from {lo} to {hi} can't fit the sum limits")
+        out, total = [], 0
+        for i in range(count):
+            rest = count - 1 - i  # leaves room for the ones still to come: each is at least lo and at most hi
+            a, b = max(lo, least - total - rest * hi), min(hi, most - total - rest * lo)
+            a = min(max(low, a), b)
+            out.append(self.pick(a, max(a, min(high, b))))
+            total += out[-1]
+        return out
 
     def string(self, length, chars):
         return "".join(chars[self.pick(0, len(chars) - 1)] for _ in range(length))
@@ -138,19 +152,76 @@ const PY_RAND = `class Rand:
         label = self.distinct(num_nodes, first_node, first_node + num_nodes - 1)
         return [(label[self.pick(0, i - 1)], label[i]) for i in range(1, num_nodes)]
 
-    # no loops or repeated edges, and following the edges as (from, to) never makes a cycle. Pair number
-    # j * (j - 1) / 2 + i is nodes (i, j) with i < j
-    def graph(self, num_nodes, num_edges, first_node, connected):
+    # no loops or repeated edges, and following the edges as (from, to) never makes a cycle, unless directed
+    # (then some edges point back). Pair number j * (j - 1) / 2 + i is nodes (i, j) with i < j
+    def graph(self, num_nodes, num_edges, first_node, connected, directed=False, loops=False, repeats=False):
         label = self.distinct(num_nodes, first_node, first_node + num_nodes - 1)
+        # each edge is one number for a pair of positions in label: a < b (a <= b with loops)
+        k = 1 if loops else 0
+        pairs = (num_nodes + k) * (num_nodes + k - 1) // 2
+        if (num_edges > pairs and not repeats) or (pairs == 0 and num_edges > 0):
+            raise ValueError(f"impossible test: {num_nodes} nodes can't have {num_edges} edges")
         used = []
         if connected:  # a random tree first
-            used = [i * (i - 1) // 2 + self.pick(0, i - 1) for i in range(1, num_nodes)]
-        used += self.fresh(0, num_nodes * (num_nodes - 1) // 2 - 1, num_edges - len(used), set(used))
+            used = [(i + k) * (i + k - 1) // 2 + self.pick(0, i - 1) for i in range(1, num_nodes)]
+        if repeats:
+            used += [self.pick(0, pairs - 1) for _ in range(num_edges - len(used))]
+        else:
+            used += self.fresh(0, pairs - 1, num_edges - len(used), set(used))
         edges = []
         for e in sorted(used):
             j = (1 + math.isqrt(1 + 8 * e)) // 2
-            edges.append((label[e - j * (j - 1) // 2], label[j]))
+            a, b = label[e - j * (j - 1) // 2], label[j - k]
+            edges.append((b, a) if directed and self.pick(0, 1) else (a, b))
         return edges`;
+
+// Rand's methods that only some tests need
+const PY_RAND_EXTRA: Record<string, string> = {
+  strings: `
+    # count strings, each shortest to longest long; with total_length_at_most / _at_least, their total length stays within those
+    def strings(self, count, shortest, longest, chars, total_length_at_most=None, total_length_at_least=None):
+        most = count * longest if total_length_at_most is None else min(count * longest, total_length_at_most)
+        least = count * shortest if total_length_at_least is None else max(count * shortest, total_length_at_least)
+        if least > most:
+            raise ValueError(f"impossible test: {count} strings of length {shortest} to {longest} can't fit the total length limits")
+        out, total = [], 0
+        for i in range(count):
+            rest = count - 1 - i  # leaves room for the ones still to come
+            out.append(self.string(self.number(max(shortest, least - total - rest * longest), min(longest, most - total - rest * shortest)), chars))
+            total += len(out[-1])
+        return out`,
+  palindrome: `
+    def palindrome(self, length, chars):
+        half = self.string((length + 1) // 2, chars)
+        return half + half[::-1][length % 2:]`,
+  brackets: `
+    # balanced brackets, like "(()[])"; pairs is "()" or "()[]{}". An odd length is one shorter
+    def brackets(self, length, pairs):
+        length -= length % 2
+        out, closers = [], []
+        for i in range(length):
+            if closers and (len(closers) == length - i or self.pick(0, 1) == 0):
+                out.append(closers.pop())
+            else:
+                k = self.pick(0, len(pairs) // 2 - 1) if len(pairs) > 2 else 0
+                out.append(pairs[2 * k])
+                closers.append(pairs[2 * k + 1])
+        return "".join(out)`,
+  unique: `
+    # count different values made by make(); a test where it keeps making repeats is skipped
+    def unique(self, count, make):
+        out, seen = [], set()
+        for _ in range(2 * count + 20):
+            if len(out) == count:
+                break
+            x = make()
+            if repr(x) not in seen:
+                seen.add(repr(x))
+                out.append(x)
+        if len(out) < count:
+            raise ValueError("too many repeats")
+        return out`,
+};
 
 const PY_SHRINK_TOP = `class TooSlow(Exception):
     pass
@@ -163,10 +234,11 @@ def find_smallest_failure(solve, JUDGE, gen_test, max_seconds=10):
         except ValueError:
             return None
 
-    # runs one test: "ok", "wrong" or "crashed" (JUDGE did), and what to print about it
-    def judge_test(test, solved):
+    # runs one test: "ok", "wrong" or "crashed" (JUDGE did), and what to print about it. solve and JUDGE
+    # each get their own copy, made again from the test's numbers
+    def judge_test(numbers, solved):
         try:
-            answer = solve(*deepcopy(test))
+            answer = solve(*build(Rand(numbers)))
         except Exception as error:
             return "wrong", f"solve crashed: {error!r}"
         solved()
@@ -174,12 +246,12 @@ def find_smallest_failure(solve, JUDGE, gen_test, max_seconds=10):
 `;
 
 const PY_JUDGE: Record<Judge, string> = {
-  brute: `            expected = brute(*deepcopy(test))
+  brute: `            expected = brute(*build(Rand(numbers)))
         except Exception as error:
             return "crashed", f"{error!r}"
         return "ok" if answer == expected else "wrong", f"solve returned: {answer!r}\\nbrute returned: {expected!r}"
 `,
-  checker: `            right = checker(*deepcopy(test), answer)
+  checker: `            right = checker(*build(Rand(numbers)))
         except Exception as error:
             return "crashed", f"{error!r}, solve returned {answer!r}"
         return "ok" if right else "wrong", f"solve returned: {answer!r}\\nchecker says that is wrong"
@@ -210,9 +282,9 @@ const PY_SHRINK_REST = `
                 os.dup2(nowhere, 2)
             signal.signal(signal.SIGALRM, signal.SIG_DFL)
             while True:
-                test = theirs.recv()
+                numbers = theirs.recv()
                 signal.alarm(4)  # if the main program gets killed, this one ends by itself too
-                result = judge_test(test, lambda: theirs.send("solved"))
+                result = judge_test(numbers, lambda: theirs.send("solved"))
                 signal.alarm(0)
                 sys.stdout.flush()
                 theirs.send(result)
@@ -227,10 +299,11 @@ const PY_SHRINK_REST = `
             helper[1].close()
             helper = None
 
-    # None if solve is right on this test, otherwise what went wrong. TooSlow if JUDGE runs out of patience
-    def problem(test, show_prints=False):
+    # None if solve is right on the test these numbers make, otherwise what went wrong. TooSlow if JUDGE
+    # runs out of patience
+    def problem(numbers, show_prints=False):
         if not hasattr(os, "fork"):
-            verdict, text = judge_test(test, lambda: None)
+            verdict, text = judge_test(numbers, lambda: None)
         else:
             if show_prints:
                 stop_helper()
@@ -239,7 +312,7 @@ const PY_SHRINK_REST = `
             pipe = helper[1]
             result = None
             try:
-                pipe.send(test)
+                pipe.send(numbers)
                 if not pipe.poll(2):
                     stop_helper()
                     return "solve took over 2 seconds"
@@ -257,7 +330,7 @@ const PY_SHRINK_REST = `
             verdict, text = result
         if verdict == "crashed":
             stop_helper()
-            raise RuntimeError(f"JUDGE crashed on this test: {test}: {text}")
+            raise RuntimeError(f"JUDGE crashed on this test: {build(Rand(numbers))}: {text}")
         return text if verdict == "wrong" else None
 
     # fewer numbers is simpler, then numbers closer to 0
@@ -276,7 +349,7 @@ const PY_SHRINK_REST = `
     if values is None:
         print("gen_test rejected every test it made (it always raised ValueError): check the rules in gen_test")
         return None
-    for f, given in (solve, values), CHECKED:
+    for f, given in (solve, values), (JUDGE, values):
         try:
             signature(f).bind(*given)
         except TypeError:
@@ -307,7 +380,7 @@ const PY_SHRINK_REST = `
                 if test is None:
                     continue
                 try:
-                    why = problem(test)
+                    why = problem(rand.drawn)
                 except TooSlow:
                     if not rand.leaped:
                         return "slow"
@@ -370,7 +443,7 @@ const PY_SHRINK_REST = `
         if built is None or size(rand.drawn) >= size(numbers):
             return False
         try:
-            if not problem(built):
+            if not problem(rand.drawn):
                 return False
         except TooSlow:
             return False
@@ -385,8 +458,8 @@ const PY_SHRINK_REST = `
             yield x - step if x > 0 else x + step
             step //= 2
 
-    # every edit worth trying: move one number toward 0, remove one number, or lower one
-    # (it may be a length) and remove one or two after it
+    # every edit worth trying: move one number toward 0, remove one number, or lower one (it may be a
+    # length) and remove one or two after it, or a run of 3 to 8 (a whole item of a list of tuples, say)
     def edits():
         for i, x in enumerate(numbers):
             for y in closer_to_zero(x):
@@ -404,6 +477,13 @@ const PY_SHRINK_REST = `
                     else:
                         for k in range(j + 1, len(numbers)):
                             yield start + numbers[i + 1:j] + numbers[j + 1:k] + numbers[k + 1:]
+        for i, x in enumerate(numbers):
+            if x == 0:
+                continue
+            start = numbers[:i] + [x - 1 if x > 0 else x + 1]
+            for j in range(i + 1, len(numbers)):
+                for run in range(3, min(8, len(numbers) - j) + 1):
+                    yield start + numbers[i + 1:j] + numbers[j + run:]
 
     # edits can get stuck, so then try new random tests of about this size, in case one is even simpler
     def simpler_random_test():
@@ -414,7 +494,7 @@ const PY_SHRINK_REST = `
             rand = Rand(None, caps, None, caps)
             built = build(rand)
             try:
-                if built is not None and size(rand.drawn) < size(numbers) and problem(built):
+                if built is not None and size(rand.drawn) < size(numbers) and problem(rand.drawn):
                     numbers, test = rand.drawn, built
                     return True
             except TooSlow:
@@ -433,33 +513,13 @@ const PY_SHRINK_REST = `
     print("FAILED. Smallest failing test found:")
     for name, value in zip(input_names(), test):
         print(f"{name} = {value!r}")
-    print(problem(test, show_prints=True))  # with whatever your code prints
+    print(problem(numbers, show_prints=True))  # with whatever your code prints
     stop_helper()
     return test`;
 
-function pythonGen(items: Ingredient[]): string {
-  const out: string[] = [];
-  for (const it of items) {
-    const n = it.name, N = py(it.len), first = it.zero ? 0 : 1, lo = py(it.lo), hi = py(it.hi);
-    const edges = (call: string) =>
-      it.weighted ? `[(node1, node2, rand.value(${lo}, ${hi})) for node1, node2 in ${call}]` : call;
-    if (it.kind === "number") out.push(`${n} = rand.number(${lo}, ${hi})`);
-    else if (it.kind === "list") {
-      const list = `rand.${it.distinct ? "distinct" : "numbers"}(${N}, ${lo}, ${hi})`;
-      out.push(`${n} = ${it.sorted ? `sorted(${list})` : list}`);
-    } else if (it.kind === "string") out.push(`${n} = rand.string(${N}, ${quote(expandChars(it.chars))})`);
-    else if (it.kind === "perm") out.push(`${n} = rand.distinct(${N}, ${first ? `1, ${N}` : `0, ${N} - 1`})`);
-    else if (it.kind === "tree") out.push(`${n} = ${edges(`rand.tree(${N}, first_node=${first})`)}`);
-    else if (it.kind === "graph")
-      out.push(`${n} = ${edges(`rand.graph(${N}, ${py(it.m)}, first_node=${first}, connected=${it.connected ? "True" : "False"})`)}`);
-    else out.push(`${n} = [rand.string(${py(it.m)}, ${quote(expandChars(it.chars))}) for _ in range(${N})]`);
-  }
-  return out.join("\n");
-}
-
 export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
-  const names = items.map((i) => i.name);
-  const args = names.join(", ");
+  const args = inputs(items).map((i) => i.name).join(", ");
+  const { body, uses } = pythonCode(items, "shrink");
   const second =
     judge === "brute"
       ? [
@@ -468,10 +528,11 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
           "    pass",
         ]
       : [
-          "# function name must match the find_smallest_failure(...) call below. Gets what solve returned last,",
-          "# and must return True if that answer is right",
-          "def checker(argumentsGoHere, answerFromSolve):",
-          "    pass",
+          "# function name must match the find_smallest_failure(...) call below. Same inputs as solve;",
+          "# returns True or False: whether the answer is right",
+          "def checker(argumentsGoHere):",
+          "    supposedAnswer = solve(argumentsGoHere)  # can edit this as needed",
+          "    # check the answer here",
         ];
   return {
     fillIn: [
@@ -487,8 +548,8 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
       "# Every random choice must come from rand (rand.number, rand.numbers, rand.distinct, ...), never from random.",
       "# A test that breaks a rule you can't build in: raise ValueError, and the shrinker skips it.",
       "def gen_test(rand):",
-      indent(pythonGen(items) || "pass"),
-      "    # add your own logic here if needed. A test that breaks a rule? Skip it, for example:",
+      indent(body || "pass"),
+      "    # add your own randomization logic here if needed, or skip invalid cases if needed, for example:",
       "    # if sum(A) > 25: raise ValueError",
       `    return [${args}]  # <- same order as the arguments of solve and ${judge}`,
     ].join("\n"),
@@ -500,14 +561,13 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
       "import sys",
       "import math",
       "from collections import defaultdict",
-      "from copy import deepcopy",
       "from inspect import signature",
       "from multiprocessing import Pipe",
       "from time import monotonic",
       "",
-      PY_RAND,
+      PY_RAND + Object.keys(PY_RAND_EXTRA).filter((k) => uses.has(k)).map((k) => "\n" + PY_RAND_EXTRA[k]).join(""),
       "",
-      PY_SHRINK_TOP.replaceAll("JUDGE", judge) + PY_JUDGE[judge] + PY_SHRINK_REST.replaceAll("JUDGE", judge).replace("CHECKED", judge === "brute" ? "(brute, values)" : "(checker, values + [None])"),
+      PY_SHRINK_TOP.replaceAll("JUDGE", judge) + PY_JUDGE[judge] + PY_SHRINK_REST.replaceAll("JUDGE", judge),
     ].join("\n")),
     run: [banner("#", RUN), "", `find_smallest_failure(solve, ${judge}, gen_test)`].join("\n"),
   };
@@ -515,7 +575,12 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
 
 // ---- C++ ----
 
-const CPP_RAND = String.raw`struct Rand {
+const CPP_RAND = String.raw`// a list of numbers that turns into a vector of any number type: vector<int> A = rand.numbers(n, 1, 10);
+struct NumberList : vector<long long> {
+    template <class T> operator vector<T>() const { return vector<T>(begin(), end()); }
+};
+
+struct Rand {
     // Hands out every random number of a test and writes it down in drawn, so the shrinker
     // can edit the numbers and have genTest rebuild a smaller test from them.
     vector<long long> drawn;
@@ -588,6 +653,28 @@ const CPP_RAND = String.raw`struct Rand {
         return x;
     }
 
+    // count numbers from lo to hi; with sumAtMost / sumAtLeast, their sum stays within those
+    NumberList numbers(long long count, long long lo, long long hi, long long sumAtMost = LLONG_MAX, long long sumAtLeast = LLONG_MIN, int line = __builtin_LINE()) {
+        auto [low, high] = near(lo, hi, line, true);
+        NumberList out;
+        if (sumAtMost == LLONG_MAX && sumAtLeast == LLONG_MIN) {
+            for (long long k = 0; k < count; k++) out.push_back(pick(low, high));
+            return out;
+        }
+        long long most = min(count * hi, sumAtMost), least = max(count * lo, sumAtLeast);
+        if (least > most)
+            throw invalid_argument("impossible test: " + to_string(count) + " numbers from " + to_string(lo) + " to " + to_string(hi) + " can't fit the sum limits");
+        long long total = 0;
+        for (long long k = 0; k < count; k++) {
+            long long rest = count - 1 - k;  // leaves room for the ones still to come: each is at least lo and at most hi
+            long long a = max(lo, least - total - rest * hi), b = min(hi, most - total - rest * lo);
+            a = min(max(low, a), b);
+            out.push_back(pick(a, max(a, min(high, b))));
+            total += out.back();
+        }
+        return out;
+    }
+
     string text(int length, const string& chars) {
         string result;
         for (int i = 0; i < length; i++) result += chars[pick(0, (int)chars.size() - 1)];
@@ -596,8 +683,8 @@ const CPP_RAND = String.raw`struct Rand {
 
     // count new numbers from lo to hi, none of them in used (which gets them) and none twice. Each is
     // one entry of drawn. Replayed numbers that are taken move up to the next free one (after hi: from lo)
-    vector<long long> fresh(long long lo, long long hi, long long count, unordered_set<long long>& used) {
-        vector<long long> out;
+    NumberList fresh(long long lo, long long hi, long long count, unordered_set<long long>& used) {
+        NumberList out;
         if (count <= 0) return out;
         if (count > hi - lo + 1 - (long long)used.size())
             throw invalid_argument("impossible test: asked for " + to_string(count) + " more different numbers from " + to_string(lo) + " to " + to_string(hi));
@@ -640,7 +727,7 @@ const CPP_RAND = String.raw`struct Rand {
         return out;
     }
 
-    vector<long long> distinct(int count, long long lo, long long hi, int line = __builtin_LINE()) {
+    NumberList distinct(long long count, long long lo, long long hi, int line = __builtin_LINE()) {
         tie(lo, hi) = near(lo, hi, line, true, count);
         unordered_set<long long> used;
         return fresh(lo, hi, count, used);
@@ -653,26 +740,81 @@ const CPP_RAND = String.raw`struct Rand {
         return edges;
     }
 
-    // no loops or repeated edges, and following the edges as {from, to} never makes a cycle. Pair number
-    // j * (j - 1) / 2 + i is nodes {i, j} with i < j
-    vector<pair<int, int>> graph(int numNodes, int numEdges, int firstNode, bool connected) {
+    // no loops or repeated edges, and following the edges as {from, to} never makes a cycle, unless directed
+    // (then some edges point back). Pair number j * (j - 1) / 2 + i is nodes {i, j} with i < j
+    vector<pair<int, int>> graph(int numNodes, int numEdges, int firstNode, bool connected, bool directed = false, bool loops = false, bool repeats = false) {
         auto label = distinct(numNodes, firstNode, firstNode + numNodes - 1);
+        // each edge is one number for a pair of positions in label: a < b (a <= b with loops)
+        long long k = loops ? 1 : 0, pairs = (numNodes + k) * (numNodes + k - 1) / 2;
+        if ((!repeats && numEdges > pairs) || (pairs == 0 && numEdges > 0)) throw invalid_argument("impossible test: too many edges for the nodes");
         vector<long long> used;
         if (connected)  // a random tree first
-            for (int i = 1; i < numNodes; i++) used.push_back(1LL * i * (i - 1) / 2 + pick(0, i - 1));
-        unordered_set<long long> taken(used.begin(), used.end());
-        for (long long e : fresh(0, 1LL * numNodes * (numNodes - 1) / 2 - 1, numEdges - (long long)used.size(), taken)) used.push_back(e);
+            for (int i = 1; i < numNodes; i++) used.push_back((i + k) * (i + k - 1) / 2 + pick(0, i - 1));
+        if (repeats)
+            while ((long long)used.size() < numEdges) used.push_back(pick(0, pairs - 1));
+        else {
+            unordered_set<long long> taken(used.begin(), used.end());
+            for (long long e : fresh(0, pairs - 1, numEdges - (long long)used.size(), taken)) used.push_back(e);
+        }
         sort(used.begin(), used.end());
         vector<pair<int, int>> edges;
         for (long long e : used) {
             long long j = (1 + sqrtl(1.0L + 8.0L * e)) / 2;
             while (j * (j - 1) / 2 > e) j--;
             while ((j + 1) * j / 2 <= e) j++;
-            edges.push_back({label[e - j * (j - 1) / 2], label[j]});
+            int a = label[e - j * (j - 1) / 2], b = label[j - k];
+            if (directed && pick(0, 1)) swap(a, b);
+            edges.push_back({a, b});
         }
         return edges;
     }
-};`;
+EXTRA};`;
+
+// Rand's methods that only some tests need
+const CPP_RAND_EXTRA: Record<string, string> = {
+  strings: String.raw`
+    // count strings, each shortest to longest long; with totalLengthAtMost / AtLeast, their total length stays within those
+    vector<string> strings(long long count, long long shortest, long long longest, const string& chars, long long totalLengthAtMost = LLONG_MAX, long long totalLengthAtLeast = LLONG_MIN) {
+        long long most = min(count * longest, totalLengthAtMost), least = max(count * shortest, totalLengthAtLeast);
+        if (least > most) throw invalid_argument("impossible test: " + to_string(count) + " strings can't fit the total length limits");
+        vector<string> out;
+        long long total = 0;
+        for (long long k = 0; k < count; k++) {
+            long long rest = count - 1 - k;  // leaves room for the ones still to come
+            out.push_back(text(number(max(shortest, least - total - rest * longest), min(longest, most - total - rest * shortest)), chars));
+            total += out.back().size();
+        }
+        return out;
+    }`,
+  palindrome: String.raw`
+    string palindrome(int length, const string& chars) {
+        string half = text((length + 1) / 2, chars);
+        return half + string(half.rbegin() + length % 2, half.rend());
+    }`,
+  brackets: String.raw`
+    // balanced brackets, like "(()[])"; pairs is "()" or "()[]{}". An odd length is one shorter
+    string brackets(int length, const string& pairs) {
+        length -= length % 2;
+        string out, closers;
+        for (int at = 0; at < length; at++)
+            if (!closers.empty() && ((int)closers.size() == length - at || pick(0, 1) == 0)) out += closers.back(), closers.pop_back();
+            else {
+                int k = pairs.size() > 2 ? pick(0, (int)pairs.size() / 2 - 1) : 0;
+                out += pairs[2 * k], closers += pairs[2 * k + 1];
+            }
+        return out;
+    }`,
+  unique: String.raw`
+    // count different values made by make(); a test where it keeps making repeats is skipped
+    template <class Make> auto unique(long long count, Make make) {
+        vector<decltype(make())> out;
+        set<decltype(make())> seen;
+        for (long long tries = 0; (long long)out.size() < count && tries < 2 * count + 20; tries++)
+            if (auto x = make(); seen.insert(x).second) out.push_back(x);
+        if ((long long)out.size() < count) throw invalid_argument("too many repeats");
+        return out;
+    }`,
+};
 
 const CPP_SHOW = String.raw`// prints numbers, strings, pairs, and lists of them
 template <class T> void show(const T& value);
@@ -682,6 +824,13 @@ template <class A, class B> void show(const pair<A, B>& value) {
     show(value.first);
     cout << ", ";
     show(value.second);
+    cout << ")";
+}
+
+template <class... T> void show(const tuple<T...>& value) {
+    cout << "(";
+    int at = 0;
+    apply([&](const auto&... items) { ((cout << (at++ ? ", " : ""), show(items)), ...); }, value);
     cout << ")";
 }
 
@@ -710,7 +859,7 @@ const CPP_JUDGE: Record<Judge, string> = {
                     show(expected);
                     cout << endl;
                 }`,
-  checker: String.raw`                right = apply(checker, tuple_cat(input, make_tuple(answer)));
+  checker: String.raw`                right = apply(checker, input);
                 if (!right) cout << "checker says that is wrong" << endl;`,
 };
 
@@ -907,8 +1056,8 @@ BODY
         return true;
     };
 
-    // makes one edit that works: move one number toward 0, remove one number, or lower one
-    // (it may be a length) and remove one or two after it
+    // makes one edit that works: move one number toward 0, remove one number, or lower one (it may be a
+    // length) and remove one or two after it, or a run of 3 to 8 (a whole item of a list of tuples, say)
     auto shrinkOnce = [&] {
         int count = numbers.size();
         auto without = [](Numbers list, int i) {
@@ -944,6 +1093,18 @@ BODY
                     }
                 }
             }
+        for (int i = 0; i < count; i++) {
+            if (numbers[i] == 0) continue;
+            Numbers lowered = numbers;
+            lowered[i] += numbers[i] > 0 ? -1 : 1;
+            for (int j = i + 1; j < count; j++)
+                for (int run = 3; run <= 8 && j + run <= count; run++) {
+                    if (outOfTime()) return false;
+                    Numbers edited = lowered;
+                    edited.erase(edited.begin() + j, edited.begin() + j + run);
+                    if (keep(edited)) return true;
+                }
+        }
         return false;
     };
 
@@ -983,54 +1144,11 @@ BODY
     check(test, true);
 }`;
 
-const isLong = (it: Ingredient) => /^(vector<)?long long/.test(cppBlock([{ ...it, distinct: false }]));
-
-function cppType(it: Ingredient): string {
-  if (it.kind === "number") return isLong(it) ? "long long" : "int";
-  if (it.kind === "list") return isLong(it) ? "vector<long long>" : "vector<int>";
-  if (it.kind === "string") return "string";
-  if (it.kind === "perm") return "vector<int>";
-  if (it.kind === "grid") return "vector<string>";
-  return it.weighted ? "vector<array<int, 3>>" : "vector<pair<int, int>>";
-}
-
-function cppGen(items: Ingredient[]): string {
-  const out: string[] = [];
-  for (const it of items) {
-    const n = it.name, N = cpp(it.len), first = it.zero ? 0 : 1, lo = cpp(it.lo), hi = cpp(it.hi), T = cppType(it);
-    if (it.kind === "number") out.push(`${T} ${n} = rand.number(${lo}, ${hi});`);
-    else if (it.kind === "list" || it.kind === "perm") {
-      if (it.kind === "list" && !it.distinct) {
-        out.push(`${T} ${n}(${N});`);
-        out.push(`for (auto& x : ${n}) x = rand.value(${lo}, ${hi});`);
-      } else {
-        const [from, to] = it.kind === "list" ? [lo, hi] : first ? ["1", N] : ["0", `${N} - 1`];
-        out.push(`${T} ${n};`);
-        out.push(`for (long long x : rand.distinct(${N}, ${from}, ${to})) ${n}.push_back(x);`);
-      }
-      if (it.kind === "list" && it.sorted) out.push(`sort(${n}.begin(), ${n}.end());`);
-    } else if (it.kind === "string") out.push(`${T} ${n} = rand.text(${N}, ${quote(expandChars(it.chars))});`);
-    else if (it.kind === "grid") {
-      out.push(`${T} ${n}(${N});`);
-      out.push(`for (auto& row : ${n}) row = rand.text(${cpp(it.m)}, ${quote(expandChars(it.chars))});`);
-    } else {
-      const call =
-        it.kind === "tree"
-          ? `rand.tree(${N}, /*firstNode=*/${first})`
-          : `rand.graph(${N}, ${cpp(it.m)}, /*firstNode=*/${first}, /*connected=*/${it.connected})`;
-      if (it.weighted) {
-        out.push(`${T} ${n};`);
-        out.push(`for (auto [node1, node2] : ${call}) ${n}.push_back({node1, node2, (int)rand.value(${lo}, ${hi})});`);
-      } else out.push(`${T} ${n} = ${call};`);
-    }
-  }
-  return out.join("\n");
-}
-
 export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
-  const names = items.map((i) => i.name);
+  const names = inputs(items).map((i) => i.name);
   const args = names.join(", ");
-  const params = items.map((it) => `${cppType(it)} ${it.name}`);
+  const params = inputs(items).map((it) => `${cppType(it)} ${it.name}`);
+  const { body, uses } = cppCode(items, "shrink");
   const second =
     judge === "brute"
       ? [
@@ -1040,9 +1158,10 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
           "}",
         ]
       : [
-          "// 2. Gets the same inputs plus what solve returned. Returns true if that answer is right.",
-          "//    Give answerFromSolve the same type solve returns.",
-          `bool checker(${[...params, "long long answerFromSolve"].join(", ")}) {`,
+          "// 2. Same inputs as solve. Returns true or false: whether the answer is right.",
+          `bool checker(${params.join(", ")}) {`,
+          `    auto supposedAnswer = solve(${args});  // can edit this as needed`,
+          "    // check the answer here",
           `    throw logic_error("fill in checker");`,
           "}",
         ];
@@ -1072,14 +1191,14 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
       "// Every random choice must come from rand (rand.number, rand.value, rand.distinct, ...), never from rng or rand().",
       "// A test that breaks a rule you can't build in: throw invalid_argument, and the shrinker skips it.",
       "auto genTest = [](auto& rand) {",
-      indent(cppGen(items)),
-      "    // add your own logic here if needed. A test that breaks a rule? Skip it, for example:",
+      indent(body),
+      "    // add your own randomization logic here if needed, or skip invalid cases if needed, for example:",
       '    // if (accumulate(A.begin(), A.end(), 0LL) > 25) throw invalid_argument("too big");',
       `    return make_tuple(${args});  // <- same order as the arguments of solve and ${judge}`,
       "};",
     ].join("\n"),
     machinery: `namespace shrinker {  ${banner("//", HIDDEN)}\n` + indent([
-      CPP_RAND,
+      CPP_RAND.replace("EXTRA", () => Object.keys(CPP_RAND_EXTRA).filter((k) => uses.has(k)).map((k) => CPP_RAND_EXTRA[k] + "\n").join("")),
       "",
       CPP_SHOW,
       "",

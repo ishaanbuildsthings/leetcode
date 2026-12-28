@@ -163,6 +163,7 @@ canUseSideEffects_ManualCache = True
 if canUseSideEffects_ManualCache:
     # Deep DFS. Each call runs once. Time: O(calls), Space: O(depth)
     import ast, inspect, textwrap, types
+    from typing import Any  # (only for the type checker: syntax-tree nodes are too dynamic for it)
     dfsCompiled = {}
 
     # these use every item, so building a list for them first changes nothing
@@ -204,7 +205,7 @@ if canUseSideEffects_ManualCache:
             node.func.id = "dfsGen"
             return ast.Yield(node)
 
-        def toLoop(self, node, kind):
+        def toLoop(self, node, kind) -> "Any":
             """Moves a comprehension into a helper generator and returns a yield of it."""
             if not self.hasSelfCall(node):
                 return self.generic_visit(node)
@@ -221,7 +222,7 @@ if canUseSideEffects_ManualCache:
                 "any": ("pass", "if 0: return True", "return False"),
                 "all": ("pass", "if not 0: return False", "return True"),
             }[kind]
-            step = ast.parse("def x():\n " + step).body[0].body[0]
+            step: Any = ast.parse("def x():\n " + step).body[0].body[0]
             if kind == "list":
                 step.value.args = [node.elt]
             elif kind == "dict":
@@ -234,7 +235,7 @@ if canUseSideEffects_ManualCache:
                 for test in reversed(part.ifs):
                     step = ast.If(test, [step], [])
                 step = ast.For(part.target, part.iter, [step], [])
-            helper = ast.parse("def " + name + "(dfsItems):\n " + begin + "\n " + finish).body[0]
+            helper: Any = ast.parse("def " + name + "(dfsItems):\n " + begin + "\n " + finish).body[0]
             outside, self.helpers = self.helpers, []
             step = self.visit(step)
             helper.body = self.helpers + [helper.body[0], step, helper.body[1]]
@@ -263,7 +264,7 @@ if canUseSideEffects_ManualCache:
         """Lets a normal recursive function go very deep. Does not memoize."""
         inner = dfsCompiled.get(f.__code__)
         if inner is None:
-            tree = ast.parse(textwrap.dedent(inspect.getsource(f))).body[0]
+            tree: Any = ast.parse(textwrap.dedent(inspect.getsource(f))).body[0]
             tree.decorator_list = []
             adder = AddYield(f.__name__)
             body = [adder.visit(line) for line in tree.body]
@@ -271,7 +272,7 @@ if canUseSideEffects_ManualCache:
             if not adder.found:
                 return f
             tree.name = "dfsGen"
-            outer = ast.parse("def outer(" + ", ".join(f.__code__.co_freevars) + "): pass").body[0]
+            outer: Any = ast.parse("def outer(" + ", ".join(f.__code__.co_freevars) + "): pass").body[0]
             outer.body = [tree]
             module = ast.fix_missing_locations(ast.Module([outer], []))
             ast.increment_lineno(module, f.__code__.co_firstlineno - 1)

@@ -35,23 +35,24 @@ def solve():
     a = list(map(int, input().split()))
 
     @cache
-    def ways(i, left):
+    def dp(i, left):
         # number of ways to pick items from a[i:] that sum to left
         if left == 0:
             return 1
         if i == n or left < 0:
             return 0
-        return ways(i + 1, left - a[i]) + ways(i + 1, left)
+        return dp(i + 1, left - a[i]) + dp(i + 1, left)
 
-    print(ways(0, k))
+    print(dp(0, k))
 
-solve()
+for _ in range(int(input())):  # the first line is the number of tests
+    solve()
 `;
-const SAMPLE_INPUT = "4 5\n1 2 3 2\n";
+const SAMPLE_INPUT = "2\n4 5\n1 2 3 2\n3 4\n1 3 2\n";
 const SAMPLE_CPP = `#include <bits/stdc++.h>
 using namespace std;
 
-int main() {
+void solve() {
     int n, k;
     cin >> n >> k;
     vector<int> a(n);
@@ -59,15 +60,48 @@ int main() {
 
     map<pair<int, int>, long long> memo;
     // number of ways to pick items from a[i..] that sum to left
-    function<long long(int, int)> ways = [&](int i, int left) -> long long {
+    function<long long(int, int)> dp = [&](int i, int left) -> long long {
         if (left == 0) return 1;
         if (i == n || left < 0) return 0;
         if (memo.count({i, left})) return memo[{i, left}];
-        return memo[{i, left}] = ways(i + 1, left - a[i]) + ways(i + 1, left);
+        return memo[{i, left}] = dp(i + 1, left - a[i]) + dp(i + 1, left);
     };
-    cout << ways(0, k) << "\\n";
+    cout << dp(0, k) << "\\n";
+}
+
+int main() {
+    int t;
+    cin >> t;  // the first line is the number of tests
+    while (t--) solve();
 }
 `;
+// LeetCode-style examples: the method isn't recursive; the dp inside it is what gets traced
+const LC_SAMPLE_CODE = `class Solution:
+    def rob(self, nums: List[int]) -> int:
+        @cache
+        def dp(i):  # the most money from houses i, i + 1, ... (never two houses next to each other)
+            if i >= len(nums):
+                return 0
+            return max(dp(i + 1), nums[i] + dp(i + 2))
+
+        return dp(0)
+`;
+const LC_SAMPLE_CPP = `class Solution {
+public:
+    int rob(vector<int>& nums) {
+        int n = nums.size();
+        vector<int> memo(n, -1);
+        // the most money from houses i, i + 1, ... (never two houses next to each other)
+        auto dp = [&](this auto&& dp, int i) -> int {
+            if (i >= n) return 0;
+            if (memo[i] != -1) return memo[i];
+            return memo[i] = max(dp(i + 1), nums[i] + dp(i + 2));
+        };
+        return dp(0);
+    }
+};
+`;
+const LC_SAMPLE_TESTS = "nums = [1,2,3,1]\n\nnums = [2,7,9,3,1]\n";
 type Lang = "py" | "cpp";
 // pasting code sets the language toggle from what it looks like (the toggle can still be changed by hand)
 const detectLang = (code: string): Lang =>
@@ -114,6 +148,10 @@ export function RecursionTracer() {
   const [phase, setPhase] = useState(""); // C++: loading the compiler / compiling / running
 
   const lcMode = /^class\s+Solution\b/m.test(code);
+  // LeetCode code has its own test-case box, empty at first, so the stdin input isn't left in it
+  const [tests, setTests] = useState("");
+  const input = lcMode ? tests : stdin;
+  const setInput = lcMode ? setTests : setStdin;
 
   // nothing is saved: a fresh load always starts with the example; drop what older versions stored
   useEffect(() => {
@@ -123,7 +161,7 @@ export function RecursionTracer() {
   }, []);
 
   // ---- running (a Web Worker, so an infinite loop can be killed) ----
-  const latest = useRef({ code, stdin, fns, lang });
+  const latest = useRef({ code, stdin: input, fns, lang });
   const workerRef = useRef<Worker | null>(null);
   const runId = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -407,7 +445,7 @@ export function RecursionTracer() {
 
   // keep the refs that callbacks and timers read in sync with the latest render
   useEffect(() => {
-    latest.current = { code, stdin, fns, lang };
+    latest.current = { code, stdin: input, fns, lang };
     statusRef.current = status;
     viewRef.current = view;
   });
@@ -483,9 +521,19 @@ export function RecursionTracer() {
               setStdin(SAMPLE_INPUT);
             }}
             className="text-xs text-muted-foreground underline hover:text-foreground"
-            title="Replace the code box with an example in the selected language"
+            title="Replace the code box with an example that reads its input, in the selected language"
           >
             example
+          </button>
+          <button
+            onClick={() => {
+              setCode(lang === "cpp" ? LC_SAMPLE_CPP : LC_SAMPLE_CODE);
+              setTests(LC_SAMPLE_TESTS);
+            }}
+            className="text-xs text-muted-foreground underline hover:text-foreground"
+            title="Replace the code box with a LeetCode-style example (class Solution), in the selected language"
+          >
+            LeetCode example
           </button>
         </div>
         <textarea
@@ -510,37 +558,44 @@ export function RecursionTracer() {
           className={`w-full rounded-md border border-border bg-card p-2 font-mono text-[13px] leading-5 text-foreground`}
         />
         <label className="text-sm font-semibold text-foreground">
+          {lcMode && (
+            <span className="mb-0.5 block text-sm font-semibold text-[hsl(var(--primary))]">
+              LeetCode code found (it has a line starting with class Solution)
+            </span>
+          )}
           {lcMode ? "Test cases" : "Input"}{" "}
-          <span className="font-normal text-muted-foreground">
-            {lcMode ? "(LeetCode format; class Solution found)" : lang === "cpp" ? "(what cin / scanf reads)" : "(what input() / sys.stdin reads)"}
-          </span>
+          {!lcMode && (
+            <span className="font-normal text-muted-foreground">(can use multiple tests too)</span>
+          )}
           <textarea
-            value={stdin}
-            onChange={(e) => setStdin(e.target.value)}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
             spellCheck={false}
             rows={4}
-            placeholder={lcMode ? "nums = [2,7,11,15], target = 9" : ""}
+            placeholder={lcMode ? "for example:\nnums = [2,7,11,15], target = 9\n\nnums = [3,2,4], target = 6" : ""}
             className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-[13px] text-foreground"
           />
         </label>
         {lcMode && (
           <p className="-mt-2 text-xs text-muted-foreground">
             Paste an example from the problem, like <span className="font-mono">nums = [2,7,11,15], target = 9</span>{" "}
-            (Output / Explanation lines are skipped; put a blank line between test cases), or LeetCode&apos;s
-            console format: one argument per line. Each test case calls <span className="font-mono">Solution()</span>
-            &apos;s method with those arguments.
+            (Output / Explanation lines are skipped; put a full empty line between test cases). Each test case calls{" "}
+            <span className="font-mono">Solution()</span>&apos;s method with those arguments. <FormatHelp />
           </p>
         )}
         <label className="text-sm font-semibold text-foreground">
-          Functions to trace <span className="font-normal text-muted-foreground">(optional)</span>
+          Functions to trace <span className="font-normal text-muted-foreground">(by default traces any function that calls itself, works out of the box)</span>
           <input
             value={fns}
             onChange={(e) => setFns(e.target.value)}
             spellCheck={false}
-            placeholder="blank = every function that calls itself"
-            className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-[13px] text-foreground"
+            placeholder="traces every function that calls itself when this is left empty"
+            className="mt-1 w-full rounded-md border border-border bg-card p-2 font-mono text-[13px] text-foreground placeholder:font-sans placeholder:text-xs"
           />
         </label>
+        <p className="-mt-2 text-xs text-muted-foreground">
+          Type names separated by commas, like <span className="font-mono">dp1, dp2</span>, if needed.
+        </p>
         <div className="flex items-center gap-3">
           <button
             onClick={run}
@@ -554,8 +609,8 @@ export function RecursionTracer() {
         <p className="text-xs text-muted-foreground">
           Runs in this browser tab; your code isn&apos;t uploaded.{" "}
           {lang === "cpp"
-            ? "The first run downloads the C++ compiler (clang, ~20 MB, then cached). C++ exceptions aren't supported."
-            : "The first run downloads Python (~10 MB), which takes a few seconds."}
+            ? "The first run loads the C++ compiler (clang, ~20 MB) from this site's own copy, or from the internet if that copy is missing. C++ exceptions aren't supported."
+            : "The first run loads Python (~10 MB) from this site's own copy, or from the internet if that copy is missing. It takes a few seconds."}
         </p>
 
         {fatal && <pre className="whitespace-pre-wrap rounded-md border border-red-300 bg-red-50 p-2 text-xs text-red-700">{fatal}</pre>}
@@ -958,5 +1013,146 @@ function Details({
         </>
       )}
     </div>
+  );
+}
+
+// a hoverable (or focusable) link with examples of every test-case layout and value type the parser accepts
+const FORMAT_EXAMPLES: [string, string][] = [
+  ["a number", "5   -3   2.5"],
+  ["a string", '"hello"'],
+  ["one character (char)", '"a"'],
+  ["true / false", "true"],
+  ["a list", "[1,2,3]   (empty: [])"],
+  ["a list of strings", '["ab","cd"]'],
+  ["a grid (list of lists)", "[[1,2],[3,4]]"],
+  ["a grid of characters", '[["a","b"],["c","d"]]'],
+];
+
+// tree examples for the popup: the list as typed, and what it shows
+const TREE_EXAMPLES: [string, string][] = [
+  ["[1,2,3]", "1's children come right after it: 2 left, 3 right"],
+  ["[1,null,2,3]", "1 has no left child; then 2's children: 3 left, none written for the right"],
+  ["[1,2,3,null,4,5]", "a null in the middle: 2 has no left child, 4 is its right"],
+  ["[1,2,3,4,null,null,5]", "two nulls in the middle of a row: 2 has no right child and 3 has no left child"],
+  ["[5,4,8,11,null,13,4,7,2]", "4's missing right child takes no values, so 13 and 4 belong to 8"],
+];
+
+// draws a LeetCode level-order list as a tree, built the same way the debugger builds it;
+// nulls that are written in the list show as faint "null" slots
+function TreeDiagram({ vals }: { vals: (number | null)[] }) {
+  type N = { v: number | null; l: N | null; r: N | null; x: number; d: number };
+  const nodes: N[] = vals.map((v) => ({ v, l: null, r: null, x: 0, d: 0 }));
+  if (!nodes.length || nodes[0].v === null) return null;
+  const queue = [nodes[0]];
+  let k = 1;
+  for (let q = 0; q < queue.length && k < nodes.length; q++) {
+    const cur = queue[q];
+    for (const side of ["l", "r"] as const) {
+      if (k >= nodes.length) break;
+      const child = nodes[k++];
+      cur[side] = child;
+      if (child.v !== null) queue.push(child);
+    }
+  }
+  // x = in-order position, d = depth
+  let pos = 0;
+  let depth = 0;
+  const place = (n: N | null, d: number) => {
+    if (!n) return;
+    place(n.l, d + 1);
+    n.x = pos++;
+    n.d = d;
+    depth = Math.max(depth, d);
+    place(n.r, d + 1);
+  };
+  place(nodes[0], 0);
+  const gx = 20, gy = 26, pad = 11;
+  const cx = (n: N) => pad + n.x * gx;
+  const cy = (n: N) => pad + n.d * gy;
+  const shown = nodes.filter((n, i) => i === 0 || nodes.some((p) => p.l === n || p.r === n));
+  return (
+    <svg width={pad * 2 + (pos - 1) * gx} height={pad * 2 + depth * gy} className="my-1 block" role="img" aria-label={`tree ${JSON.stringify(vals)}`}>
+      {shown.flatMap((n) =>
+        [n.l, n.r].filter((c): c is N => !!c).map((c, j) => (
+          <line key={`${n.x}-${j}`} x1={cx(n)} y1={cy(n)} x2={cx(c)} y2={cy(c)} stroke="currentColor"
+            strokeOpacity={c.v === null ? 0.25 : 0.6} strokeDasharray={c.v === null ? "2 2" : undefined} />
+        )),
+      )}
+      {shown.map((n) =>
+        n.v === null ? (
+          <text key={n.x} x={cx(n)} y={cy(n) + 3} textAnchor="middle" fontSize={8} fill="currentColor" fillOpacity={0.45} className="font-mono">null</text>
+        ) : (
+          <g key={n.x}>
+            <circle cx={cx(n)} cy={cy(n)} r={9} fill="hsl(var(--card))" stroke="currentColor" strokeOpacity={0.7} />
+            <text x={cx(n)} y={cy(n) + 3.5} textAnchor="middle" fontSize={10} fill="currentColor" className="font-mono">{n.v}</text>
+          </g>
+        ),
+      )}
+    </svg>
+  );
+}
+
+function FormatHelp() {
+  const row = (kind: string, ex: string, note?: string) => (
+    <span key={kind} className="contents">
+      <span className="text-muted-foreground">{kind}</span>
+      <span>
+        <span className="font-mono">{ex}</span>
+        {note && <span className="block text-muted-foreground">{note}</span>}
+      </span>
+    </span>
+  );
+  return (
+    <span className="group relative inline-block">
+      <span tabIndex={0} className="cursor-help font-semibold text-foreground underline decoration-dotted underline-offset-2 outline-none">
+        formats and value types
+      </span>
+      {/* fixed in the middle of the screen, so it never runs off the bottom; it stays open while the pointer is on it */}
+      <span className="pointer-events-none invisible fixed left-1/2 top-1/2 z-50 grid max-h-[90vh] w-[64rem] max-w-[95vw] -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-x-6 gap-y-3 overflow-auto rounded-md border border-border bg-card p-4 text-xs text-foreground opacity-0 shadow-xl transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 md:grid-cols-2">
+        <span className="block">
+          <span className="block font-semibold">Two ways to write test cases</span>
+          <span className="mt-1 block text-muted-foreground">1. The problem&apos;s example, as is (a full empty line between test cases):</span>
+          <span className="mt-1 block whitespace-pre rounded bg-muted px-2 py-1 font-mono">
+            {"Input: nums = [2,7,11,15], target = 9\nOutput: [0,1]\n\nInput: nums = [3,2,4], target = 6\nOutput: [1,2]"}
+          </span>
+          <span className="mt-2 block text-muted-foreground">2. One value per line, in the order the method takes them (no empty line needed):</span>
+          <span className="mt-1 block whitespace-pre rounded bg-muted px-2 py-1 font-mono">{"[2,7,11,15]\n9\n[3,2,4]\n6"}</span>
+        </span>
+        <span className="block">
+          <span className="block font-semibold">How to write each kind of value</span>
+          <span className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+            {FORMAT_EXAMPLES.map(([kind, ex]) => row(kind, ex))}
+          </span>
+          <span className="mt-3 block font-semibold">Binary trees and linked lists work too</span>
+          <span className="mt-1 block text-muted-foreground">
+            Write them as lists, the way LeetCode shows them. The real nodes are built for you and passed to your method whenever the
+            argument&apos;s type says TreeNode or ListNode (in Python, its type hint, like{" "}
+            <span className="font-mono">root: Optional[TreeNode]</span>). A tree or list your method returns is shown as a list again.
+          </span>
+          <span className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            {row("a linked list (ListNode)", "head = [1,2,3]", "this is 1 → 2 → 3")}
+            {row("a list of linked lists", "lists = [[1,4],[2,3]]")}
+            {row("an empty tree or list", "root = []")}
+          </span>
+        </span>
+        <span className="block md:col-span-2">
+          <span className="block font-semibold">How a binary tree (TreeNode) is written</span>
+          <span className="mt-0.5 block text-muted-foreground">
+            Read the list left to right. Each real node takes the next two values as its left and right child;{" "}
+            <span className="font-mono">null</span> means that child is missing, and a missing child takes no values of its own.
+            Nulls at the very end are left off.
+          </span>
+          <span className="mt-2 flex flex-wrap gap-2">
+            {TREE_EXAMPLES.map(([vals, note]) => (
+              <span key={vals} className={`block ${JSON.parse(vals).length > 7 ? "w-[12.5rem]" : "w-[9rem]"} grow rounded bg-muted px-2 py-1.5`}>
+                <span className="block font-mono">root = {vals}</span>
+                <TreeDiagram vals={JSON.parse(vals)} />
+                <span className="block text-muted-foreground">{note}</span>
+              </span>
+            ))}
+          </span>
+        </span>
+      </span>
+    </span>
   );
 }

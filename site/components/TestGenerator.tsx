@@ -9,12 +9,24 @@ import { Sortable } from "@/components/Sortable";
 import {
   DEFAULT_INGREDIENTS,
   KINDS,
+  PRESETS,
+  allNames,
+  changeKind,
   cppProgram,
   makeIngredient,
   preview,
+  ORDERS,
+  parentsNote,
+  ordersFor,
+  makeSpot,
+  spotsAllowed,
+  type Spot,
+  isStrict,
   pythonProgram,
+  totalKind,
   type Ingredient,
   type Kind,
+  type Where,
 } from "@/lib/test-gen";
 import { cppShrinkFile, joinShrinkFile, pythonShrinkFile, type Judge } from "@/lib/test-shrinker";
 
@@ -24,12 +36,20 @@ const noSubscribe = () => () => {};
 export function TestGenerator() {
   const [items, setItems] = useState<Ingredient[]>(DEFAULT_INGREDIENTS);
   const [lang, setLang] = useState<Lang>("py");
-  const [shrink, setShrink] = useState(false);
+  const [shrink, setShrink] = useState(true);
   const [judge, setJudge] = useState<Judge>("brute");
   const [seed, setSeed] = useState(0); // bump to re-roll the preview
   const [copied, setCopied] = useState<string | null>(null);
 
-  const update = (id: number, patch: Partial<Ingredient>) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  // every change goes through edit: f gets the field with this id (at any depth) and returns its new version
+  const edit = (id: number, f: (it: Ingredient) => Ingredient) => setItems((xs) => mapTree(xs, id, f));
+  const ops: Ops = {
+    update: (id, patch) => edit(id, (it) => ({ ...it, ...patch })),
+    setKind: (id, kind, where) => edit(id, (it) => changeKind(it, kind, where, allNames(items))),
+    setParts: (id, parts) => edit(id, (it) => ({ ...it, of: parts })),
+    addPart: (id) => edit(id, (it) => ({ ...it, of: [...it.of, makeIngredient("number", allNames(items), "part")] })),
+    removePart: (id, partId) => edit(id, (it) => ({ ...it, of: it.of.filter((p) => p.id !== partId) })),
+  };
   const remove = (id: number) => setItems((xs) => xs.filter((x) => x.id !== id));
   const move = (i: number, d: number) =>
     setItems((xs) => {
@@ -39,7 +59,6 @@ export function TestGenerator() {
       [ys[i], ys[j]] = [ys[j], ys[i]];
       return ys;
     });
-  const add = (kind: Kind) => setItems((xs) => [...xs, makeIngredient(kind, xs.map((x) => x.name))]);
   // the sample is random, so it is only drawn in the browser (a server-drawn one wouldn't match)
   const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -58,25 +77,12 @@ export function TestGenerator() {
     <div className="mt-4 flex flex-col gap-6 lg:flex-row">
       {/* ---- left: the ingredients ---- */}
       <div className="flex w-full flex-col gap-3 lg:w-[560px] lg:shrink-0">
-        <div className="text-sm font-semibold text-foreground">
-          What one test is made of
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Sizes and bounds can use numbers defined above them: <span className="font-mono text-foreground">n</span>,{" "}
-          <span className="font-mono text-foreground">n - 1</span>, <span className="font-mono text-foreground">2 * n</span>.
-        </p>
         {shrink && <OwnRules lang={lang} />}
         {shrink && (
           <div className="rounded-md border border-amber-500/50 bg-amber-500/5 p-2.5 text-xs text-amber-700">
-            <span className="font-semibold">Order of fields matters for the shrinker; names don&apos;t.</span> The order of the fields
-            must match the order of arguments for both <span className="font-mono">solve</span> and{" "}
-            <span className="font-mono">{judge}</span>
-            {judge === "checker" && (
-              <>
-                {" "}(<span className="font-mono">checker</span> gets <span className="font-mono">answerFromSolve</span> last)
-              </>
-            )} (though the names of the
-            fields below can be anything).
+            <span className="font-semibold">Order of fields matters for the shrinker; names don&apos;t.</span> The top-level fields
+            must be in the same order as the arguments of <span className="font-mono">solve</span> and{" "}
+            <span className="font-mono">{judge}</span>; their names can be anything.
           </div>
         )}
         <Sortable
@@ -86,17 +92,10 @@ export function TestGenerator() {
           render={(it, handle, i) => (
             <Card
               it={it}
-              handle={
-                <span
-                  {...handle}
-                  title="drag to reorder"
-                  className="cursor-grab touch-none select-none px-0.5 text-muted-foreground hover:text-foreground active:cursor-grabbing"
-                >
-                  ⋮⋮
-                </span>
-              }
-              error={pv.errors.get(it.id)}
-              update={(p) => update(it.id, p)}
+              where="top"
+              handle={<Handle {...handle} />}
+              errors={pv.errors}
+              ops={ops}
               remove={() => remove(it.id)}
               up={i > 0 ? () => move(i, -1) : undefined}
               down={i < items.length - 1 ? () => move(i, 1) : undefined}
@@ -105,9 +104,13 @@ export function TestGenerator() {
         />
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-muted-foreground">add:</span>
-          {KINDS.map((k) => (
-            <button key={k.kind} onClick={() => add(k.kind)} className="rounded border border-border px-2 py-0.5 hover:bg-muted">
-              + {k.label}
+          {PRESETS.map((p) => (
+            <button
+              key={p.label}
+              onClick={() => setItems((xs) => [...xs, p.make(allNames(xs))])}
+              className="rounded border border-border px-2 py-0.5 hover:bg-muted"
+            >
+              + {p.label}
             </button>
           ))}
         </div>
@@ -146,7 +149,6 @@ export function TestGenerator() {
         )}
 
         <CodeBox
-          title={file ? "A whole file" : "Paste this once; each call gives a new random test"}
           code={file ? file.fillIn : block}
           folded={file?.gen}
           hidden={file?.machinery}
@@ -167,7 +169,9 @@ export function TestGenerator() {
             <p className="text-xs text-muted-foreground">Nothing to show yet.</p>
           ) : (
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-foreground">
-              {pv.lines.map((l) => `${l.name} = ${l.text.length > 3000 ? l.text.slice(0, 3000) + " …" : l.text}`).join("\n")}
+              {pv.lines
+                .map((l) => `${l.name} = ${l.text.length > 3000 ? l.text.slice(0, 3000) + " …" : l.text}${l.helper ? "  # not a top level input" : ""}`)
+                .join("\n")}
             </pre>
           )}
           {pv.errors.size > 0 && <p className="mt-1 text-xs text-red-600">Fix the red parts on the left; they are left out above.</p>}
@@ -225,7 +229,6 @@ function OwnRules({ lang }: { lang: Lang }) {
 // folded: code you may want to edit, folded until opened; hidden: code in the middle you never touch, folded too;
 // after: code shown below it. All of it is copied
 function CodeBox({
-  title,
   code,
   folded,
   hidden,
@@ -234,7 +237,6 @@ function CodeBox({
   onCopy,
   tall,
 }: {
-  title: string;
   code: string;
   folded?: string;
   hidden?: string;
@@ -246,7 +248,6 @@ function CodeBox({
   return (
     <div>
       <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-        <span>{title}</span>
         <button onClick={onCopy} className="ml-auto rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted">
           {copied ? "copied" : hidden ? "copy whole file" : "copy"}
         </button>
@@ -254,10 +255,9 @@ function CodeBox({
       <div className={`overflow-auto rounded-md border border-border bg-card p-3 font-mono text-xs text-foreground ${tall ? `${hidden ? "max-h-[70vh]" : "max-h-[50vh]"} min-h-24` : ""}`}>
         <pre>{code || " "}</pre>
         {folded && (
-          <details className="my-4 rounded border border-dashed border-foreground/40 px-2 py-1">
+          <details open className="my-4 rounded border border-dashed border-foreground/40 px-2 py-1">
             <summary className="cursor-pointer font-semibold text-foreground hover:text-foreground/80">
-              the random test generator ({folded.split("\n").length} lines, included when you copy): open it to edit, following the red
-              note on the left
+              the random test generator (included when you copy): edit it following the red note on the left
             </summary>
             <pre className="mt-2">{folded}</pre>
           </details>
@@ -296,24 +296,69 @@ function Check({ label, checked, onChange, title }: { label: string; checked: bo
   );
 }
 
+type Ops = {
+  update: (id: number, patch: Partial<Ingredient>) => void;
+  setKind: (id: number, kind: Kind, where: Where) => void;
+  setParts: (id: number, parts: Ingredient[]) => void;
+  addPart: (id: number) => void;
+  removePart: (id: number, partId: number) => void;
+};
+
+// the fields with the one with this id (at any depth) replaced by f(it)
+function mapTree(items: Ingredient[], id: number, f: (it: Ingredient) => Ingredient): Ingredient[] {
+  return items.map((it) => (it.id === id ? f(it) : it.of.length ? { ...it, of: mapTree(it.of, id, f) } : it));
+}
+
+function Handle(props: { "data-drag-handle": true }) {
+  return (
+    <span
+      {...props}
+      title="drag to reorder"
+      className="cursor-grab touch-none select-none px-0.5 text-muted-foreground hover:text-foreground active:cursor-grabbing"
+    >
+      ⋮⋮
+    </span>
+  );
+}
+
+function Choice<T extends string>({ value, onChange, options, title }: { value: T; onChange: (v: T) => void; options: [T, string][]; title?: string }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as T)} title={title} className={`${input} font-sans`}>
+      {options.map(([v, label]) => (
+        <option key={v} value={v}>
+          {label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+// a field can be distinct when its items can be told apart simply: numbers, strings, tuples of those
+const canBeDistinct = (item?: Ingredient) =>
+  !!item && (item.kind === "number" || item.kind === "string" || (item.kind === "tuple" && item.of.every((p) => p.kind === "number" || p.kind === "string")));
+
+// one field; a list shows its item inside it, a tuple its parts (both are cards too)
 function Card({
   it,
+  where,
   handle,
-  error,
-  update,
+  errors,
+  ops,
   remove,
   up,
   down,
 }: {
   it: Ingredient;
-  handle: React.ReactNode;
-  error?: string;
-  update: (p: Partial<Ingredient>) => void;
-  remove: () => void;
+  where: Where;
+  handle?: React.ReactNode;
+  errors: Map<number, string>;
+  ops: Ops;
+  remove?: () => void;
   up?: () => void;
   down?: () => void;
 }) {
-  const kindLabel = KINDS.find((k) => k.kind === it.kind)!.label;
+  const update = (p: Partial<Ingredient>) => ops.update(it.id, p);
+  const error = errors.get(it.id);
   const zero = (
     <div className="flex overflow-hidden rounded border border-border text-xs">
       {([true, false] as const).map((z) => (
@@ -329,7 +374,13 @@ function Card({
   );
   const weights = (
     <>
-      <Check label="weighted" checked={it.weighted} onChange={(v) => update({ weighted: v })} title="each edge also gets a random weight: (u, v, w)" />
+      <Choice
+        value={it.edgeAs}
+        onChange={(v) => update({ edgeAs: v })}
+        options={[["list", "each edge a list"], ["tuple", "each edge a tuple"]]}
+        title="how one edge is written"
+      />
+      <Check label="weighted" checked={it.weighted} onChange={(v) => update({ weighted: v })} title="each edge also gets a random weight" />
       {it.weighted && (
         <>
           <Field label="weight from" value={it.lo} onChange={(v) => update({ lo: v })} width="w-12" />
@@ -338,13 +389,52 @@ function Card({
       )}
     </>
   );
+  const wrap = (inside: string) => (it.edgeAs === "tuple" ? `(${inside})` : `[${inside}]`);
+  const note =
+    it.kind === "string" && it.text === "brackets"
+      ? `each open bracket followed by its close: "()" gives strings like (()()), "()[]" mixes both kinds, like ([])()`
+      : it.kind === "tree"
+      ? it.parents
+        ? parentsNote(it)
+        : `a list of ${wrap(`node1, node2${it.weighted ? ", weight" : ""}`)} edges`
+      : it.kind === "graph"
+        ? `a list of ${wrap(`${it.direction === "undirected" ? "node1, node2" : "nodeFrom, nodeTo"}${it.weighted ? ", weight" : ""}`)} edges; ${[
+            it.direction === "dag" ? "following them never comes back to a node" : it.direction === "directed" ? "there can be cycles" : "",
+            it.direction === "dag" ? "" : it.loops ? "an edge can go from a node to itself" : "no edge from a node to itself",
+            it.repeats ? "the same edge can come up twice" : it.direction === "directed" ? "never the same pair twice (either way round)" : "never the same edge twice",
+          ]
+            .filter(Boolean)
+            .join(", ")}`
+        : null;
+
   return (
-    <div className={`rounded-md border bg-card p-2.5 ${error ? "border-red-400" : "border-border"}`}>
+    <div className={`rounded-md border p-2.5 ${where === "top" ? "bg-card" : "bg-background"} ${error ? "border-red-400" : "border-border"}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {handle}
-        <span className="w-[4.75rem] text-xs font-semibold text-foreground">{kindLabel}</span>
-        <input value={it.name} onChange={(e) => update({ name: e.target.value })} spellCheck={false} className={`${input} w-20 font-semibold`} title="its name in the code" />
-        <span className="text-xs text-muted-foreground">=</span>
+        {where !== "item" && (
+          <>
+            <input
+              value={it.name}
+              onChange={(e) => update({ name: e.target.value })}
+              spellCheck={false}
+              className={`${input} w-20 font-semibold`}
+              title="its name in the code"
+            />
+            <span className="text-xs text-muted-foreground">=</span>
+          </>
+        )}
+        <select
+          value={it.kind}
+          onChange={(e) => ops.setKind(it.id, e.target.value as Kind, where)}
+          title="what this field is"
+          className={`${input} font-sans font-semibold`}
+        >
+          {KINDS.filter((k) => k.where.includes(where)).map((k) => (
+            <option key={k.kind} value={k.kind}>
+              {k.label}
+            </option>
+          ))}
+        </select>
 
         {it.kind === "number" && (
           <>
@@ -355,45 +445,89 @@ function Card({
         {it.kind === "list" && (
           <>
             <Field label="length" value={it.len} onChange={(v) => update({ len: v })} />
-            <Field label="values" value={it.lo} onChange={(v) => update({ lo: v })} width="w-14" />
-            <Field label="to" value={it.hi} onChange={(v) => update({ hi: v })} width="w-14" />
-            <Check label="distinct" checked={it.distinct} onChange={(v) => update({ distinct: v })} />
-            <Check label="sorted" checked={it.sorted} onChange={(v) => update({ sorted: v })} />
+            {totalKind(it) && (
+              <>
+                <Field
+                  label={totalKind(it) === "sum" ? "sum at least" : "total length at least"}
+                  value={it.totalMin}
+                  onChange={(v) => update({ totalMin: v })}
+                  width="w-20"
+                  placeholder="no limit"
+                />
+                <Field label={totalKind(it) === "sum" ? "sum at most" : "total length at most"} value={it.total} onChange={(v) => update({ total: v })} width="w-20" placeholder="no limit" />
+              </>
+            )}
+            <Choice
+              value={it.order}
+              onChange={(v) => update(isStrict(v) ? { order: v, distinct: true } : { order: v })}
+              options={
+                // (an order that no longer fits, after the item changed, stays visible so it can be changed)
+                ordersFor(it.of[0]).some(([o]) => o === it.order) ? ordersFor(it.of[0]) : [...ordersFor(it.of[0]), ORDERS.find(([o]) => o === it.order)!]
+              }
+              title="the order of the items"
+            />
+            {canBeDistinct(it.of[0]) && !isStrict(it.order) && (
+              <Check label="distinct" checked={it.distinct} onChange={(v) => update({ distinct: v })} title="no item twice" />
+            )}
           </>
         )}
         {it.kind === "string" && (
           <>
             <Field label="length" value={it.len} onChange={(v) => update({ len: v })} />
-            <Field label="characters" value={it.chars} onChange={(v) => update({ chars: v })} width="w-20" placeholder="a-z" />
-            <span className="flex gap-1 text-xs">
-              <button
-                onClick={() => update({ chars: /[A-Z]/.test(it.chars) && !/[a-z]/.test(it.chars) ? "A-Z" : "a-z" })}
-                className="rounded border border-border px-1.5 py-0.5 hover:bg-muted"
-                title="every letter"
-              >
-                all letters
-              </button>
-              <button
-                onClick={() => update({ chars: /[a-z]/.test(it.chars) ? it.chars.toUpperCase() : it.chars.toLowerCase() })}
-                className={`rounded border px-1.5 py-0.5 hover:bg-muted ${/[A-Z]/.test(it.chars) && !/[a-z]/.test(it.chars) ? "border-[hsl(var(--primary))] font-semibold text-[hsl(var(--primary))]" : "border-border"}`}
-                title="switch the letters between lowercase and capitals"
-              >
-                capitals
-              </button>
-            </span>
-          </>
-        )}
-        {it.kind === "perm" && (
-          <>
-            <Field label="of size" value={it.len} onChange={(v) => update({ len: v })} />
-            {zero}
+            <Choice
+              value={it.text}
+              onChange={(v) => update({ text: v, chars: v === "brackets" ? "()" : it.text === "brackets" ? "ab" : it.chars })}
+              options={[["any", "any"], ["palindrome", "palindrome"], ["brackets", "balanced brackets"]]}
+              title="what kind of string"
+            />
+            <Field
+              label={it.text === "brackets" ? "which brackets" : "characters"}
+              value={it.chars}
+              onChange={(v) => update({ chars: v })}
+              width="w-20"
+              placeholder={it.text === "brackets" ? "()[]" : "a-z"}
+            />
+            {it.text !== "brackets" && (
+              <span className="flex gap-1 text-xs">
+                <button
+                  onClick={() => update({ chars: /[A-Z]/.test(it.chars) && !/[a-z]/.test(it.chars) ? "A-Z" : "a-z" })}
+                  className="rounded border border-border px-1.5 py-0.5 hover:bg-muted"
+                  title="every letter"
+                >
+                  all letters
+                </button>
+                <button
+                  onClick={() => update({ chars: /[a-z]/.test(it.chars) ? it.chars.toUpperCase() : it.chars.toLowerCase() })}
+                  className={`rounded border px-1.5 py-0.5 hover:bg-muted ${/[A-Z]/.test(it.chars) && !/[a-z]/.test(it.chars) ? "border-[hsl(var(--primary))] font-semibold text-[hsl(var(--primary))]" : "border-border"}`}
+                  title="switch the letters between lowercase and capitals"
+                >
+                  capitals
+                </button>
+              </span>
+            )}
           </>
         )}
         {it.kind === "tree" && (
           <>
             <Field label="num nodes" value={it.len} onChange={(v) => update({ len: v })} />
             {zero}
-            {weights}
+            <Choice
+              value={it.parents ? "parents" : "edges"}
+              onChange={(v) => update({ parents: v === "parents" })}
+              options={[["edges", "as edges"], ["parents", "as a parent array"]]}
+            />
+            {it.parents && (
+              <>
+                <Choice
+                  value={it.rootOut ? "out" : "in"}
+                  onChange={(v) => update({ rootOut: v === "out" })}
+                  options={[["in", "root included"], ["out", "root left out"]]}
+                  title="whether the root gets an item of its own"
+                />
+                {!it.rootOut && <Field label="root's parent" value={it.rootParent} onChange={(v) => update({ rootParent: v })} width="w-14" />}
+              </>
+            )}
+            {!it.parents && weights}
           </>
         )}
         {it.kind === "graph" && (
@@ -401,42 +535,113 @@ function Card({
             <Field label="num nodes" value={it.len} onChange={(v) => update({ len: v })} />
             <Field label="num edges" value={it.m} onChange={(v) => update({ m: v })} />
             {zero}
-            <Check label="connected" checked={it.connected} onChange={(v) => update({ connected: v })} />
-            <Check
-              label="directed, no cycles (DAG)"
-              checked={it.dag}
-              onChange={(v) => update({ dag: v })}
-              title="each edge is (nodeFrom, nodeTo), and following them never loops back"
+            <Choice
+              value={it.direction}
+              onChange={(v) => update(v === "dag" ? { direction: v, loops: false } : { direction: v })}
+              options={[["undirected", "undirected"], ["directed", "directed"], ["dag", "directed, no cycles (DAG)"]]}
             />
+            <Check label="connected" checked={it.connected} onChange={(v) => update({ connected: v })} />
+            {it.direction !== "dag" && (
+              <Check label="self loops" checked={it.loops} onChange={(v) => update({ loops: v })} title="edges from a node to itself, like [2, 2]" />
+            )}
+            <Check label="repeated edges" checked={it.repeats} onChange={(v) => update({ repeats: v })} title="the same edge more than once" />
             {weights}
           </>
         )}
-        {it.kind === "grid" && (
-          <>
-            <Field label="rows" value={it.len} onChange={(v) => update({ len: v })} />
-            <Field label="columns" value={it.m} onChange={(v) => update({ m: v })} />
-            <Field label="characters" value={it.chars} onChange={(v) => update({ chars: v })} width="w-20" />
-          </>
+        {where === "top" && it.kind === "number" && (
+          <Check
+            label="not a top level input"
+            checked={it.helper}
+            onChange={(v) => update({ helper: v })}
+            title="only used by the fields below it (a length, say); not passed to solve"
+          />
         )}
 
-        <span className="ml-auto flex gap-1 text-xs text-muted-foreground">
-          <button onClick={up} disabled={!up} className="px-1 hover:text-foreground disabled:opacity-30" title="move up">↑</button>
-          <button onClick={down} disabled={!down} className="px-1 hover:text-foreground disabled:opacity-30" title="move down">↓</button>
-          <button onClick={remove} className="px-1 hover:text-foreground" title="remove">✕</button>
-        </span>
+        {(remove || up || down) && (
+          <span className="ml-auto flex gap-1 text-xs text-muted-foreground">
+            {(up || down) && (
+              <>
+                <button onClick={up} disabled={!up} className="px-1 hover:text-foreground disabled:opacity-30" title="move up">
+                  ↑
+                </button>
+                <button onClick={down} disabled={!down} className="px-1 hover:text-foreground disabled:opacity-30" title="move down">
+                  ↓
+                </button>
+              </>
+            )}
+            {remove && (
+              <button onClick={remove} className="px-1 hover:text-foreground" title="remove">
+                ✕
+              </button>
+            )}
+          </span>
+        )}
       </div>
-      {(it.kind === "tree" || it.kind === "graph") && (
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          a list of{" "}
-          <span className="font-mono">
-            {it.kind === "graph" && it.dag ? "(nodeFrom, nodeTo" : "(node1, node2"}
-            {it.weighted ? ", weight)" : ")"}
-          </span>{" "}
-          edges
-          {it.kind === "graph" && (it.dag ? "; following them never comes back to a node" : "; never a loop or a repeated edge")}
-        </p>
-      )}
+
+      {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+
+      {it.kind === "list" && it.of[0] && (
+        <div className="mt-2 border-l-2 border-border pl-3">
+          <div className="mb-1 text-[11px] text-muted-foreground">each item is a</div>
+          <Card it={it.of[0]} where="item" errors={errors} ops={ops} />
+        </div>
+      )}
+      {where === "top" && it.kind === "list" && (it.spots.length > 0 || spotsAllowed(it)) && (
+        <div className="mt-2 flex flex-col gap-1.5 border-l-2 border-border pl-3">
+          {it.spots.map((sp) => {
+            const set = (patch: Partial<Spot>) => update({ spots: it.spots.map((x) => (x.id === sp.id ? { ...x, ...patch } : x)) });
+            return (
+              <div key={sp.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <Field label="the item at index" value={sp.at} onChange={(v) => set({ at: v })} width="w-14" />
+                <Field label="is from" value={sp.lo} onChange={(v) => set({ lo: v })} width="w-14" />
+                <Field label="to" value={sp.hi} onChange={(v) => set({ hi: v })} width="w-14" />
+                <button
+                  onClick={() => update({ spots: it.spots.filter((x) => x.id !== sp.id) })}
+                  className="text-muted-foreground hover:text-foreground"
+                  title="remove this rule"
+                >
+                  ✕
+                </button>
+              </div>
+            );
+          })}
+          {spotsAllowed(it) && (
+            <div className="flex items-center gap-3 text-xs">
+              <button onClick={() => update({ spots: [...it.spots, makeSpot()] })} className="shrink-0 whitespace-nowrap rounded border border-border px-2 py-0.5 hover:bg-muted">
+                + rule for one spot
+              </button>
+              {it.spots.length > 0 && (
+                <span className="text-[11px] text-muted-foreground">(can use variables here too, like n - 1)</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {it.kind === "tuple" && (
+        <div className="mt-2 border-l-2 border-border pl-3">
+          <div className="mb-1 text-[11px] text-muted-foreground">its parts, in order (a part can use the parts above it: r from l to n)</div>
+          <Sortable
+            items={it.of}
+            id={(p) => p.id}
+            onReorder={(parts) => ops.setParts(it.id, parts)}
+            gap={6}
+            render={(p, h) => (
+              <Card
+                it={p}
+                where="part"
+                handle={<Handle {...h} />}
+                errors={errors}
+                ops={ops}
+                remove={it.of.length > 2 ? () => ops.removePart(it.id, p.id) : undefined}
+              />
+            )}
+          />
+          <button onClick={() => ops.addPart(it.id)} className="mt-1.5 rounded border border-border px-2 py-0.5 text-xs hover:bg-muted">
+            + part
+          </button>
+        </div>
+      )}
     </div>
   );
 }
