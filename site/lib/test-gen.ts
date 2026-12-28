@@ -213,14 +213,24 @@ export const rangeOf = (e: string): [string, string] | null => {
 // the kinds whose length may be a random range (their code uses the length once)
 const RANGE_OK: Kind[] = ["list", "string"];
 
+// each expression compiled once (the sample evaluates the same few for every item of a big list)
+const compiled = new Map<string, { names: string[]; run: (...args: number[]) => unknown }>();
+
 // evaluates a size / bound expression with the earlier numbers; throws a readable message
 export function evalExpr(expr: string, env: Map<string, number>): number {
   const e = expr.trim();
+  if (/^\d+$/.test(e) && e.length < 16) return Number(e); // a plain number
   if (!e) throw new Error("is empty");
-  if (!/^[\w\s+\-*/%()]+$/.test(e)) throw new Error(`"${e}": use numbers, earlier names and + - * / ( )`);
-  const names = [...new Set(e.match(/[A-Za-z_]\w*/g) ?? [])];
-  for (const n of names) if (!env.has(n)) throw new Error(`"${n}" isn't a number defined above`);
-  const v = Function(...names, `"use strict"; return (${e.replace(/(\d)_(\d)/g, "$1$2")});`)(...names.map((n) => env.get(n)));
+  let c = compiled.get(e);
+  if (!c) {
+    if (!/^[\w\s+\-*/%()]+$/.test(e)) throw new Error(`"${e}": use numbers, earlier names and + - * / ( )`);
+    const names = [...new Set(e.match(/[A-Za-z_]\w*/g) ?? [])];
+    c = { names, run: Function(...names, `"use strict"; return (${e.replace(/(\d)_(\d)/g, "$1$2")});`) as (...args: number[]) => unknown };
+    if (compiled.size > 500) compiled.clear();
+    compiled.set(e, c);
+  }
+  for (const n of c.names) if (!env.has(n)) throw new Error(`"${n}" isn't a number defined above`);
+  const v = c.run(...c.names.map((n) => env.get(n)!));
   if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(`"${e}" isn't a number`);
   return Math.floor(v);
 }
@@ -247,6 +257,32 @@ type Value = number | string | null | Value[] | Tup;
 // Python's way of writing a value: [lists] and (tuples)
 const fmt = (v: Value): string =>
   v === null ? "None" : typeof v === "number" ? String(v) : typeof v === "string" ? JSON.stringify(v) : v instanceof Tup ? `(${v.xs.map(fmt).join(", ")})` : `[${v.map(fmt).join(", ")}]`;
+// fmt, but stops once it has more than limit characters (the page shows only the start of a long sample)
+const SHOWN = 3000;
+const fmtShort = (v: Value, limit = SHOWN): string => {
+  let out = "";
+  const full = {};
+  const add = (t: string) => {
+    out += t;
+    if (out.length > limit) throw full;
+  };
+  const walk = (v: Value): void => {
+    if (v === null || typeof v !== "object") return add(fmt(v));
+    const [open, close, xs] = v instanceof Tup ? ["(", ")", v.xs] : ["[", "]", v];
+    add(open);
+    xs.forEach((x, i) => {
+      if (i) add(", ");
+      walk(x);
+    });
+    add(close);
+  };
+  try {
+    walk(v);
+  } catch (e) {
+    if (e !== full) throw e;
+  }
+  return out.slice(0, limit + 1); // (one past the limit: the page sees it's long and adds "…")
+};
 const compare = (a: Value, b: Value): number => {
   if (a instanceof Tup) a = a.xs;
   if (b instanceof Tup) b = b.xs;
@@ -481,7 +517,7 @@ export function preview(items: Ingredient[]): Preview {
     try {
       const v = value(it, env);
       if (typeof v === "number") env.set(it.name, v);
-      lines.push({ name: it.name, text: fmt(v), helper: it.helper });
+      lines.push({ name: it.name, text: fmtShort(v), helper: it.helper });
     } catch (err) {
       errors.set(err instanceof Fail ? err.id : it.id, (err as Error).message);
     }

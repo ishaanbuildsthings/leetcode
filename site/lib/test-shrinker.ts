@@ -309,7 +309,15 @@ const PY_RAND_EXTRA: Record<string, string> = {
 const PY_SHRINK_TOP = `class TooSlow(Exception):
     pass
 
-LEETCODEdef find_smallest_failure(solve, JUDGE, gen_test, max_seconds=10):
+# what went wrong, plus its kind ("solve's answer is too small", "solve crashed (ValueError)", ...), so different
+# failures can be told apart
+class Why(str):
+    def __new__(cls, text, kind):
+        why = super().__new__(cls, text)
+        why.kind = kind
+        return why
+
+LEETCODEdef find_smallest_failure(solve, JUDGE, gen_test, max_seconds=10, failures=1):
     # the test this makes, or None if its numbers can't make one
     def build(rand):
         try:
@@ -323,7 +331,7 @@ LEETCODEdef find_smallest_failure(solve, JUDGE, gen_test, max_seconds=10):
         try:
             answer = solve(*build(Rand(numbers)))
         except Exception as error:
-            return "wrong", f"solve crashed: {error!r}"
+            return "wrong", f"solve crashed: {error!r}", f"solve crashed ({type(error).__name__})"
         solved()
         try:
 `;
@@ -331,13 +339,15 @@ LEETCODEdef find_smallest_failure(solve, JUDGE, gen_test, max_seconds=10):
 const PY_JUDGE: Record<Judge, string> = {
   brute: `            expected = brute(*build(Rand(numbers)))
         except Exception as error:
-            return "crashed", f"{error!r}"
-        return "ok" if answer == expected else "wrong", f"solve returned: {answer!r}\\nbrute returned: {expected!r}"
+            return "crashed", f"{error!r}", None
+        numeric = all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (answer, expected))
+        kind = f"solve's answer is too {'big' if answer > expected else 'small'}" if numeric and answer != expected else "solve's answer is wrong"
+        return "ok" if answer == expected else "wrong", f"solve returned: {answer!r}\\nbrute returned: {expected!r}", kind
 `,
   checker: `            right = checker(*build(Rand(numbers)))
         except Exception as error:
-            return "crashed", f"{error!r}, solve returned {answer!r}"
-        return "ok" if right else "wrong", f"solve returned: {answer!r}\\nchecker says that is wrong"
+            return "crashed", f"{error!r}, solve returned {answer!r}", None
+        return "ok" if right else "wrong", f"solve returned: {answer!r}\\nchecker says that is wrong", "solve's answer is wrong"
 `,
 };
 
@@ -409,7 +419,7 @@ const PY_SHRINK_REST = `
     # runs out of patience
     def problem(numbers, show_prints=False):
         if not hasattr(os, "fork"):
-            verdict, text = judge_test(numbers, lambda: None)
+            verdict, text, kind = judge_test(numbers, lambda: None)
         else:
             if show_prints:
                 stop_helper()
@@ -421,7 +431,7 @@ const PY_SHRINK_REST = `
                 pipe.send(numbers)
                 if not pipe.poll(2):
                     stop_helper()
-                    return "solve took over 2 seconds"
+                    return Why("solve took over 2 seconds", "solve took over 2 seconds")
                 result = pipe.recv()
                 if result == "solved":
                     if not pipe.poll(patience):
@@ -432,12 +442,12 @@ const PY_SHRINK_REST = `
                 stop_helper()
                 if result == "solved":
                     raise TooSlow from None  # JUDGE ran out of memory
-                return "solve ended the program (out of memory, exit(), ...)"
-            verdict, text = result
+                return Why("solve ended the program (out of memory, exit(), ...)", "solve ended the program")
+            verdict, text, kind = result
         if verdict == "crashed":
             stop_helper()
             raise RuntimeError(f"JUDGE crashed on this test: {build(Rand(numbers))}: {text}")
-        return text if verdict == "wrong" else None
+        return Why(text, kind) if verdict == "wrong" else None
 
     # fewer numbers is simpler, then numbers closer to 0
     def size(numbers):
@@ -468,7 +478,8 @@ LEETCODE_WRAP    for f, given in (solve, values), (JUDGE, values):
 
     # Starts with every line of gen_test tiny. They take turns growing a little. If growing one makes
     # JUDGE too slow, that one stays where it was and the others go on. Then it mixes all sizes up to those.
-    def search():
+    # wanted: which failures count (later searches want a new kind); seconds: how long to look
+    def search(report=True, wanted=lambda why, numbers: True, seconds=max_seconds):
         start = monotonic()
         caps, stuck, no_leaps, cut = defaultdict(lambda: 1), set(), set(), set()
         tests, reached, edge_count = 0, [0] * len(values), defaultdict(int)
@@ -494,8 +505,8 @@ LEETCODE_WRAP    for f, given in (solve, values), (JUDGE, values):
                         return "slow"
                     no_leaps.update(rand.leaped)  # may be the big values, so those stay small from now on
                     continue
-                if why:
-                    return rand.drawn, test, rand.used
+                if why and wanted(why, rand.drawn):
+                    return rand.drawn, test, rand.used, why
                 tests += 1
                 for _, _, name in rand.used:
                     edge_count[name] += 1
@@ -504,7 +515,7 @@ LEETCODE_WRAP    for f, given in (solve, values), (JUDGE, values):
             return None
 
         found = batch(None, 300, 1)
-        while found is None and monotonic() - start < max_seconds / 2:
+        while found is None and monotonic() - start < seconds / 2:
             growing = [line for line in caps if line in cut and line not in stuck]
             if not growing:
                 break
@@ -516,9 +527,9 @@ LEETCODE_WRAP    for f, given in (solve, values), (JUDGE, values):
                 if found == "slow":
                     caps[line], found = before, None
                     stuck.add(line)
-                if found or monotonic() - start > max_seconds / 2:
+                if found or monotonic() - start > seconds / 2:
                     break
-        while found is None and monotonic() - start < max_seconds:
+        while found is None and monotonic() - start < seconds:
             cut.clear()
             found = batch(None, 300, 0.5)
             if found == "slow":  # too much at once: halve them all, then let them grow back slowly
@@ -530,6 +541,8 @@ LEETCODE_WRAP    for f, given in (solve, values), (JUDGE, values):
                     caps[line] += max(1, caps[line] // 4)
         if found and found != "slow":
             return found
+        if not report:
+            return None
         if not tests:
             print("no test could be made and finished: check the limits in gen_test, and that JUDGE is fast on tiny tests")
             return None
@@ -540,103 +553,157 @@ LEETCODE_WRAP    for f, given in (solve, values), (JUDGE, values):
             print("Edge cases among them: " + ", ".join(f"{name} x{n}" for name, n in sorted(edge_count.items(), key=lambda e: -e[1])))
         return None
 
-    print(f"looking for a failing test, up to {max_seconds} seconds...", flush=True)
-    found = search()
-    if found is None:
-        stop_helper()
-        return None
-    numbers, test, found_with = found
-    deadline = monotonic() + max_seconds
-    # keeps the edited numbers if they make a simpler test that still fails
-    def keep(edited):
-        nonlocal numbers, test
-        rand = Rand(edited)
-        built = build(rand)
-        if built is None or size(rand.drawn) >= size(numbers):
-            return False
-        try:
-            if not problem(rand.drawn):
+    # shrinks one failing test: returns the smallest one it reaches, and its numbers. kind: only tests that
+    # fail this way count (None: any); blocked: tests already shown, which it must not end up on
+    def shrink(numbers, test, kind=None, blocked=()):
+        def counts(why, drawn):
+            return why and (kind is None or why.kind == kind) and not near(drawn, blocked)
+
+        deadline = monotonic() + max_seconds
+        # keeps the edited numbers if they make a simpler test that still fails
+        def keep(edited):
+            nonlocal numbers, test
+            rand = Rand(edited)
+            built = build(rand)
+            if built is None or size(rand.drawn) >= size(numbers):
                 return False
-        except TooSlow:
-            return False
-        numbers, test = rand.drawn, built
-        return True
+            try:
+                if not counts(problem(rand.drawn), rand.drawn):
+                    return False
+            except TooSlow:
+                return False
+            numbers, test = rand.drawn, built
+            return True
 
-    def closer_to_zero(x):
-        if x < 0:
-            yield -x
-        step = abs(x)
-        while step:
-            yield x - step if x > 0 else x + step
-            step //= 2
+        def closer_to_zero(x):
+            if x < 0:
+                yield -x
+            step = abs(x)
+            while step:
+                yield x - step if x > 0 else x + step
+                step //= 2
 
-    # every edit worth trying: move one number toward 0, remove one number, or lower one (it may be a
-    # length) and remove one or two after it, or a run of 3 to 8 (a whole item of a list of tuples, say)
-    def edits():
-        for i, x in enumerate(numbers):
-            for y in closer_to_zero(x):
-                yield numbers[:i] + [y] + numbers[i + 1:]
-        for x in set(numbers):  # every copy of a repeated number at once, in case the test needs them equal
-            if x and numbers.count(x) > 1:
+        # every edit worth trying: move one number toward 0, remove one number, or lower one (it may be a
+        # length) and remove one or two after it, or a run of 3 to 8 (a whole item of a list of tuples, say)
+        def edits():
+            for i, x in enumerate(numbers):
                 for y in closer_to_zero(x):
-                    yield [y if v == x else v for v in numbers]
-        for i in range(len(numbers)):
-            yield numbers[:i] + numbers[i + 1:]
-        for removed in (1, 2) if len(numbers) <= 60 else (1,):
+                    yield numbers[:i] + [y] + numbers[i + 1:]
+            for x in set(numbers):  # every copy of a repeated number at once, in case the test needs them equal
+                if x and numbers.count(x) > 1:
+                    for y in closer_to_zero(x):
+                        yield [y if v == x else v for v in numbers]
+            for i in range(len(numbers)):
+                yield numbers[:i] + numbers[i + 1:]
+            for removed in (1, 2) if len(numbers) <= 60 else (1,):
+                for i, x in enumerate(numbers):
+                    if x == 0:
+                        continue
+                    start = numbers[:i] + [x - 1 if x > 0 else x + 1]
+                    for j in range(i + 1, len(numbers)):
+                        if removed == 1:
+                            yield start + numbers[i + 1:j] + numbers[j + 1:]
+                        else:
+                            for k in range(j + 1, len(numbers)):
+                                yield start + numbers[i + 1:j] + numbers[j + 1:k] + numbers[k + 1:]
             for i, x in enumerate(numbers):
                 if x == 0:
                     continue
                 start = numbers[:i] + [x - 1 if x > 0 else x + 1]
                 for j in range(i + 1, len(numbers)):
-                    if removed == 1:
-                        yield start + numbers[i + 1:j] + numbers[j + 1:]
-                    else:
-                        for k in range(j + 1, len(numbers)):
-                            yield start + numbers[i + 1:j] + numbers[j + 1:k] + numbers[k + 1:]
-        for i, x in enumerate(numbers):
-            if x == 0:
-                continue
-            start = numbers[:i] + [x - 1 if x > 0 else x + 1]
-            for j in range(i + 1, len(numbers)):
-                for run in range(3, min(8, len(numbers) - j) + 1):
-                    yield start + numbers[i + 1:j] + numbers[j + run:]
+                    for run in range(3, min(8, len(numbers) - j) + 1):
+                        yield start + numbers[i + 1:j] + numbers[j + run:]
 
-    # edits can get stuck, so then try new random tests of about this size, in case one is even simpler
-    def simpler_random_test():
-        nonlocal numbers, test, patience
-        patience = 0.02
-        caps, stop = defaultdict(lambda: max(1, *map(abs, numbers), 1)), min(deadline, monotonic() + 1)
-        while monotonic() < stop:
-            rand = Rand(None, caps, None, caps)
-            built = build(rand)
-            try:
-                if built is not None and size(rand.drawn) < size(numbers) and problem(rand.drawn):
-                    numbers, test = rand.drawn, built
-                    return True
-            except TooSlow:
-                pass
+        # edits can get stuck, so then try new random tests of about this size, in case one is even simpler
+        def simpler_random_test():
+            nonlocal numbers, test, patience
+            patience = 0.02
+            caps, stop = defaultdict(lambda: max(1, *map(abs, numbers), 1)), min(deadline, monotonic() + 1)
+            while monotonic() < stop:
+                rand = Rand(None, caps, None, caps)
+                built = build(rand)
+                try:
+                    if built is not None and size(rand.drawn) < size(numbers) and counts(problem(rand.drawn), rand.drawn):
+                        numbers, test = rand.drawn, built
+                        return True
+                except TooSlow:
+                    pass
+            return False
+
+        while monotonic() < deadline:
+            for edited in edits():
+                if monotonic() > deadline or keep(edited):
+                    break
+            else:
+                if not simpler_random_test():
+                    break
+        return numbers, test
+
+    # two tests made of the same numbers in another order count as the same (coins [2, 3] and [3, 2])
+    def same_numbers(numbers):
+        return tuple(sorted(numbers))
+
+    # whether these numbers are a near copy of a shown test: the same numbers, or all but one the same
+    # ([2, 1, 1, 3] after [2, 1, 1, 2])
+    def near(numbers, shown_keys):
+        for key in shown_keys:
+            if len(key) == len(numbers) and sum((Counter(key) - Counter(numbers)).values()) <= 1:
+                return True
         return False
 
-    while monotonic() < deadline:
-        for edited in edits():
-            if monotonic() > deadline or keep(edited):
-                break
-        else:
-            if not simpler_random_test():
-                break
+    # prints one failing test (heading: a line or more above it)
+    def show(numbers, test, found_with, heading):
+        for file, line, name in found_with:
+            print(f"(found with an edge case: {name}, from line {line}: {linecache.getline(file, line).strip()})")
+        print(heading)
+        for name, value in zip(input_names(), test):
+            print(f"{name} = {value!r}")
+        print(problem(numbers, show_prints=True), flush=True)  # with whatever your code prints
 
-    patience = 0.5
-    for file, line, name in found_with:
-        print(f"(found with an edge case: {name}, from line {line}: {linecache.getline(file, line).strip()})")
-    print("FAILED. Smallest failing test found:")
-    for name, value in zip(input_names(), test):
-        print(f"{name} = {value!r}")
-    print(problem(numbers, show_prints=True))  # with whatever your code prints
+    if failures > 1:
+        print(f"looking for up to {failures} different failing tests, up to {max_seconds} seconds each...", flush=True)
+    else:
+        print(f"looking for a failing test, up to {max_seconds} seconds...", flush=True)
+    # The first is the smallest failing test of all. Each later one fails in a new way (too high instead of
+    # too low, a crash, ...) if there is one; if not, it's another test that fails the same way
+    begin = monotonic()
+    found = search()
+    shown, keys, kinds = [], set(), set()  # the failing tests shown so far, and how they fail
+    kind, rounds, new_kinds = None, 0, True  # new_kinds: False once a search for a new way to fail found none
+    while found is not None:
+        numbers, test = shrink(found[0], found[1], kind, keys)
+        patience = 0.5
+        if not near(numbers, keys):
+            keys.add(same_numbers(numbers))
+            shown.append(test)
+            how = problem(numbers).kind  # (how it fails)
+            kinds.add(how)
+            if failures == 1:
+                heading = "FAILED. Smallest failing test found:"
+            else:
+                title = f" failing test {len(shown)} of {failures}{' (the smallest)' if len(shown) == 1 else ''} "
+                heading = f"\\n{title:=^76}\\n{how}"
+            show(numbers, test, found[2], heading)
+        rounds += 1
+        # (a few tries, since a search can end up on one already shown, and about max_seconds per test in all)
+        if len(shown) >= failures or rounds >= 3 * failures or monotonic() - begin > max_seconds * (failures + 1):
+            break
+        print("\\nlooking for a different failing test...", flush=True)
+        found = search(report=False, wanted=lambda why, numbers: why.kind not in kinds) if new_kinds else None
+        if found is None:  # no new way to fail: another test that fails one of the same ways
+            new_kinds = False
+            found = search(report=False, wanted=lambda why, numbers: not near(numbers, keys), seconds=max_seconds / 2)
+        kind = found and found[3].kind
+    if shown and len(shown) < failures:
+        print(f"no other different failing test found ({len(shown)} of {failures}).")
+    elif failures > 1:
+        print("=" * 76)
     stop_helper()
-    return test`;
+    return shown if failures > 1 else shown[0] if shown else None`;
 
 // leetcode: the solution is a LeetCode class Solution, pasted as is
-export function pythonShrinkFile(items: Ingredient[], judge: Judge, leetcode = false): ShrinkFile {
+// failures: how many different smallest failing tests to look for (1: stop at the first)
+export function pythonShrinkFile(items: Ingredient[], judge: Judge, leetcode = false, failures = 1): ShrinkFile {
   const args = inputs(items).map((i) => i.name).join(", ");
   const { body, uses } = pythonCode(items, "shrink");
   const target = leetcode ? "Solution().methodName" : "solve";
@@ -666,7 +733,9 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge, leetcode = f
           "from itertools import *",
           "from functools import *",
           "from math import inf, gcd, lcm, comb, perm, factorial, isqrt, sqrt, log, log2, ceil, floor",
-          "import math, string, re",
+          "from string import *",
+          "from random import *",
+          "import collections, heapq, bisect, itertools, functools, math, string, re, random, operator, sys",
           "try:",
           "    from sortedcontainers import SortedList, SortedDict, SortedSet",
           "except ImportError:",
@@ -682,6 +751,7 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge, leetcode = f
       ...(leetcode
         ? [
             "# paste your LeetCode solution here as is. Each test calls its method on a fresh Solution()",
+            "# (ListNode and TreeNode are not supported; sortedcontainers is)",
             "class Solution:",
             "    def methodName(self, argumentsGoHere):",
             "        pass",
@@ -712,7 +782,7 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge, leetcode = f
       "import math",
       "import functools",
       "import linecache",
-      "from collections import defaultdict",
+      "from collections import Counter, defaultdict",
       "from inspect import signature",
       "from multiprocessing import Pipe",
       "from time import monotonic",
@@ -726,7 +796,8 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge, leetcode = f
     run: [
       banner("#", RUN),
       "",
-      `find_smallest_failure(${leetcode ? "Solution" : "solve"}, ${judge}, gen_test)`,
+      ...(failures > 1 ? [`# failures=${failures}: up to ${failures} different smallest failing tests, not just the first`] : []),
+      `find_smallest_failure(${leetcode ? "Solution" : "solve"}, ${judge}, gen_test${failures > 1 ? `, failures=${failures}` : ""})`,
     ].join("\n"),
   };
 }
@@ -1135,7 +1206,8 @@ template <class T> void show(const T& value) {
 const CPP_JUDGE: Record<Judge, string> = {
   brute: String.raw`                auto expected = apply(brute, input);
                 right = answer == expected;
-                if (!right) {
+                if (!right) *kind = orderKind(answer, expected);
+                if (!right && print) {
                     cout << "brute returned: ";
                     show(expected);
                     cout << endl;
@@ -1153,6 +1225,17 @@ string sourceLine(int line) {
     return first == string::npos ? "" : text.substr(first);
 }
 
+int failures = 1;  // how many different smallest failing tests to look for (1: stop at the first)
+
+// how a test fails, so different failures can be told apart
+const vector<string> KINDS = {"solve's answer is wrong", "solve's answer is too big", "solve's answer is too small", "solve crashed (exception)",
+                              "solve crashed (segfault or similar)", "solve took over 2 seconds"};
+template <class A, class B>
+int orderKind(const A& answer, const B& expected) {
+    if constexpr (is_arithmetic_v<A> && is_arithmetic_v<B> && !is_same_v<A, bool> && !is_same_v<B, bool>) return answer > expected ? 1 : 2;
+    else return 0;
+}
+
 template <class Solve, class Judge, class GenTest>
 void findSmallestFailure(Solve solve, Judge JUDGE, GenTest genTest, vector<string> names, double maxSeconds = 10) {
     Rand rand;
@@ -1165,6 +1248,9 @@ void findSmallestFailure(Solve solve, Judge JUDGE, GenTest genTest, vector<strin
     auto now = [] { return chrono::duration<double>(chrono::steady_clock::now().time_since_epoch()).count(); };
     // set by the copy below once solve is done, so we know which of the two crashed or was slow
     auto solved = (volatile bool*)mmap(nullptr, 1, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+    // how the last test failed (an index into KINDS), set by the copy too
+    auto kind = (volatile int*)mmap(nullptr, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+    int lastKind = 0;
 
     double patience = 0.5;  // seconds JUDGE gets for one test
 
@@ -1178,6 +1264,7 @@ void findSmallestFailure(Solve solve, Judge JUDGE, GenTest genTest, vector<strin
             setitimer(ITIMER_REAL, &timer, nullptr);
         };
         *solved = false;
+        *kind = 0;
         cout.flush();
         pid_t child = fork();
         if (child < 0) throw runtime_error("could not start a test (fork failed)");
@@ -1202,6 +1289,7 @@ void findSmallestFailure(Solve solve, Judge JUDGE, GenTest genTest, vector<strin
                 }
 BODY
             } catch (const exception& error) {
+                if (!*solved) *kind = 3;
                 cout << (*solved ? "JUDGE" : "solve") << " crashed: " << error.what() << endl;
                 _exit(*solved ? OTHER_CRASHED : WRONG);
             }
@@ -1210,8 +1298,10 @@ BODY
         }
         int status = 0;
         waitpid(child, &status, 0);
+        lastKind = *kind;
         if (WIFEXITED(status) && (WEXITSTATUS(status) == RIGHT || WEXITSTATUS(status) == WRONG)) return (Result)WEXITSTATUS(status);
         bool slow = WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM;
+        if (!*solved) lastKind = slow ? 5 : 4;
         bool outOfMemory = WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL;
         if (*solved) return slow || outOfMemory ? TOO_SLOW : OTHER_CRASHED;
         if (print) cout << (slow ? "solve took over 2 seconds" : "solve crashed (segfault or similar)") << endl;
@@ -1237,9 +1327,14 @@ BODY
     // JUDGE too slow, that one stays where it was and the others go on. Then it mixes all sizes up to those.
     Test test;
     Numbers numbers;
-    vector<pair<int, string>> foundWith;  // the edge cases of the first failing test
-    auto search = [&] {
+    vector<pair<int, string>> foundWith;  // the edge cases of the failing test found
+    int foundKind = 0;  // and how it fails
+    // wanted: which failures count (later searches want a new kind); seconds: how long to look
+    auto search = [&](bool report, auto wanted, double seconds) {
         double start = now();
+        rand.caps.clear();  // (shrinking changes these)
+        rand.noLeaps.clear();
+        rand.cut.clear();
         long long tests = 0;
         map<string, long long> edgeCount;
         set<int> stuck;
@@ -1272,9 +1367,10 @@ BODY
                     rand.noLeaps.insert(rand.leaped.begin(), rand.leaped.end());  // may be the big values, so those stay small from now on
                     continue;
                 }
-                if (result == WRONG) {
+                if (result == WRONG && wanted(lastKind, rand.drawn)) {
                     numbers = rand.drawn;
                     foundWith = rand.edgeCasesUsed;
+                    foundKind = lastKind;
                     return FOUND;
                 }
                 tests++;
@@ -1294,7 +1390,7 @@ BODY
         };
 
         Outcome outcome = batch(0, 300, 1);
-        while (outcome == NOTHING && now() - start < maxSeconds / 2) {
+        while (outcome == NOTHING && now() - start < seconds / 2) {
             vector<int> growing;
             for (auto [line, cap] : rand.caps)
                 if (rand.cut.count(line) && !stuck.count(line)) growing.push_back(line);
@@ -1309,10 +1405,10 @@ BODY
                     stuck.insert(line);
                     outcome = NOTHING;
                 }
-                if (outcome == FOUND || now() - start > maxSeconds / 2) break;
+                if (outcome == FOUND || now() - start > seconds / 2) break;
             }
         }
-        while (outcome == NOTHING && now() - start < maxSeconds) {
+        while (outcome == NOTHING && now() - start < seconds) {
             rand.cut.clear();
             outcome = batch(0, 300, 0.5);
             if (outcome == SLOW) {  // too much at once: halve them all, then let them grow back slowly
@@ -1323,6 +1419,7 @@ BODY
             }
         }
         if (outcome == FOUND) return true;
+        if (!report) return false;
         if (tests == 0) {
             cout << "no test could be made and finished: check the limits in genTest, and that JUDGE is fast on tiny tests" << endl;
             return false;
@@ -1339,10 +1436,29 @@ BODY
         }
         return false;
     };
-    cout << "looking for a failing test, up to " << maxSeconds << " seconds..." << endl;
-    if (!search()) return;
-    double deadline = now() + maxSeconds;
+    double deadline = 0;
     auto outOfTime = [&] { return now() > deadline; };
+    int wantKind = -1;  // shrinking keeps only tests that fail this way (-1: any)
+    set<Numbers> blocked;  // tests already shown, which shrinking must not end up on
+    // two tests made of the same numbers in another order count as the same (coins {2, 3} and {3, 2})
+    auto sameNumbers = [](Numbers a) {
+        sort(a.begin(), a.end());
+        return a;
+    };
+    // whether these numbers are a near copy of a shown test: the same numbers, or all but one the same ({2, 1, 1, 3} after {2, 1, 1, 2})
+    auto near = [&](const Numbers& used, const set<Numbers>& shownKeys) {
+        Numbers mine = sameNumbers(used);
+        for (const Numbers& key : shownKeys) {
+            if (key.size() != mine.size()) continue;
+            Numbers extra;
+            set_difference(key.begin(), key.end(), mine.begin(), mine.end(), back_inserter(extra));
+            if (extra.size() <= 1) return true;
+        }
+        return false;
+    };
+    auto counts = [&](const Test& built, const Numbers& used) {
+        return check(built, false) == WRONG && (wantKind < 0 || lastKind == wantKind) && !near(used, blocked);
+    };
 
     // keeps the edited numbers if they make a simpler test that still fails
     auto keep = [&](const Numbers& edited) {
@@ -1354,7 +1470,7 @@ BODY
             return false;
         }
         Numbers used = rand.drawn;
-        if (!simpler(used, numbers) || check(built, false) != WRONG) return false;
+        if (!simpler(used, numbers) || !counts(built, used)) return false;
         numbers = used;
         test = built;
         return true;
@@ -1444,7 +1560,7 @@ BODY
                 continue;
             }
             Numbers used = rand.drawn;
-            if (simpler(used, numbers) && check(built, false) == WRONG) {
+            if (simpler(used, numbers) && counts(built, used)) {
                 numbers = used;
                 test = built;
                 return true;
@@ -1452,17 +1568,51 @@ BODY
         }
         return false;
     };
-    while (!outOfTime() && (shrinkOnce() || simplerRandomTest())) {}
-
-    patience = 0.5;
-    for (auto& [line, name] : foundWith) cout << "(found with an edge case: " << name << ", from line " << line << ": " << sourceLine(line) << ")\n";
-    cout << "FAILED. Smallest failing test found:\n";
-    showTest(test);
-    check(test, true);
+    // The first is the smallest failing test of all. Each later one fails in a new way (too high instead of
+    // too low, a crash, ...) if there is one; if not, it's another test that fails the same way
+    if (failures > 1) cout << "looking for up to " << failures << " different failing tests, up to " << maxSeconds << " seconds each..." << endl;
+    else cout << "looking for a failing test, up to " << maxSeconds << " seconds..." << endl;
+    double begin = now();
+    if (!search(true, [](int, const Numbers&) { return true; }, maxSeconds)) return;
+    set<Numbers> shown;  // the failing tests shown so far
+    set<int> kinds;  // and how they fail
+    bool newKinds = true;  // false once a search for a new way to fail found none
+    for (int rounds = 1;; rounds++) {
+        deadline = now() + maxSeconds;
+        blocked = shown;
+        while (!outOfTime() && (shrinkOnce() || simplerRandomTest())) {}
+        patience = 0.5;
+        if (!near(numbers, shown)) {
+            shown.insert(sameNumbers(numbers));
+            check(test, false);  // (how it fails)
+            kinds.insert(lastKind);
+            for (auto& [line, name] : foundWith) cout << "(found with an edge case: " << name << ", from line " << line << ": " << sourceLine(line) << ")\n";
+            if (failures == 1) cout << "FAILED. Smallest failing test found:\n";
+            else {
+                string title = " failing test " + to_string(shown.size()) + " of " + to_string(failures) + (shown.size() == 1 ? " (the smallest) " : " ");
+                int left = (76 - (int)title.size()) / 2;
+                cout << "\n" << string(left, '=') << title << string(76 - left - title.size(), '=') << "\n" << KINDS[lastKind] << "\n";
+            }
+            showTest(test);
+            check(test, true);
+        }
+        // (a few tries, since a search can end up on one already shown, and about maxSeconds per test in all)
+        if ((int)shown.size() >= failures || rounds >= 3 * failures || now() - begin > maxSeconds * (failures + 1)) break;
+        cout << "\nlooking for a different failing test..." << endl;
+        bool found = newKinds && search(false, [&](int how, const Numbers&) { return !kinds.count(how); }, maxSeconds);
+        if (!found) {  // no new way to fail: another test that fails one of the same ways
+            newKinds = false;
+            found = search(false, [&](int, const Numbers& used) { return !near(used, shown); }, maxSeconds / 2);
+        }
+        if (!found) break;
+        wantKind = foundKind;
+    }
+    if ((int)shown.size() < failures) cout << "no other different failing test found (" << shown.size() << " of " << failures << ")." << endl;
+    else if (failures > 1) cout << string(76, '=') << endl;
 }`;
 
 // leetcode: the solution is a LeetCode class Solution, pasted as is, plus a solve line naming its method
-export function cppShrinkFile(items: Ingredient[], judge: Judge, leetcode = false): ShrinkFile {
+export function cppShrinkFile(items: Ingredient[], judge: Judge, leetcode = false, failures = 1): ShrinkFile {
   const names = inputs(items).map((i) => i.name);
   const args = names.join(", ");
   const params = inputs(items).map((it) => `${cppType(it)} ${it.name}`);
@@ -1502,7 +1652,7 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge, leetcode = fals
       "",
       ...(leetcode
         ? [
-            "// 1. Paste your LeetCode solution here as is.",
+            "// 1. Paste your LeetCode solution here as is. (ListNode and TreeNode are not supported.)",
             "class Solution {",
             "public:",
             `    long long methodName(${params.join(", ")}) {`,
@@ -1545,6 +1695,7 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge, leetcode = fals
       banner("//", RUN),
       "",
       "int main() {",
+      ...(failures > 1 ? [`    shrinker::failures = ${failures};  // up to ${failures} different smallest failing tests, not just the first`] : []),
       `    shrinker::findSmallestFailure(solve, ${judge}, genTest, {${names.map((n) => JSON.stringify(n)).join(", ")}});  // the names are only for printing`,
       "}",
     ].join("\n"),
@@ -1557,12 +1708,29 @@ export const joinShrinkFile = (file: ShrinkFile) => [file.fillIn + "\n\n" + file
 // the same file with pasted code in place of the stubs, for the page's "Run it here" panel
 export const runnableShrinkFile = (file: ShrinkFile, pasted: string) => joinShrinkFile({ ...file, fillIn: file.head + "\n" + pasted.trim() });
 
-// a LeetCode C++ class Solution: the solve line that calls its first public method, or null if none is found
+// a LeetCode C++ class Solution: the solve line that calls its method, or null if none is found. The method: the first
+// public one that takes as many arguments as there are inputs, or else the first public one
 export function cppLeetcodeSolve(items: Ingredient[], solution: string): string | null {
   const start = solution.search(/public\s*:/);
+  if (start < 0) return null;
   const body = solution.slice(start).replace(/^public\s*:/, "");
-  const m = start >= 0 ? body.match(/(?:^|[;{}\s])[\w:<>,\s*&]+?\s[*&]*(\w+)\s*\([^)]*\)\s*(?:const\s*)?\{/) : null;
-  if (!m || ["if", "for", "while", "switch", "return"].includes(m[1])) return null;
-  const params = inputs(items).map((it) => `${cppType(it)} ${it.name}`).join(", ");
-  return `auto solve(${params}) { return Solution().${m[1]}(${inputs(items).map((it) => it.name).join(", ")}); }`;
+  // how many arguments a parameter list has (commas inside <...> or (...) don't count)
+  const count = (list: string) => {
+    if (!list.trim()) return 0;
+    let depth = 0, n = 1;
+    for (const ch of list) {
+      if (ch === "<" || ch === "(") depth++;
+      else if (ch === ">" || ch === ")") depth--;
+      else if (ch === "," && depth === 0) n++;
+    }
+    return n;
+  };
+  const methods = [...body.matchAll(/(?:^|[;{}\s])[\w:<>,\s*&]+?\s[*&]*(\w+)\s*\(((?:[^()]|\([^()]*\))*)\)\s*(?:const\s*)?\{/g)]
+    .map((m) => ({ name: m[1], args: count(m[2]) }))
+    .filter((m) => !["if", "for", "while", "switch", "return", "catch"].includes(m.name));
+  const ins = inputs(items);
+  const pick = methods.find((m) => m.args === ins.length) ?? methods[0];
+  if (!pick) return null;
+  const params = ins.map((it) => `${cppType(it)} ${it.name}`).join(", ");
+  return `auto solve(${params}) { return Solution().${pick.name}(${ins.map((it) => it.name).join(", ")}); }`;
 }

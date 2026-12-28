@@ -14,7 +14,7 @@
 //     Host), so a website that points its own name at 127.0.0.1 (DNS rebinding) is refused
 //   - it runs only fixed programs (python, or g++ then the program it built), never a shell, so a request can't pick
 //     what runs; it can only send the file's text
-// Limits: one run at a time (a new one stops the old), 1 MB of code, 1 MB of output, 90 seconds, after which the run
+// Limits: one run at a time (a new one stops the old), 1 MB of code, 1 MB of output, 3 minutes, after which the run
 // and everything it started are killed. Each run gets a new folder in the temp directory, deleted after.
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -29,7 +29,7 @@ const pairingFile = path.join(siteDir, ".local-runner.json");
 const FIRST_PORT = Number(process.env.RUNNER_PORT) || 3917; // if taken, the next free one (the page finds it in pairingFile)
 const MAX_CODE = 1 << 20;
 const MAX_OUTPUT = 1 << 20;
-const MAX_SECONDS = 90;
+const MAX_SECONDS = 180; // (looking for 5 different failing tests can take a minute)
 const token = crypto.randomBytes(32).toString("hex");
 
 // the programs it may run, found once at start

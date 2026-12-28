@@ -21,6 +21,8 @@ import {
   makeSpot,
   spotsAllowed,
   edgeToggles,
+  inputs,
+  cppType,
   type Spot,
   isStrict,
   pythonProgram,
@@ -40,6 +42,14 @@ export function TestGenerator() {
   const [shrink, setShrink] = useState(true);
   const [judge, setJudge] = useState<Judge>("brute");
   const [leetcode, setLeetcode] = useState(false); // the solution is a LeetCode class Solution
+  const [failures, setFailures] = useState("1"); // how many different smallest failing tests the shrinker looks for
+  const [beforeExample, setBeforeExample] = useState<Ingredient[] | null>(null); // the form the example replaced (null: no example)
+  // a new language / mode empties the Run it here boxes (the panel starts over), and undoes a loaded example
+  const newMode = <T,>(set: (v: T) => void) => (v: T) => {
+    if (beforeExample) setItems(beforeExample);
+    setBeforeExample(null);
+    set(v);
+  };
   const [view, setView] = useState<"run" | "code">("run"); // shrink mode on localhost: run it on the page, or the file to copy
   const [seed, setSeed] = useState(0); // bump to re-roll the preview
   const [copied, setCopied] = useState<string | null>(null);
@@ -67,7 +77,8 @@ export function TestGenerator() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pv = useMemo(() => (inBrowser ? preview(items) : { lines: [], errors: new Map<number, string>() }), [items, seed, inBrowser]);
   // what gets copied: a function that returns one random test, or a whole file that finds and shrinks a failing one
-  const file = shrink ? (lang === "py" ? pythonShrinkFile : cppShrinkFile)(items, judge, leetcode) : null;
+  const failureCount = Math.min(20, Math.max(1, Math.floor(Number(failures)) || 1)); // (blank or nonsense: 1)
+  const file = shrink ? (lang === "py" ? pythonShrinkFile : cppShrinkFile)(items, judge, leetcode, failureCount) : null;
   const block = file ? joinShrinkFile(file) : (lang === "py" ? pythonProgram : cppProgram)(items);
   const runHere = !!file && inBrowser && LOCAL_HOSTS.has(window.location.hostname); // (the tabs: localhost only)
 
@@ -124,7 +135,7 @@ export function TestGenerator() {
       {/* ---- right: code + preview ---- */}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Toggle value={lang} onChange={setLang} options={[["py", "Python"], ["cpp", "C++"]]} />
+          <Toggle value={lang} onChange={newMode(setLang)} options={[["py", "Python"], ["cpp", "C++"]]} />
           <Toggle
             value={shrink ? "shrink" : "gen"}
             onChange={(v) => setShrink(v === "shrink")}
@@ -133,18 +144,41 @@ export function TestGenerator() {
           {shrink && (
             <Toggle
               value={judge}
-              onChange={setJudge}
+              onChange={newMode(setJudge)}
               options={[["brute", "one right answer: brute force"], ["checker", "many right answers: checker"]]}
             />
           )}
           {shrink && (
             <Toggle
               value={leetcode ? "lc" : "plain"}
-              onChange={(v) => setLeetcode(v === "lc")}
+              onChange={(v) => newMode(setLeetcode)(v === "lc")}
               options={[["plain", "solve function"], ["lc", "LeetCode class Solution"]]}
             />
           )}
+          {shrink && (
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title="After the first failing test, it keeps looking for ones that fail in a different way (too high instead of too low, a crash, ...), or else other tests that fail the same way">
+              failing tests to find:
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={failures}
+                onChange={(e) => setFailures(e.target.value)}
+                className={`${input} w-14`}
+              />
+            </span>
+          )}
         </div>
+        {shrink && leetcode && (
+          <p className="text-xs text-muted-foreground">
+            LeetCode mode: <span className="font-mono">ListNode</span> and <span className="font-mono">TreeNode</span> are not supported.{" "}
+            {lang === "py" ? (
+              <>
+                <span className="font-mono">sortedcontainers</span> (SortedList, SortedDict, SortedSet) is supported.
+              </>
+            ) : null}
+          </p>
+        )}
         {runHere && (
           <div className="flex gap-4 border-b border-border text-sm">
             {([["run", "Run it here"], ["code", "Code"]] as const).map(([v, label]) => (
@@ -161,7 +195,24 @@ export function TestGenerator() {
         {/* (kept mounted when hidden, so the pasted code and output stay) */}
         {runHere && file && (
           <div className={view === "run" ? "" : "hidden"}>
-            <RunHere file={file} items={items} lang={lang} leetcode={leetcode} judge={judge} />
+            <RunHere
+              key={`${lang} ${leetcode} ${judge}`}
+              file={file}
+              items={items}
+              lang={lang}
+              leetcode={leetcode}
+              judge={judge}
+              exampleOn={!!beforeExample}
+              setExample={(on) => {
+                if (on) {
+                  setBeforeExample(items);
+                  setItems(exampleForm());
+                } else if (beforeExample) {
+                  setItems(beforeExample);
+                  setBeforeExample(null);
+                }
+              }}
+            />
           </div>
         )}
         {shrink && (!runHere || view === "code") && (
@@ -215,9 +266,110 @@ export function TestGenerator() {
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+// The "example" button: house robber (most money from houses in a row, never two side by side), with a greedy that's
+// wrong on purpose, so Run finds a failing test. Its form: n (not an input), then nums, n numbers from 1 to 10
+const exampleForm = (): Ingredient[] => {
+  const taken = new Set<string>();
+  return [
+    makeIngredient("number", taken, "top", { name: "n", lo: "1", hi: "8", helper: true }),
+    makeIngredient("list", taken, "top", { name: "nums", len: "n", of: [makeIngredient("number", taken, "item", { lo: "1", hi: "10" })] }),
+  ];
+};
+const fitsExample = (items: Ingredient[]) => {
+  const ins = inputs(items);
+  return ins.length === 1 && ins[0].kind === "list" && ins[0].of[0]?.kind === "number";
+};
+const EXAMPLE = {
+  py: {
+    solve: (name: string) => `def solve(${name}):
+    # wrong on purpose: takes every other house
+    return max(sum(${name}[0::2]), sum(${name}[1::2]))`,
+    lc: (name: string) => `class Solution:
+    def rob(self, ${name}: List[int]) -> int:
+        # wrong on purpose: takes every other house
+        return max(sum(${name}[0::2]), sum(${name}[1::2]))`,
+    brute: (name: string) => `def brute(${name}):
+    best = 0
+    for mask in range(1 << len(${name})):  # every set of houses
+        if mask & (mask >> 1) == 0:  # no two side by side
+            best = max(best, sum(x for i, x in enumerate(${name}) if mask >> i & 1))
+    return best`,
+    checker: (name: string, lc: boolean) => `def checker(${name}):
+    answer = ${lc ? "Solution().rob" : "solve"}(${name})
+    best = 0
+    for mask in range(1 << len(${name})):  # every set of houses
+        if mask & (mask >> 1) == 0:  # no two side by side
+            best = max(best, sum(x for i, x in enumerate(${name}) if mask >> i & 1))
+    return answer == best`,
+  },
+  cpp: {
+    solve: (name: string) => `long long solve(vector<int> ${name}) {
+    // wrong on purpose: takes every other house
+    long long even = 0, odd = 0;
+    for (int i = 0; i < (int)${name}.size(); i++) (i % 2 ? odd : even) += ${name}[i];
+    return max(even, odd);
+}`,
+    lc: (name: string) => `class Solution {
+public:
+    int rob(vector<int>& ${name}) {
+        // wrong on purpose: takes every other house
+        int even = 0, odd = 0;
+        for (int i = 0; i < (int)${name}.size(); i++) (i % 2 ? odd : even) += ${name}[i];
+        return max(even, odd);
+    }
+};`,
+    brute: (name: string) => `long long brute(vector<int> ${name}) {
+    int n = ${name}.size();
+    long long best = 0;
+    for (int mask = 0; mask < (1 << n); mask++) {  // every set of houses
+        if (mask & (mask >> 1)) continue;  // two side by side
+        long long sum = 0;
+        for (int i = 0; i < n; i++) if (mask >> i & 1) sum += ${name}[i];
+        best = max(best, sum);
+    }
+    return best;
+}`,
+    checker: (name: string, lc: boolean) => `bool checker(vector<int> ${name}) {
+    auto answer = ${lc ? "Solution().rob" : "solve"}(${name});
+    int n = ${name}.size();
+    long long best = 0;
+    for (int mask = 0; mask < (1 << n); mask++) {  // every set of houses
+        if (mask & (mask >> 1)) continue;  // two side by side
+        long long sum = 0;
+        for (int i = 0; i < n; i++) if (mask >> i & 1) sum += ${name}[i];
+        best = max(best, sum);
+    }
+    return answer == best;
+}`,
+  },
+};
+const exampleCode = (lang: Lang, leetcode: boolean, judge: Judge, name: string) => {
+  const ex = EXAMPLE[lang];
+  return {
+    solution: leetcode ? ex.lc(name) : ex.solve(name),
+    judge: judge === "brute" ? ex.brute(name) : ex.checker(name, leetcode),
+  };
+};
+
 // Runs the file on this computer through the local runner (scripts/local-runner.mjs, started with npm run runner):
 // real pypy3 / g++, with the pasted code in place of the stubs. Only on a localhost page; nothing is saved.
-function RunHere({ file, items, lang, leetcode, judge }: { file: ShrinkFile; items: Ingredient[]; lang: Lang; leetcode: boolean; judge: Judge }) {
+function RunHere({
+  file,
+  items,
+  lang,
+  leetcode,
+  judge,
+  exampleOn,
+  setExample,
+}: {
+  file: ShrinkFile;
+  items: Ingredient[];
+  lang: Lang;
+  leetcode: boolean;
+  judge: Judge;
+  exampleOn: boolean; // the example is loaded (the button clears it)
+  setExample: (on: boolean) => void; // sets the form to the example's, or back to the one before
+}) {
   const [runner, setRunner] = useState<{ state: "checking" | "off" | "on"; port?: number; token?: string; pythons?: string[]; gxx?: string | null }>({
     state: "checking",
   });
@@ -242,18 +394,25 @@ function RunHere({ file, items, lang, leetcode, judge }: { file: ShrinkFile; ite
   useEffect(() => {
     connect();
   }, []);
+  useEffect(() => () => running?.abort(), [running]); // (a new mode starts the panel over: stop a run in progress)
 
   const py = lang === "py";
   const solveLine = !py && leetcode ? cppLeetcodeSolve(items, solution) : "";
+  // the names the shrinker calls: is each one in what was pasted?
+  const defines = (code: string, name: string) =>
+    py ? new RegExp(`^\\s*(def\\s+${name}\\s*\\(|${name}\\s*=)`, "m").test(code) : new RegExp(`\\b${name}\\s*(\\(|=)`).test(code);
+  const solutionMissing = !!solution.trim() && (leetcode ? !/\bclass\s+Solution\b/.test(solution) : !defines(solution, "solve"));
+  const judgeMissing = !!judgeCode.trim() && !defines(judgeCode, judge);
   const problem =
-    !solution.trim() ? "paste your solution first" :
-    !judgeCode.trim() ? `paste your ${judge} first` :
+    !solution.trim() || !judgeCode.trim() ? "empty" : // (Run stays off; nothing to say)
+    solutionMissing ? (leetcode ? "no class Solution found" : "no function named solve found") :
+    judgeMissing ? `no function named ${judge} found` :
     solveLine === null ? "couldn't find your method in class Solution (after public:)" :
     py && !python ? "no Python found" :
     !py && !runner.gxx ? "no g++ found: brew install gcc" : null;
 
   const run = async () => {
-    if (problem || runner.state !== "on") return;
+    if (problem || runner.state !== "on") return; // (also when a box is empty)
     const stop = new AbortController();
     setRunning(stop);
     setOutput("");
@@ -280,14 +439,28 @@ function RunHere({ file, items, lang, leetcode, judge }: { file: ShrinkFile; ite
     }
   };
 
-  const solutionHint = py
-    ? leetcode ? "class Solution:\n    def maxSubArray(self, nums: List[int]) -> int:\n        ..." : "def solve(n, A):\n    ..."
-    : leetcode ? "class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n        ...\n    }\n};" : "long long solve(int n, vector<int> A) {\n    ...\n}";
-  const judgeHint =
-    judge === "brute"
-      ? py ? "def brute(n, A):\n    ...  # slow but right" : "long long brute(int n, vector<int> A) {\n    ...  // slow but right\n}"
-      : py ? `def checker(n, A):\n    answer = ${leetcode ? "Solution().maxSubArray" : "solve"}(n, A)\n    return ...  # True if it's right`
-        : "bool checker(int n, vector<int> A) {\n    auto answer = solve(n, A);\n    return ...;  // true if it's right\n}";
+  // the hints follow the form: its top-level fields, in order, are the inputs
+  const names = inputs(items).map((it) => it.name);
+  const args = names.join(", ");
+  const params = inputs(items).map((it) => `${cppType(it)} ${it.name}`).join(", ");
+  const example = fitsExample(items) ? exampleCode(lang, leetcode, judge, names[0]) : null; // (shown as the hints when the form fits)
+  const toggleExample = () => {
+    running?.abort();
+    const code = exampleOn ? { solution: "", judge: "" } : exampleCode(lang, leetcode, judge, "nums");
+    setExample(!exampleOn);
+    setSolution(code.solution);
+    setJudgeCode(code.judge);
+    setOutput("");
+  };
+  const solutionHint = example ? example.solution : py
+    ? leetcode ? `class Solution:\n    def yourMethod(self${args ? ", " + args : ""}):\n        ...` : `def solve(${args}):\n    ...`
+    : leetcode ? `class Solution {\npublic:\n    long long yourMethod(${params}) {\n        ...\n    }\n};` : `long long solve(${params}) {\n    ...\n}`;
+  const judgeHint = example
+    ? example.judge
+    : judge === "brute"
+      ? py ? `def brute(${args}):\n    ...  # slow but right` : `long long brute(${params}) {\n    ...  // slow but right\n}`
+      : py ? `def checker(${args}):\n    answer = ${leetcode ? "Solution().yourMethod" : "solve"}(${args})\n    return ...  # True if it's right`
+        : `bool checker(${params}) {\n    auto answer = ${leetcode ? "Solution().yourMethod" : "solve"}(${args});\n    return ...;  // true if it's right\n}`;
   const box = "h-36 w-full resize-y rounded border border-border bg-background p-2 font-mono text-xs placeholder:text-muted-foreground/60";
 
   return (
@@ -295,14 +468,15 @@ function RunHere({ file, items, lang, leetcode, judge }: { file: ShrinkFile; ite
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground">
           {runner.state === "checking"
-            ? "looking for the local runner…"
+            ? "looking for the backend…"
             : runner.state === "on"
-              ? `with the local runner on this computer (${py ? runner.pythons?.join(", ") || "no Python" : runner.gxx || "no g++"})`
+              ? `runs on the backend (${py ? runner.pythons?.join(", ") || "no Python" : runner.gxx || "no g++"})`
               : null}
         </span>
         {runner.state === "off" && (
           <span className="text-muted-foreground">
-            Start the local runner in a terminal, in the site folder: <span className="font-mono text-foreground">npm run runner</span>, then{" "}
+            The backend isn&apos;t running: start the site with <span className="font-mono text-foreground">npm run dev</span> (or only the backend
+            with <span className="font-mono text-foreground">npm run runner</span>), then{" "}
             <button onClick={connect} className="rounded border border-border px-1.5 hover:bg-muted">
               check again
             </button>
@@ -313,19 +487,39 @@ function RunHere({ file, items, lang, leetcode, judge }: { file: ShrinkFile; ite
         <>
           <div className="grid gap-2 md:grid-cols-2">
             <label className="flex flex-col gap-1">
-              <span className="text-muted-foreground">{leetcode ? "your LeetCode solution, as is" : "your solution (solve)"}</span>
+              <span className="text-muted-foreground">
+                {leetcode ? (
+                  <>
+                    your LeetCode <span className="font-mono font-bold text-foreground">class Solution</span>, as is. Its method can be called
+                    anything: the harness finds it (the first {lang === "cpp" ? "public " : ""}one that takes as many arguments as there are fields).
+                    Argument order must match the fields, but names can be different.
+                  </>
+                ) : (
+                  <>
+                    solution, named <span className="font-mono font-bold text-foreground">solve</span>. It must return the answer, not print it.
+                    Argument order must match the fields, but names can be different.
+                  </>
+                )}
+              </span>
               <textarea value={solution} onChange={(e) => setSolution(e.target.value)} placeholder={solutionHint} spellCheck={false} className={box} />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-muted-foreground">{judge === "brute" ? "a slow solution you trust (brute)" : "the checker"}</span>
+              <span className="text-muted-foreground">
+                {judge === "brute" ? "brute force" : "checker"}, named <span className="font-mono font-bold text-foreground">{judge}</span>.{" "}
+                {judge === "brute" ? "It must return the answer, not print it." : `It must return ${py ? "True" : "true"} if the answer is right.`} Argument
+                order must match the fields, but names can be different.
+              </span>
               <textarea value={judgeCode} onChange={(e) => setJudgeCode(e.target.value)} placeholder={judgeHint} spellCheck={false} className={box} />
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {running ? (
-              <button onClick={() => running.abort()} className="rounded border border-border px-3 py-1 font-semibold hover:bg-muted">
-                Stop
-              </button>
+              <>
+                <button onClick={() => running.abort()} className="rounded border border-border px-3 py-1 font-semibold hover:bg-muted">
+                  Stop
+                </button>
+                <Elapsed />
+              </>
             ) : (
               <button
                 onClick={run}
@@ -335,20 +529,93 @@ function RunHere({ file, items, lang, leetcode, judge }: { file: ShrinkFile; ite
                 Run
               </button>
             )}
+            <button
+              onClick={toggleExample}
+              className="rounded border border-border px-2 py-1 hover:bg-muted"
+              title={
+                exampleOn
+                  ? "Empties both boxes and puts the form back the way it was before the example"
+                  : "Sets the form and both boxes to a small example (house robber, with a greedy that's wrong on purpose). Then press Run."
+              }
+            >
+              {exampleOn ? "clear" : "example"}
+            </button>
             {py && (runner.pythons?.length ?? 0) > 1 && (
               <Toggle value={python} onChange={setPython} options={runner.pythons!.map((p) => [p, p] as [string, string])} />
             )}
-            {problem && <span className="text-muted-foreground">{problem}</span>}
+            {problem && problem !== "empty" && <span className="font-semibold text-red-600">{problem}</span>}
             {!py && leetcode && solveLine && <span className="font-mono text-muted-foreground">{solveLine.replace(/^auto solve\([^)]*\)/, "solve")}</span>}
           </div>
-          {(output || running) && (
-            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded border border-border bg-background p-2 font-mono text-xs">
-              {output || "starting…"}
-            </pre>
-          )}
+          {(output || running) && <RunOutput text={output || "starting…"} />}
         </>
       )}
     </div>
+  );
+}
+
+// The run's output. With several failing tests, each gets its own card (the shrinker prints a "=== failing test 2 of
+// 5 ===" line above each, then how it fails); the lines between them ("looking for a different failing test...") are grey
+const DIVIDER = /^=+ (failing test \d+ of \d+(?: \(the smallest\))?) =+$/;
+function RunOutput({ text }: { text: string }) {
+  const lines = text.split("\n");
+  if (!lines.some((l) => DIVIDER.test(l))) {
+    return <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded border border-border bg-background p-2 font-mono text-xs">{text}</pre>;
+  }
+  type Part = { kind: "note"; text: string } | { kind: "test"; title: string; why: string; body: string[] };
+  const parts: Part[] = [];
+  let card: Extract<Part, { kind: "test" }> | null = null;
+  let foundWith: string[] = []; // "(found with an edge case: ...)" lines come just before their test's divider
+  for (const line of lines) {
+    const m = line.match(DIVIDER);
+    if (m) {
+      card = { kind: "test", title: m[1], why: "", body: [...foundWith] };
+      foundWith = [];
+      parts.push(card);
+    } else if (!card && line.startsWith("(found with an edge case")) {
+      foundWith.push(line);
+    } else if (/^=+$/.test(line) || (!line.trim() && !card)) {
+      continue;
+    } else if (/^(looking for|no other different)/.test(line)) {
+      card = null;
+      parts.push({ kind: "note", text: line });
+    } else if (card && !card.why) card.why = line;
+    else if (card) card.body.push(line);
+    else parts.push({ kind: "note", text: line });
+  }
+  return (
+    <div className="flex max-h-[32rem] flex-col gap-2 overflow-auto">
+      {parts.map((p, i) =>
+        p.kind === "note" ? (
+          <div key={i} className="font-mono text-xs text-muted-foreground">
+            {p.text}
+          </div>
+        ) : (
+          <div key={i} className="overflow-hidden rounded border border-red-300 bg-background">
+            <div className="flex flex-wrap items-baseline gap-x-2 border-b border-red-200 bg-red-50 px-2 py-1">
+              <span className="font-semibold text-red-700">{p.title[0].toUpperCase() + p.title.slice(1)}</span>
+              <span className="text-red-600">{p.why}</span>
+            </div>
+            <pre className="whitespace-pre-wrap p-2 font-mono text-xs">{p.body.join("\n").trim()}</pre>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+// a spinner and the seconds since it appeared (while a run is going)
+function Elapsed() {
+  const [start] = useState(() => Date.now());
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <span className="flex items-center gap-1.5 text-muted-foreground">
+      <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+      running {Math.floor((now - start) / 1000)}s
+    </span>
   );
 }
 
