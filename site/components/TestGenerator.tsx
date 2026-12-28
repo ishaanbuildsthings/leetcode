@@ -4,7 +4,7 @@
 // of Python or C++ that makes one random test from them (lib/test-gen.ts), or one that also finds a test a solution
 // fails and shrinks it (lib/test-shrinker.ts).
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   DEFAULT_INGREDIENTS,
   KINDS,
@@ -39,6 +39,40 @@ export function TestGenerator() {
       return ys;
     });
   const add = (kind: Kind) => setItems((xs) => [...xs, makeIngredient(kind, xs.map((x) => x.name))]);
+  // drag a card by its handle (pointer events, so mouse, touchpad and touch all work); it lands before or after
+  // the card under the pointer
+  type Drag = { id: number; over?: number; after?: boolean } | null;
+  const [drag, setDragState] = useState<Drag>(null);
+  const dragRef = useRef<Drag>(null);
+  const setDrag = (d: Drag) => {
+    dragRef.current = d;
+    setDragState(d);
+  };
+  const startDrag = (id: number) => {
+    setDrag({ id });
+    document.body.style.userSelect = "none";
+    const onMove = (e: PointerEvent) => {
+      const card = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-card]");
+      if (!card) return;
+      const box = card.getBoundingClientRect();
+      setDrag({ id, over: Number(card.dataset.card), after: e.clientY > box.top + box.height / 2 });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.userSelect = "";
+      const d = dragRef.current;
+      if (d?.over !== undefined && d.over !== d.id)
+        setItems((xs) => {
+          const ys = xs.filter((x) => x.id !== d.id);
+          const at = ys.findIndex((x) => x.id === d.over) + (d.after ? 1 : 0);
+          return [...ys.slice(0, at), xs.find((x) => x.id === d.id)!, ...ys.slice(at)];
+        });
+      setDrag(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   // the sample is random, so it is only drawn in the browser (a server-drawn one wouldn't match)
   const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false);
@@ -80,15 +114,34 @@ export function TestGenerator() {
           </div>
         )}
         {items.map((it, i) => (
-          <Card
+          <div
             key={it.id}
+            data-card={it.id}
+            className={`-my-[3px] border-y-[3px] border-transparent ${
+              drag && drag.over === it.id && drag.id !== it.id ? (drag.after ? "!border-b-[hsl(var(--primary))]" : "!border-t-[hsl(var(--primary))]") : ""
+            } ${drag?.id === it.id ? "opacity-40" : ""}`}
+          >
+          <Card
             it={it}
+            handle={
+              <span
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  startDrag(it.id);
+                }}
+                title="drag to reorder"
+                className="cursor-grab touch-none select-none px-0.5 text-muted-foreground hover:text-foreground active:cursor-grabbing"
+              >
+                ⋮⋮
+              </span>
+            }
             error={pv.errors.get(it.id)}
             update={(p) => update(it.id, p)}
             remove={() => remove(it.id)}
             up={i > 0 ? () => move(i, -1) : undefined}
             down={i < items.length - 1 ? () => move(i, 1) : undefined}
           />
+          </div>
         ))}
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-muted-foreground">add:</span>
@@ -285,6 +338,7 @@ function Check({ label, checked, onChange, title }: { label: string; checked: bo
 
 function Card({
   it,
+  handle,
   error,
   update,
   remove,
@@ -292,6 +346,7 @@ function Card({
   down,
 }: {
   it: Ingredient;
+  handle: React.ReactNode;
   error?: string;
   update: (p: Partial<Ingredient>) => void;
   remove: () => void;
@@ -326,7 +381,8 @@ function Card({
   return (
     <div className={`rounded-md border bg-card p-2.5 ${error ? "border-red-400" : "border-border"}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="w-24 text-xs font-semibold text-foreground">{kindLabel}</span>
+        {handle}
+        <span className="w-[4.75rem] text-xs font-semibold text-foreground">{kindLabel}</span>
         <input value={it.name} onChange={(e) => update({ name: e.target.value })} spellCheck={false} className={`${input} w-20 font-semibold`} title="its name in the code" />
         <span className="text-xs text-muted-foreground">=</span>
 
