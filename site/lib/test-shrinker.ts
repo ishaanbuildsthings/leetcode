@@ -10,7 +10,8 @@ import { cpp, cppBlock, expandChars, py, quote, type Ingredient } from "./test-g
 // how a wrong answer is noticed: compared with a brute force, or by a function that says if an answer is right
 export type Judge = "brute" | "checker";
 
-export type ShrinkFile = { fillIn: string; machinery: string; run: string };
+// fillIn: solve and brute / checker; gen: gen_test (folded on the page, but easy to open and edit)
+export type ShrinkFile = { fillIn: string; gen: string; machinery: string; run: string };
 
 const indent = (code: string) => code.split("\n").map((l) => (l ? "    " + l : l)).join("\n");
 const banner = (comment: string, text: string) => `${comment} ${`==================== ${text} `.padEnd(76, "=")}`;
@@ -86,42 +87,70 @@ const PY_RAND = `class Rand:
     def string(self, length, chars):
         return "".join(chars[self.pick(0, len(chars) - 1)] for _ in range(length))
 
-    # adds a number from lo to hi that isn't in used (a sorted list) to it
-    def fresh(self, lo, hi, used):
-        at = len(self.drawn)
-        x = self.pick(lo, hi - len(used))
+    # count new numbers from lo to hi, none of them in used (a set, which gets them) and none twice. Each is
+    # one entry of drawn. Replayed numbers that are taken move up to the next free one (after hi: from lo)
+    def fresh(self, lo, hi, count, used):
+        if count <= 0:
+            return []
+        if count > hi - lo + 1 - len(used):
+            raise ValueError(f"impossible test: asked for {count} more different numbers from {lo} to {hi}")
+        out = []
         if self.replay is None:
-            for taken in used:  # step over the taken ones, so every free number is equally likely
-                if taken > x:
-                    break
-                x += 1
-        else:
-            x = min(max(self.replay[at] if at < len(self.replay) else 0, lo), hi)
-            while x in used:
-                x = x + 1 if x < hi else lo
-        self.drawn[at] = x
-        insort(used, x)
-        return x
+            if hi - lo + 1 < 2 * (count + len(used)) + 16:  # crowded: list the free ones and take random ones out
+                pool = [x for x in range(lo, hi + 1) if x not in used]
+                for _ in range(count):
+                    i = random.randint(0, len(pool) - 1)
+                    pool[i], pool[-1] = pool[-1], pool[i]
+                    out.append(pool.pop())
+                used.update(out)
+            else:  # roomy: a random number, again if it is taken (rarely)
+                while len(out) < count:
+                    x = random.randint(lo, hi)
+                    if x not in used:
+                        used.add(x)
+                        out.append(x)
+            self.drawn += out
+            return out
+        jump = {}  # a taken number -> a later number to look at instead (none of the ones skipped are free)
+        def next_free(x):
+            path = []
+            while x <= hi and x in used:
+                path.append(x)
+                x = jump.get(x, x + 1)
+            for y in path:
+                jump[y] = x
+            return x
+        for _ in range(count):
+            at = len(self.drawn)
+            x = next_free(min(max(self.replay[at] if at < len(self.replay) else 0, lo), hi))
+            if x > hi:
+                x = next_free(lo)
+            used.add(x)
+            out.append(x)
+            self.drawn.append(x)
+        return out
 
     def distinct(self, count, lo, hi):
         lo, hi = self.near(lo, hi, is_value=True, at_least=count)
-        used = []
-        return [self.fresh(lo, hi, used) for _ in range(count)]
+        return self.fresh(lo, hi, count, set())
 
     def tree(self, num_nodes, first_node):
         label = self.distinct(num_nodes, first_node, first_node + num_nodes - 1)
         return [(label[self.pick(0, i - 1)], label[i]) for i in range(1, num_nodes)]
 
-    # no loops or repeated edges, and following the edges as (from, to) never makes a cycle
+    # no loops or repeated edges, and following the edges as (from, to) never makes a cycle. Pair number
+    # j * (j - 1) / 2 + i is nodes (i, j) with i < j
     def graph(self, num_nodes, num_edges, first_node, connected):
         label = self.distinct(num_nodes, first_node, first_node + num_nodes - 1)
-        pairs = [(i, j) for j in range(num_nodes) for i in range(j)]
         used = []
         if connected:  # a random tree first
             used = [i * (i - 1) // 2 + self.pick(0, i - 1) for i in range(1, num_nodes)]
-        while len(used) < num_edges:
-            self.fresh(0, len(pairs) - 1, used)
-        return [(label[pairs[e][0]], label[pairs[e][1]]) for e in used]`;
+        used += self.fresh(0, num_nodes * (num_nodes - 1) // 2 - 1, num_edges - len(used), set(used))
+        edges = []
+        for e in sorted(used):
+            j = (1 + math.isqrt(1 + 8 * e)) // 2
+            edges.append((label[e - j * (j - 1) // 2], label[j]))
+        return edges`;
 
 const PY_SHRINK_TOP = `class TooSlow(Exception):
     pass
@@ -235,8 +264,18 @@ const PY_SHRINK_REST = `
     def size(numbers):
         return len(numbers), [(abs(x), x < 0) for x in numbers]
 
-    # the values gen_test makes must fit the inputs of both functions
-    values = gen_test(Rand([]))
+    # the values gen_test makes must fit the inputs of both functions (from the simplest test, or a random
+    # one if gen_test rejects that)
+    values, cap = build(Rand([])), 1
+    while values is None and cap < 1 << 64:
+        for _ in range(20):
+            values = build(Rand(None, defaultdict(lambda: cap)))
+            if values is not None:
+                break
+        cap *= 4
+    if values is None:
+        print("gen_test rejected every test it made (it always raised ValueError): check the rules in gen_test")
+        return None
     for f, given in (solve, values), CHECKED:
         try:
             signature(f).bind(*given)
@@ -424,35 +463,34 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
   const second =
     judge === "brute"
       ? [
-          "# 2. A slow solution you trust. Same inputs, returns the right answer.",
-          `def brute(${args}):`,
-          `    raise NotImplementedError("fill in brute")`,
+          "# function name must match the find_smallest_failure(...) call below, and must return the answer",
+          "def brute(argumentsGoHere):",
+          "    pass",
         ]
       : [
-          "# 2. Gets the same inputs plus what solve returned. Returns True if that answer is right.",
-          `def checker(${[...names, "answer"].join(", ")}):`,
-          `    raise NotImplementedError("fill in checker")`,
+          "# function name must match the find_smallest_failure(...) call below. Gets what solve returned last,",
+          "# and must return True if that answer is right",
+          "def checker(argumentsGoHere, answerFromSolve):",
+          "    pass",
         ];
   return {
     fillIn: [
       banner("#", FILL),
-      "# Keep the function names. Inputs can be named anything.",
-      "",
-      "# 1. The solution you're testing. Return the answer, don't print it.",
-      `#    For LeetCode: return Solution().yourMethod(${args})`,
-      `def solve(${args}):`,
-      `    raise NotImplementedError("fill in solve")`,
+      "# function name must match the find_smallest_failure(...) call below, and must return the answer",
+      "def solve(argumentsGoHere):",
+      "    pass",
       "",
       ...second,
-      "",
-      `# 3. Makes one random test. Use the problem's REAL limits: tests start tiny and grow until ${judge} is too slow.`,
-      "#",
-      `#    !!! THE RETURN ORDER MUST MATCH THE INPUT ORDER OF solve AND ${judge} !!!`,
-      `#    You return:  ${args}`,
-      `#    They get:    solve(${args})   ${judge}(${judge === "brute" ? args : [...names, "answer"].join(", ")})`,
+    ].join("\n"),
+    gen: [
+      `# Makes one random test. Use the problem's REAL limits: tests start tiny and grow until ${judge} is too slow.`,
+      "# Every random choice must come from rand (rand.number, rand.numbers, rand.distinct, ...), never from random.",
+      "# A test that breaks a rule you can't build in: raise ValueError, and the shrinker skips it.",
       "def gen_test(rand):",
       indent(pythonGen(items) || "pass"),
-      `    return [${args}]  # <- same order as solve and ${judge}`,
+      "    # add your own logic here if needed. A test that breaks a rule? Skip it, for example:",
+      "    # if sum(A) > 25: raise ValueError",
+      `    return [${args}]  # <- same order as the arguments of solve and ${judge}`,
     ].join("\n"),
     // inside an if / a namespace, so an editor can fold all of it into one line
     machinery: `if True:  ${banner("#", HIDDEN)}\n` + indent([
@@ -460,7 +498,7 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
       "import random",
       "import signal",
       "import sys",
-      "from bisect import insort",
+      "import math",
       "from collections import defaultdict",
       "from copy import deepcopy",
       "from inspect import signature",
@@ -556,29 +594,56 @@ const CPP_RAND = String.raw`struct Rand {
         return result;
     }
 
-    // adds a number from lo to hi that isn't in used (sorted) to it
-    long long fresh(long long lo, long long hi, vector<long long>& used) {
-        size_t at = drawn.size();
-        long long x = pick(lo, hi - (long long)used.size());
+    // count new numbers from lo to hi, none of them in used (which gets them) and none twice. Each is
+    // one entry of drawn. Replayed numbers that are taken move up to the next free one (after hi: from lo)
+    vector<long long> fresh(long long lo, long long hi, long long count, unordered_set<long long>& used) {
+        vector<long long> out;
+        if (count <= 0) return out;
+        if (count > hi - lo + 1 - (long long)used.size())
+            throw invalid_argument("impossible test: asked for " + to_string(count) + " more different numbers from " + to_string(lo) + " to " + to_string(hi));
         if (!replaying) {
-            for (long long taken : used) {  // step over the taken ones, so every free number is equally likely
-                if (taken > x) break;
-                x++;
+            if (hi - lo + 1 < 2 * (count + (long long)used.size()) + 16) {  // crowded: list the free ones and take random ones out
+                vector<long long> pool;
+                for (long long x = lo; x <= hi; x++)
+                    if (!used.count(x)) pool.push_back(x);
+                for (long long k = 0; k < count; k++) {
+                    swap(pool[uniform_int_distribution<size_t>(0, pool.size() - 1)(rng)], pool.back());
+                    out.push_back(pool.back()), pool.pop_back();
+                }
+                used.insert(out.begin(), out.end());
+            } else {  // roomy: a random number, again if it is taken (rarely)
+                while ((long long)out.size() < count) {
+                    long long x = uniform_int_distribution<long long>(lo, hi)(rng);
+                    if (used.insert(x).second) out.push_back(x);
+                }
             }
-        } else {
-            x = min(max(at < replay.size() ? replay[at] : 0LL, lo), hi);
-            while (binary_search(used.begin(), used.end(), x)) x = x < hi ? x + 1 : lo;
+            drawn.insert(drawn.end(), out.begin(), out.end());
+            return out;
         }
-        drawn[at] = x;
-        used.insert(lower_bound(used.begin(), used.end(), x), x);
-        return x;
+        unordered_map<long long, long long> jump;  // a taken number -> a later number to look at instead (none of the ones skipped are free)
+        auto nextFree = [&](long long x) {
+            vector<long long> path;
+            while (x <= hi && used.count(x)) {
+                path.push_back(x);
+                auto it = jump.find(x);
+                x = it == jump.end() ? x + 1 : it->second;
+            }
+            for (long long y : path) jump[y] = x;
+            return x;
+        };
+        for (long long k = 0; k < count; k++) {
+            size_t at = drawn.size();
+            long long x = nextFree(min(max(at < replay.size() ? replay[at] : 0LL, lo), hi));
+            if (x > hi) x = nextFree(lo);
+            used.insert(x), out.push_back(x), drawn.push_back(x);
+        }
+        return out;
     }
 
     vector<long long> distinct(int count, long long lo, long long hi, int line = __builtin_LINE()) {
         tie(lo, hi) = near(lo, hi, line, true, count);
-        vector<long long> used, result;
-        for (int i = 0; i < count; i++) result.push_back(fresh(lo, hi, used));
-        return result;
+        unordered_set<long long> used;
+        return fresh(lo, hi, count, used);
     }
 
     vector<pair<int, int>> tree(int numNodes, int firstNode) {
@@ -588,17 +653,23 @@ const CPP_RAND = String.raw`struct Rand {
         return edges;
     }
 
-    // no loops or repeated edges, and following the edges as {from, to} never makes a cycle
+    // no loops or repeated edges, and following the edges as {from, to} never makes a cycle. Pair number
+    // j * (j - 1) / 2 + i is nodes {i, j} with i < j
     vector<pair<int, int>> graph(int numNodes, int numEdges, int firstNode, bool connected) {
         auto label = distinct(numNodes, firstNode, firstNode + numNodes - 1);
-        vector<pair<int, int>> pairs, edges;
-        for (int j = 0; j < numNodes; j++)
-            for (int i = 0; i < j; i++) pairs.push_back({i, j});
         vector<long long> used;
         if (connected)  // a random tree first
             for (int i = 1; i < numNodes; i++) used.push_back(1LL * i * (i - 1) / 2 + pick(0, i - 1));
-        while ((int)used.size() < numEdges) fresh(0, (long long)pairs.size() - 1, used);
-        for (long long e : used) edges.push_back({label[pairs[e].first], label[pairs[e].second]});
+        unordered_set<long long> taken(used.begin(), used.end());
+        for (long long e : fresh(0, 1LL * numNodes * (numNodes - 1) / 2 - 1, numEdges - (long long)used.size(), taken)) used.push_back(e);
+        sort(used.begin(), used.end());
+        vector<pair<int, int>> edges;
+        for (long long e : used) {
+            long long j = (1 + sqrtl(1.0L + 8.0L * e)) / 2;
+            while (j * (j - 1) / 2 > e) j--;
+            while ((j + 1) * j / 2 <= e) j++;
+            edges.push_back({label[e - j * (j - 1) / 2], label[j]});
+        }
         return edges;
     }
 };`;
@@ -648,6 +719,8 @@ void findSmallestFailure(Solve solve, Judge JUDGE, GenTest genTest, vector<strin
     Rand rand;
     using Numbers = vector<long long>;
     using Test = decltype(genTest(rand));
+    // one name per value genTest returns (names you didn't list, say after adding a value by hand: value 1, value 2, ...)
+    for (size_t i = names.size(); i < tuple_size_v<Test>; i++) names.push_back("value " + to_string(i + 1));
     enum Result { RIGHT = 10, WRONG = 11, OTHER_CRASHED = 12, TOO_SLOW };
 
     auto now = [] { return chrono::duration<double>(chrono::steady_clock::now().time_since_epoch()).count(); };
@@ -810,7 +883,7 @@ BODY
             return false;
         }
         cout << "no failing test found in " << tests << " tests. Biggest ones tried:\n";
-        for (int i = 0; i < (int)names.size(); i++) cout << "  " << names[i] << ": " << (isList[i] ? "length " : "") << "up to " << reached[i] << endl;
+        for (int i = 0; i < (int)tuple_size_v<Test>; i++) cout << "  " << names[i] << ": " << (isList[i] ? "length " : "") << "up to " << reached[i] << endl;
         return false;
     };
     cout << "looking for a failing test, up to " << maxSeconds << " seconds..." << endl;
@@ -968,8 +1041,8 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
         ]
       : [
           "// 2. Gets the same inputs plus what solve returned. Returns true if that answer is right.",
-          "//    Give answer the same type solve returns.",
-          `bool checker(${[...params, "long long answer"].join(", ")}) {`,
+          "//    Give answerFromSolve the same type solve returns.",
+          `bool checker(${[...params, "long long answerFromSolve"].join(", ")}) {`,
           `    throw logic_error("fill in checker");`,
           "}",
         ];
@@ -993,15 +1066,16 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
       "}",
       "",
       ...second,
-      "",
-      `// 3. Makes one random test. Use the problem's REAL limits: tests start tiny and grow until ${judge} is too slow.`,
-      "//",
-      `//    !!! THE RETURN ORDER MUST MATCH THE INPUT ORDER OF solve AND ${judge} !!!`,
-      `//    You return:  ${args}`,
-      `//    They get:    solve(${args})   ${judge}(${judge === "brute" ? args : [...names, "answer"].join(", ")})`,
+    ].join("\n"),
+    gen: [
+      `// Makes one random test. Use the problem's REAL limits: tests start tiny and grow until ${judge} is too slow.`,
+      "// Every random choice must come from rand (rand.number, rand.value, rand.distinct, ...), never from rng or rand().",
+      "// A test that breaks a rule you can't build in: throw invalid_argument, and the shrinker skips it.",
       "auto genTest = [](auto& rand) {",
       indent(cppGen(items)),
-      `    return make_tuple(${args});  // <- same order as solve and ${judge}`,
+      "    // add your own logic here if needed. A test that breaks a rule? Skip it, for example:",
+      '    // if (accumulate(A.begin(), A.end(), 0LL) > 25) throw invalid_argument("too big");',
+      `    return make_tuple(${args});  // <- same order as the arguments of solve and ${judge}`,
       "};",
     ].join("\n"),
     machinery: `namespace shrinker {  ${banner("//", HIDDEN)}\n` + indent([
@@ -1023,4 +1097,4 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
 }
 
 // the whole file, which is what gets copied
-export const joinShrinkFile = (file: ShrinkFile) => [file.fillIn, file.machinery, file.run].join("\n\n\n") + "\n";
+export const joinShrinkFile = (file: ShrinkFile) => [file.fillIn + "\n\n" + file.gen, file.machinery, file.run].join("\n\n\n") + "\n";

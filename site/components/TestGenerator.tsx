@@ -59,12 +59,26 @@ export function TestGenerator() {
       {/* ---- left: the ingredients ---- */}
       <div className="flex w-full flex-col gap-3 lg:w-[560px] lg:shrink-0">
         <div className="text-sm font-semibold text-foreground">
-          What one test is made of <span className="font-normal text-muted-foreground">(top to bottom)</span>
+          What one test is made of
         </div>
         <p className="text-xs text-muted-foreground">
           Sizes and bounds can use numbers defined above them: <span className="font-mono text-foreground">n</span>,{" "}
           <span className="font-mono text-foreground">n - 1</span>, <span className="font-mono text-foreground">2 * n</span>.
         </p>
+        {shrink && <OwnRules lang={lang} />}
+        {shrink && (
+          <div className="rounded-md border border-amber-500/50 bg-amber-500/5 p-2.5 text-xs text-amber-700">
+            <span className="font-semibold">Order of fields matters for the shrinker; names don&apos;t.</span> The order of the fields
+            must match the order of arguments for both <span className="font-mono">solve</span> and{" "}
+            <span className="font-mono">{judge}</span>
+            {judge === "checker" && (
+              <>
+                {" "}(<span className="font-mono">checker</span> gets <span className="font-mono">answerFromSolve</span> last)
+              </>
+            )} (though the names of the
+            fields below can be anything).
+          </div>
+        )}
         {items.map((it, i) => (
           <Card
             key={it.id}
@@ -105,14 +119,7 @@ export function TestGenerator() {
         </div>
         {shrink && (
           <p className="text-xs text-muted-foreground">
-            Copy it into its own file, fill in <span className="font-mono text-foreground">solve</span> and{" "}
-            <span className="font-mono text-foreground">{judge}</span>, and run the file. Use the problem&apos;s real limits on the
-            left: tests start tiny and grow until {judge} gets too slow. It prints the smallest test your solution gets wrong.
-          </p>
-        )}
-        {shrink && (
-          <p className="text-xs text-muted-foreground">
-            Best run from a terminal:{" "}
+            Run from a terminal:{" "}
             {lang === "py" ? (
               <>
                 <span className="font-mono text-foreground">python3 fileNameHere.py</span> or{" "}
@@ -121,14 +128,14 @@ export function TestGenerator() {
             ) : (
               <span className="font-mono text-foreground">g++ -std=c++17 -O2 fileNameHere.cpp -o shrink && ./shrink</span>
             )}
-            . The CPH extension stops a run after 3 seconds by default; set{" "}
-            <span className="font-mono text-foreground">cph.general.timeOut</span> to 10000 (its maximum) to run it there.
+            .
           </p>
         )}
 
         <CodeBox
           title={file ? "A whole file" : "Paste this once; each call gives a new random test"}
           code={file ? file.fillIn : block}
+          folded={file?.gen}
           hidden={file?.machinery}
           after={file?.run}
           copied={copied === "block"}
@@ -174,10 +181,40 @@ function Toggle<T extends string>({ value, onChange, options }: { value: T; onCh
   );
 }
 
-// hidden: code in the middle that is copied but folded away until asked for; after: code shown below it
+// shrinker only: the test generator can be edited, and a test can be skipped
+function OwnRules({ lang }: { lang: Lang }) {
+  const py = lang === "py";
+  const snippet = py
+    ? "def gen_test(rand):\n    # your own logic, e.g. r = rand.number(l, n)\n    # skip an invalid test: if sum(A) > 25: raise ValueError"
+    : 'auto genTest = [](auto& rand) {\n    // your own logic, e.g. auto r = rand.number(l, n);\n    // skip an invalid test: if (sum > 25) throw invalid_argument("skip");';
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-red-600/40 p-2.5 text-xs text-red-600">
+      <p>
+        <span className="font-semibold">You can edit the generated tests.</span> Edit the test generator with your own logic if needed.
+        You can also{" "}
+        {py ? (
+          <>
+            raise a <span className="font-mono">ValueError</span>
+          </>
+        ) : (
+          <>
+            throw <span className="font-mono">invalid_argument</span>
+          </>
+        )}{" "}
+        to skip a test, and the shrinker will just make a new one, though you probably won&apos;t need this, since you can edit the
+        logic to make a valid test yourself.
+      </p>
+      <pre className="rounded bg-red-600/5 px-2 py-1 font-mono">{snippet}</pre>
+    </div>
+  );
+}
+
+// folded: code you may want to edit, folded until opened; hidden: code in the middle you never touch, folded too;
+// after: code shown below it. All of it is copied
 function CodeBox({
   title,
   code,
+  folded,
   hidden,
   after,
   copied,
@@ -186,6 +223,7 @@ function CodeBox({
 }: {
   title: string;
   code: string;
+  folded?: string;
   hidden?: string;
   after?: string;
   copied: boolean;
@@ -202,6 +240,15 @@ function CodeBox({
       </div>
       <div className={`overflow-auto rounded-md border border-border bg-card p-3 font-mono text-xs text-foreground ${tall ? `${hidden ? "max-h-[70vh]" : "max-h-[50vh]"} min-h-24` : ""}`}>
         <pre>{code || " "}</pre>
+        {folded && (
+          <details className="my-4 rounded border border-dashed border-foreground/40 px-2 py-1">
+            <summary className="cursor-pointer font-semibold text-foreground hover:text-foreground/80">
+              the random test generator ({folded.split("\n").length} lines, included when you copy): open it to edit, following the red
+              note on the left
+            </summary>
+            <pre className="mt-2">{folded}</pre>
+          </details>
+        )}
         {hidden && (
           <details className="my-4 rounded border border-dashed border-border px-2 py-1">
             <summary className="cursor-pointer text-muted-foreground hover:text-foreground">

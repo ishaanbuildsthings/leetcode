@@ -82,7 +82,7 @@ export function expandChars(spec: string): string {
 }
 
 const IDENT = /^[A-Za-z_]\w*$/;
-const RESERVED = new Set(["gen_test", "genTest", "solve", "brute", "checker", "answer", "rand", "Rand", "node1", "node2", "x", "row", "tuple", "int", "long", "char", "string", "vector", "auto", "for", "if", "in", "is", "and", "or", "not", "def", "class", "return", "lambda", "rng", "rnd", "pair", "set", "map", "list", "range", "sorted", "sample", "choice", "randint", "shuffle"]);
+const RESERVED = new Set(["gen_test", "genTest", "solve", "brute", "checker", "answer", "answerFromSolve", "rand", "Rand", "node1", "node2", "x", "row", "tuple", "int", "long", "char", "string", "vector", "auto", "for", "if", "in", "is", "and", "or", "not", "def", "class", "return", "lambda", "rng", "rnd", "pair", "set", "map", "list", "range", "sorted", "sample", "choice", "randint", "shuffle"]);
 
 // evaluates a size / bound expression with the earlier numbers; throws a readable message
 export function evalExpr(expr: string, env: Map<string, number>): number {
@@ -236,6 +236,7 @@ export function pythonProgram(items: Ingredient[]): string {
     `#     print(${example(names)})`,
     "def gen_test():",
     indent(pythonBlock(items) || "pass"),
+    names.length ? "    # add your own logic here if needed" : "",
     names.length ? `    return ${got}` : "",
   ].join("\n").trimEnd();
 }
@@ -253,6 +254,7 @@ export function cppProgram(items: Ingredient[]): string {
     indent(CPP_SETUP),
     "",
     indent(cppBlock(items)),
+    names.length ? "    // add your own logic here if needed" : "",
     names.length ? `    ${ret}` : "",
     "};",
   ].join("\n");
