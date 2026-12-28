@@ -89,6 +89,62 @@ def dijkstra(kind, cpp):
     ]
 
 
+# ---------------------------------------------------------------- BFS / 0-1 BFS
+def bfsLike(fn, kind, zeroOne, cpp):
+    """bfs{kind} (unweighted: fewest edges) and zeroOneBfs{kind} (every weight 0 or 1): the same call and returns as Dijkstra."""
+    directed = kind == "Directed"
+    none = "-1" if cpp else "None"
+    if zeroOne:
+        edges = [(1, 2, 1), (1, 3, 0), (3, 2, 0), (2, 4, 1)]
+        numNodes = 5
+    else:
+        edges = [(1, 2), (1, 3), (3, 4), (2, 4), (4, 5)]
+        numNodes = 6
+    dist, prev = run(fn, fn, edges, numNodes, oneIndexed=True, source=1)
+    target = 4 if zeroOne else 5
+    unreached = numNodes  # the last node has no edges
+    call = (f"auto [dist, prev] = {fn}(edges, numNodes, oneIndexed, source);" if cpp
+            else f"dist, prev = {fn}(edges, numNodes, oneIndexed, source)")
+    route = [target]
+    while prev[route[-1]] is not None:
+        route.append(prev[route[-1]])
+    route.reverse()
+    if zeroOne:
+        edgeLine = (f"  edges is a list of {'directed' if directed else 'undirected'} weighted edges " + shape(directed, True, cpp)
+                    + ("" if directed else ", usable both ways") + ", every weight 0 or 1")
+        distLine = f"dist -> the cheapest total weight from source to every node, e.g. {show(dist, cpp, none)}"
+        cost = f"Here the cheapest route to {target} costs {dist[target]}"
+    else:
+        edgeLine = (f"  edges is a list of {'directed' if directed else 'undirected'} edges " + shape(directed, False, cpp)
+                    + ("" if directed else ", usable both ways") + ", each one step")
+        distLine = f"dist -> the fewest edges from source to every node, e.g. {show(dist, cpp, none)}"
+        cost = f"Here {target} is {dist[target]} edges away"
+    lines = [
+        call,
+        edgeLine,
+        "  numNodes is how many nodes there are (it has to be passed since a node with no edges never shows up otherwise)",
+        f"  oneIndexed is {boolWord(True, cpp)} when the nodes are 1..numNodes, {boolWord(False, cpp)} when they're 0..numNodes-1",
+        "  source is the node every distance is measured from",
+        f"  For example: {fn}({edgeList(edges, cpp)}, {numNodes}, {boolWord(True, cpp)}, 1)   (node {unreached} has no edges)",
+        "",
+        distLine,
+        f"  dist[node] is {none} if node can't be reached from source, like {unreached} here. With oneIndexed, dist[0]",
+        f"  isn't a node and is always {none}. {cost}",
+        "",
+        f"prev -> the node right before each node on a shortest route from source, e.g. {show(prev, cpp, none)}",
+        "  Only needed to rebuild the route itself: start at the target and keep stepping to prev until",
+        f"  you reach source, then reverse. Here the route to {target} is " + " -> ".join(map(str, route)) + ".",
+        f"  {none} for source itself and for nodes that can't be reached",
+        "",
+    ]
+    if zeroOne:
+        lines.append("O(V + E) time and space. A weight other than 0 or 1 "
+                     + ("throws invalid_argument" if cpp else "raises ValueError") + " (use Dijkstra for those)")
+    else:
+        lines.append("O(V + E) time and space")
+    return lines
+
+
 # ---------------------------------------------------------------- topological sort
 def topoSort(cpp):
     none = "{}" if cpp else "None"
@@ -499,6 +555,8 @@ def allUsages():
         cpp = lang == "cpp"
         for kind in ("Directed", "Undirected"):
             out.setdefault(f"dijkstra{kind}", {})[lang] = dijkstra(kind, cpp)
+            out.setdefault(f"bfs{kind}", {})[lang] = bfsLike(f"bfs{kind}", kind, False, cpp)
+            out.setdefault(f"zeroOneBfs{kind}", {})[lang] = bfsLike(f"zeroOneBfs{kind}", kind, True, cpp)
             for isPath in (True, False):
                 out.setdefault(f"euler{'Path' if isPath else 'Circuit'}{kind}", {})[lang] = euler(kind, isPath, cpp)
             for one in (0, 1):

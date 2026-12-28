@@ -9,6 +9,9 @@ import random
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
+from find_compiler import cxx, sanitize_flags  # g++-15 (Apple's g++ has no bits/stdc++.h), sanitizers if it can
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
 
@@ -79,7 +82,7 @@ int main() {
 }
 '''
     open("/tmp/scc.cpp", "w").write(src)
-    r = subprocess.run(["g++", "-std=c++17", "-Wall", "-fsanitize=address,undefined", "-o", "/tmp/scc", "/tmp/scc.cpp"], capture_output=True, text=True)
+    r = subprocess.run([cxx(), "-std=c++17", "-Wall", *sanitize_flags(), "-o", "/tmp/scc", "/tmp/scc.cpp"], capture_output=True, text=True)
     if r.returncode or "warning" in r.stderr:
         sys.exit("FAIL cpp compile\n" + r.stderr[:1500])
     inp = f"{len(cases)}\n" + "".join(f"{len(e)} {l - f + 1} {f}\n" + "".join(f"{a} {b}\n" for a, b in e) for e, f, l in cases)

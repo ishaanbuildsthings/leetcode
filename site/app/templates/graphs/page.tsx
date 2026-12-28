@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { Nav } from "@/components/Nav";
 import { MiscTemplates } from "@/components/TemplatePicker";
-import { BIPARTITE, CUTS, CYCLE_CHECKS, DIJKSTRA, EULER, FLOYD_WARSHALL, FUNCTIONAL_GRAPH, MST, SCC, TOPO_SORT, UNDIRECTED_COMPONENTS } from "@/lib/graphs";
+import { BFS, BIPARTITE, CUTS, CYCLE_CHECKS, DIJKSTRA, EULER, FLOYD_WARSHALL, FUNCTIONAL_GRAPH, MST, SCC, TOPO_SORT, UNDIRECTED_COMPONENTS, ZERO_ONE_BFS } from "@/lib/graphs";
 import { AuthProvider } from "@/contexts/AuthContext";
 
 export const metadata = {
@@ -36,7 +36,7 @@ export default async function GraphTemplatesPage() {
             { title: "Bipartite", items: BIPARTITE },
             { title: "Bridges & Articulation Points", items: CUTS },
             { title: "Minimum Spanning Tree", items: MST },
-            { title: "Shortest Paths", items: DIJKSTRA },
+            { title: "Shortest Paths", items: [...BFS, ...ZERO_ONE_BFS, ...DIJKSTRA] },
             { title: "All-Pairs Shortest Paths", items: FLOYD_WARSHALL },
             { title: "Strongly Connected Components", items: SCC },
             { title: "Functional Graphs", items: FUNCTIONAL_GRAPH },

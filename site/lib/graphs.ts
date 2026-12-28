@@ -79,6 +79,29 @@ const dijkstra = (kind: "Directed" | "Undirected"): FillIn => ({
 });
 export const DIJKSTRA: FillIn[] = [dijkstra("Directed"), dijkstra("Undirected")];
 
+// BFS and 0-1 BFS (bfsDirected.* / bfsUndirected.* / zeroOneBfsDirected.* / zeroOneBfsUndirected.*): Dijkstra's call and returns
+const bfs = (kind: "Directed" | "Undirected", zeroOne: boolean): FillIn => {
+  const fn = `${zeroOne ? "zeroOneBfs" : "bfs"}${kind}`;
+  const edgeText = zeroOne
+    ? `weighted ${kind === "Directed" ? "[from, to, weight] edge list (from -> to" : "[node1, node2, weight] edge list (both ways"}, every weight 0 or 1; anything else is an error)`
+    : `${kind === "Directed" ? "[from, to] edge list (from -> to)" : "[node1, node2] edge list (both ways)"}, each edge one step`;
+  return {
+    label: `${zeroOne ? "0-1 BFS" : "BFS"}, ${kind.toLowerCase()} O(V + E)`,
+    title: `${zeroOne ? "Cheapest total weight" : "Fewest edges"} from a source over a ${edgeText}, plus the previous node on a shortest path. numNodes and oneIndexed are required: a node with no edges never shows up in the edge list`,
+    folder: "_graphs",
+    file: fn,
+    usage: GRAPH_USAGE[fn],
+    ops: [
+      [`${fn}(edges, numNodes, oneIndexed: bool, source) -> (dist, prev)`, "V+E"],
+      [`dist[node] -> ${zeroOne ? "cheapest total weight" : "fewest edges"} from source to node. None (C++: -1) if node can't be reached. With oneIndexed, dist[0] is an unused placeholder`, "1"],
+      ["prev[node] -> only for tracing the route itself: the node one step before node on a shortest route. None (C++: -1) for the source and unreachable nodes; prev[0] unused with oneIndexed", "1"],
+    ],
+    githubUrl: GITHUB,
+  };
+};
+export const BFS: FillIn[] = [bfs("Directed", false), bfs("Undirected", false)];
+export const ZERO_ONE_BFS: FillIn[] = [bfs("Directed", true), bfs("Undirected", true)];
+
 // Topological sort / DAG check (topoSort.*)
 export const TOPO_SORT: FillIn[] = [
   {

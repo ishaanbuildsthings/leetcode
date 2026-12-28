@@ -11,6 +11,9 @@ import os
 import random
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
+from find_compiler import cxx, sanitize_flags  # g++-15 (Apple's g++ has no bits/stdc++.h), sanitizers if it can
 import tempfile
 from collections import deque
 
@@ -169,7 +172,7 @@ int main() {
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, "cc")
         open(exe + ".cpp", "w").write(src)
-        r = subprocess.run(["g++", "-std=c++17", "-Wall", "-fsanitize=address,undefined", "-o", exe, exe + ".cpp"],
+        r = subprocess.run([cxx(), "-std=c++17", "-Wall", *sanitize_flags(), "-o", exe, exe + ".cpp"],
                            capture_output=True, text=True)
         if r.returncode:
             sys.exit("FAIL cpp compile\n" + r.stderr[:2000])

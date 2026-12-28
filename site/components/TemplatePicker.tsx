@@ -47,6 +47,8 @@ const PICKER_PAGES = [
   { href: "/templates/visualizer", label: "Graph visualizer" },
   { href: "/templates/tracer", label: "DP debugger" },
   { href: "/templates/test-generator", label: "Test generator & shrinker" },
+  // (another site, opened in a new tab)
+  { href: "https://yokoyama-midori.github.io/competitive-transpiler/", label: "Python -> C++ transpiler ↗" },
 ];
 
 // the picker tabs, with the page's controls (children) at the right end of the same row
@@ -60,6 +62,18 @@ export function PickerTabs({ children }: { children?: React.ReactNode }) {
       {PICKER_PAGES.map((p) => {
         // (the 3D range queries live inside the 2D tab: a 2D / 3D switch on that page)
         const active = pathname === p.href || (p.href === "/templates/range-queries-2d" && pathname === "/templates/range-queries-3d");
+        if (p.href.startsWith("http"))
+          return (
+            <a
+              key={p.href}
+              href={p.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="-mb-px border-b-2 border-transparent px-3 py-2 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {p.label}
+            </a>
+          );
         return (
           <Link
             key={p.href}
