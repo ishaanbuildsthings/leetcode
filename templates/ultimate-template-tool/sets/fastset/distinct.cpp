@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: add clear count countDistinct largestLtX largestLteX max min popMax popMin remove removeInValRange size smallestGtX smallestGteX
+// @operations: add clear count countDistinct largestLtX largestLteX max min popMax popMin remove removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX
 // @data-structure-type: fastset
 // @values: online-range
 // @keys: numbers
@@ -22,6 +22,8 @@ using ll = long long;
 //   popMin: log64(U)
 //   remove: log64(U)
 //   removeInValRange: log64(U) amortized
+//   removeLargestK: log64(U) amortized
+//   removeSmallestK: log64(U) amortized
 //   size: 1
 //   smallestGtX: log64(U)
 //   smallestGteX: log64(U)
@@ -142,6 +144,22 @@ struct FastSet {
         long long removed = 0;
         for (long long i = next((long long)lo - this->lo); i >= 0 && this->lo + i <= (long long)hi; i = next(i + 1))
             remove(T(this->lo + i)), removed++;
+        return removed;
+    }
+
+    // O(log64(U) amortized) -- remove the k smallest values (k <= 0 removes nothing, k >= size removes everything);
+    // returns how many were removed, min(k, size)
+    long long removeSmallestK(long long k) {
+        long long removed = 0;
+        for (; n && removed < k; removed++) popMin();
+        return removed;
+    }
+
+    // O(log64(U) amortized) -- remove the k largest values (k <= 0 removes nothing, k >= size removes everything);
+    // returns how many were removed, min(k, size)
+    long long removeLargestK(long long k) {
+        long long removed = 0;
+        for (; n && removed < k; removed++) popMax();
         return removed;
     }
 

@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/sets/blocks-with-sums-xor-medians-mode/template.py
-# @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max medianHigh medianLow mex min mode pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK xorOfAll xorOfGtX xorOfGteX xorOfInValRange xorOfKthLargestRange xorOfKthSmallestRange xorOfLargestK xorOfLtX xorOfLteX xorOfSmallestK
+# @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max medianHigh medianLow mex min mode pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK xorOfAll xorOfGtX xorOfGteX xorOfInValRange xorOfKthLargestRange xorOfKthSmallestRange xorOfLargestK xorOfLtX xorOfLteX xorOfSmallestK
 # @data-structure-type: blocks
 # @values: online
 # @keys: numbers
@@ -35,6 +35,8 @@
 #   removeAll: sqrt(N) amortized
 #   removeCount: sqrt(N) amortized
 #   removeInValRange: sqrt(N) amortized
+#   removeLargestK: sqrt(N) amortized
+#   removeSmallestK: sqrt(N) amortized
 #   size: 1
 #   smallestGtX: sqrt(N)
 #   smallestGteX: sqrt(N)
@@ -677,6 +679,28 @@ class BlockMultiset:
             k = self._countOf(v)
             self._add(v, -k)
             removed += k
+        return removed
+
+    # O(sqrtN amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    # the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeLargestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the largest value: drop its copies, or only as many as are still to go
+            v = self._kth(self.n)
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
+        return removed
+
+    # O(sqrtN amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    # the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeSmallestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the smallest value: drop its copies, or only as many as are still to go
+            v = self._kth(1)
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
         return removed
 
     # O(1) -- how many values (copies count; 0 if empty)

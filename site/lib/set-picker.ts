@@ -17,6 +17,8 @@ export type SetOpId =
   | "pop"
   | "clear"
   | "removeInValRange"
+  | "removeSmallestK"
+  | "removeLargestK"
   | "sumAbsDiffToMedian"
   | "sumAbsDiffToX"
   | "medianLow"
@@ -194,6 +196,16 @@ export const SET_OP_GROUPS: PickerOpGroup[] = [
             id: "removeInValRange",
             signature: "removeInValRange(lo, hi)",
             description: "Remove every value in [lo, hi]",
+          },
+          {
+            id: "removeSmallestK",
+            signature: "removeSmallestK(k)",
+            description: "Remove the k smallest values (copies count)",
+          },
+          {
+            id: "removeLargestK",
+            signature: "removeLargestK(k)",
+            description: "Remove the k largest values (copies count)",
           },
           {
             id: "xorAll",

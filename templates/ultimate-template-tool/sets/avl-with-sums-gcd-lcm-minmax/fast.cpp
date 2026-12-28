@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: add addCount clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex gcdOfAll gcdOfGtX gcdOfGteX gcdOfInValRange gcdOfKthLargestRange gcdOfKthSmallestRange gcdOfLargestK gcdOfLtX gcdOfLteX gcdOfSmallestK kth largestLtX largestLteX lastIndex lcmOfAll lcmOfGtX lcmOfGteX lcmOfInValRange lcmOfKthLargestRange lcmOfKthSmallestRange lcmOfLargestK lcmOfLtX lcmOfLteX lcmOfSmallestK max medianHigh medianLow min pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
+// @operations: add addCount clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex gcdOfAll gcdOfGtX gcdOfGteX gcdOfInValRange gcdOfKthLargestRange gcdOfKthSmallestRange gcdOfLargestK gcdOfLtX gcdOfLteX gcdOfSmallestK kth largestLtX largestLteX lastIndex lcmOfAll lcmOfGtX lcmOfGteX lcmOfInValRange lcmOfKthLargestRange lcmOfKthSmallestRange lcmOfLargestK lcmOfLtX lcmOfLteX lcmOfSmallestK max medianHigh medianLow min pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
 // @data-structure-type: avl
 // @values: online
 // @keys: numbers
@@ -56,6 +56,8 @@ using ll = long long;
 //   removeAll: log(N)*log(U)
 //   removeCount: log(N)*log(U)
 //   removeInValRange: log(N)*log(U) amortized
+//   removeLargestK: log(N) amortized
+//   removeSmallestK: log(N) amortized
 //   size: 1
 //   smallestGtX: log(N)
 //   smallestGteX: log(N)
@@ -169,8 +171,7 @@ struct AVLMultiset {
     static inline const T NONE = noneOf<T>();
 
     using S = conditional_t<(sizeof(T) < sizeof(long long)), long long, T>;
-    // copies; copies, sum below; height
-    struct Node { T key; long long c, z; S s; T gcdv; T lcmv = 1; int h, l, r; };
+    struct Node { T key; long long c, z; S s; T gcdv; T lcmv = 1; int h, l, r; };  // copies; copies, sum below; height
     FlatPool<Node> pool{1};
     FlatPool<int> freeList;
     int root = 0;
@@ -771,6 +772,30 @@ struct AVLMultiset {
             if (hi < v) break;
             long long k = countOf(v);
             addRaw(v, -k), removed += k;
+        }
+        return removed;
+    }
+
+    // O(logN amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    LEETCODE_NO_SANITIZE long long removeLargestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the largest value: drop its copies, or only as many as are still to go
+            T v = mx;
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
+        }
+        return removed;
+    }
+
+    // O(logN amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    LEETCODE_NO_SANITIZE long long removeSmallestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the smallest value: drop its copies, or only as many as are still to go
+            T v = mn;
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
         }
         return removed;
     }

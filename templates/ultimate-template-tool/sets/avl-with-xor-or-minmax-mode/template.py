@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/sets/avl-with-xor-or-minmax-mode/template.py
-# @operations: add addCount clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max medianHigh medianLow min mode orOfAll orOfGtX orOfGteX orOfInValRange orOfKthLargestRange orOfKthSmallestRange orOfLargestK orOfLtX orOfLteX orOfSmallestK pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX xorOfAll xorOfGtX xorOfGteX xorOfInValRange xorOfKthLargestRange xorOfKthSmallestRange xorOfLargestK xorOfLtX xorOfLteX xorOfSmallestK
+# @operations: add addCount clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max medianHigh medianLow min mode orOfAll orOfGtX orOfGteX orOfInValRange orOfKthLargestRange orOfKthSmallestRange orOfLargestK orOfLtX orOfLteX orOfSmallestK pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX xorOfAll xorOfGtX xorOfGteX xorOfInValRange xorOfKthLargestRange xorOfKthSmallestRange xorOfLargestK xorOfLtX xorOfLteX xorOfSmallestK
 # @data-structure-type: avl
 # @values: online
 # @keys: numbers
@@ -43,6 +43,8 @@
 #   removeAll: log(N)
 #   removeCount: log(N)
 #   removeInValRange: log(N) amortized
+#   removeLargestK: log(N) amortized
+#   removeSmallestK: log(N) amortized
 #   size: 1
 #   smallestGtX: log(N)
 #   smallestGteX: log(N)
@@ -652,6 +654,28 @@ class AVLMultiset:
             k = self._countOf(v)
             self._add(v, -k)
             removed += k
+        return removed
+
+    # O(logN amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of the
+    # k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeLargestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the largest value: drop its copies, or only as many as are still to go
+            v = self.mx
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
+        return removed
+
+    # O(logN amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    # the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeSmallestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the smallest value: drop its copies, or only as many as are still to go
+            v = self.mn
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
         return removed
 
     # O(1) -- how many values (copies count; 0 if empty)

@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: add addCount andOfAll andOfGtX andOfGteX andOfInValRange andOfKthLargestRange andOfKthSmallestRange andOfLargestK andOfLtX andOfLteX andOfSmallestK clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow min minAdjacentDiff orOfAll orOfGtX orOfGteX orOfInValRange orOfKthLargestRange orOfKthSmallestRange orOfLargestK orOfLtX orOfLteX orOfSmallestK pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX
+// @operations: add addCount andOfAll andOfGtX andOfGteX andOfInValRange andOfKthLargestRange andOfKthSmallestRange andOfLargestK andOfLtX andOfLteX andOfSmallestK clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow min minAdjacentDiff orOfAll orOfGtX orOfGteX orOfInValRange orOfKthLargestRange orOfKthSmallestRange orOfLargestK orOfLtX orOfLteX orOfSmallestK pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX
 // @data-structure-type: avl
 // @values: online
 // @keys: numbers
@@ -58,6 +58,8 @@ using ll = long long;
 //   removeAll: log(N) amortized
 //   removeCount: log(N) amortized
 //   removeInValRange: log(N) amortized
+//   removeLargestK: log(N) amortized
+//   removeSmallestK: log(N) amortized
 //   size: 1
 //   smallestGtX: log(N)
 //   smallestGteX: log(N)
@@ -669,6 +671,30 @@ struct AVLMultiset {
             if (hi < v) break;
             long long k = countOf(v);
             addRaw(v, -k), removed += k;
+        }
+        return removed;
+    }
+
+    // O(logN amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    long long removeLargestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the largest value: drop its copies, or only as many as are still to go
+            T v = kthAt(n);
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
+        }
+        return removed;
+    }
+
+    // O(logN amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    long long removeSmallestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the smallest value: drop its copies, or only as many as are still to go
+            T v = kthAt(1);
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
         }
         return removed;
     }

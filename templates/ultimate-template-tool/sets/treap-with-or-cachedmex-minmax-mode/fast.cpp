@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max medianHigh medianLow mex min mode orOfAll orOfGtX orOfGteX orOfInValRange orOfKthLargestRange orOfKthSmallestRange orOfLargestK orOfLtX orOfLteX orOfSmallestK pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX
+// @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max medianHigh medianLow mex min mode orOfAll orOfGtX orOfGteX orOfInValRange orOfKthLargestRange orOfKthSmallestRange orOfLargestK orOfLtX orOfLteX orOfSmallestK pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX
 // @data-structure-type: treap
 // @values: online
 // @keys: numbers
@@ -49,6 +49,8 @@ using ll = long long;
 //   removeAll: log(N) expected
 //   removeCount: log(N) expected
 //   removeInValRange: log(N) expected
+//   removeLargestK: log(N) expected
+//   removeSmallestK: log(N) expected
 //   size: 1
 //   smallestGtX: log(N) expected
 //   smallestGteX: log(N) expected
@@ -677,6 +679,30 @@ struct TreapMultiset {
             if (hi < v) break;
             long long k = countOf(v);
             addRaw(v, -k), removed += k;
+        }
+        return removed;
+    }
+
+    // O(logN expected) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of the
+    // k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    LEETCODE_NO_SANITIZE long long removeLargestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the largest value: drop its copies, or only as many as are still to go
+            T v = mx;
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
+        }
+        return removed;
+    }
+
+    // O(logN expected) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    LEETCODE_NO_SANITIZE long long removeSmallestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the smallest value: drop its copies, or only as many as are still to go
+            T v = mn;
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
         }
         return removed;
     }

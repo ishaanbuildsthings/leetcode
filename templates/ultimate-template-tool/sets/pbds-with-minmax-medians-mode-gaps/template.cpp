@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: add clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow min minAdjacentDiff mode pop popMax popMin remove removeInValRange size smallestGtX smallestGteX
+// @operations: add clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow min minAdjacentDiff mode pop popMax popMin remove removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX
 // @data-structure-type: pbds
 // @values: online
 // @keys: numbers
@@ -36,6 +36,8 @@ using ll = long long;
 //   popMin: log(N) amortized
 //   remove: log(N) amortized
 //   removeInValRange: log(N) amortized
+//   removeLargestK: log(N) amortized
+//   removeSmallestK: log(N) amortized
 //   size: 1
 //   smallestGtX: log(N)
 //   smallestGteX: log(N)
@@ -340,6 +342,22 @@ struct PbdsMultiset {
             if (it == t.end() || hi < it->first) break;
             addRaw(it->first, -1), removed++;
         }
+        return removed;
+    }
+
+    // O(logN amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    long long removeLargestK(long long k) {
+        long long removed = 0;
+        for (; n && removed < k; removed++) addRaw(kthAt(n), -1);  // copy by copy
+        return removed;
+    }
+
+    // O(logN amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    long long removeSmallestK(long long k) {
+        long long removed = 0;
+        for (; n && removed < k; removed++) addRaw(kthAt(1), -1);  // copy by copy
         return removed;
     }
 

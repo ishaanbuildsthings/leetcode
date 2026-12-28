@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX countXorGtK countXorGteK countXorLtK countXorLteK firstIndex kth kthXor largestLtX largestLteX largestXorLtK largestXorLteK lastIndex max maxGap maxXorAgainstX maxXorWithVGtM maxXorWithVGteM maxXorWithVInValRange maxXorWithVLtM maxXorWithVLteM medianHigh medianLow mex mexXor min minAdjacentDiff minXorAgainstX minXorWithVGtM minXorWithVGteM minXorWithVInValRange minXorWithVLtM minXorWithVLteM pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX smallestXorGtK smallestXorGteK sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK sumXor
+// @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX countXorGtK countXorGteK countXorLtK countXorLteK firstIndex kth kthXor largestLtX largestLteX largestXorLtK largestXorLteK lastIndex max maxGap maxXorAgainstX maxXorWithVGtM maxXorWithVGteM maxXorWithVInValRange maxXorWithVLtM maxXorWithVLteM medianHigh medianLow mex mexXor min minAdjacentDiff minXorAgainstX minXorWithVGtM minXorWithVGteM minXorWithVInValRange minXorWithVLtM minXorWithVLteM pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX smallestXorGtK smallestXorGteK sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK sumXor
 // @data-structure-type: trie
 // @values: online-bits
 // @keys: numbers
@@ -60,6 +60,8 @@ using ll = long long;
 //   removeAll: log(U) amortized
 //   removeCount: log(U) amortized
 //   removeInValRange: log(U) amortized
+//   removeLargestK: log(U) amortized
+//   removeSmallestK: log(U) amortized
 //   size: 1
 //   smallestGtX: log(U)
 //   smallestGteX: log(U)
@@ -710,6 +712,30 @@ struct TrieMultiset {
             if (hi < v) break;
             long long k = countOf(v);
             addRaw(v, -k), removed += k;
+        }
+        return removed;
+    }
+
+    // O(logU amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    LEETCODE_NO_SANITIZE long long removeLargestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the largest value: drop its copies, or only as many as are still to go
+            T v = kthAt(n);
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
+        }
+        return removed;
+    }
+
+    // O(logU amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    LEETCODE_NO_SANITIZE long long removeSmallestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the smallest value: drop its copies, or only as many as are still to go
+            T v = kthAt(1);
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
         }
         return removed;
     }

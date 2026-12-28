@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/sets/treap-with-sums-and-cachedmex-gaps/template.py
-# @operations: add addCount andOfAll andOfGtX andOfGteX andOfInValRange andOfKthLargestRange andOfKthSmallestRange andOfLargestK andOfLtX andOfLteX andOfSmallestK clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow mex min minAdjacentDiff pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
+# @operations: add addCount andOfAll andOfGtX andOfGteX andOfInValRange andOfKthLargestRange andOfKthSmallestRange andOfLargestK andOfLtX andOfLteX andOfSmallestK clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow mex min minAdjacentDiff pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
 # @data-structure-type: treap
 # @values: online
 # @keys: numbers
@@ -46,6 +46,8 @@
 #   removeAll: log(N) amortized expected
 #   removeCount: log(N) amortized expected
 #   removeInValRange: log(N) amortized expected
+#   removeLargestK: log(N) amortized expected
+#   removeSmallestK: log(N) amortized expected
 #   size: 1
 #   smallestGtX: log(N) expected
 #   smallestGteX: log(N) expected
@@ -684,6 +686,30 @@ class TreapMultiset:
             k = self._countOf(v)
             self._add(v, -k)
             removed += k
+        return removed
+
+    # O(logN amortized expected) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is
+    # 5 of the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed,
+    # min(k, size)
+    def removeLargestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the largest value: drop its copies, or only as many as are still to go
+            v = self._kth(self.n)
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
+        return removed
+
+    # O(logN amortized expected) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies
+    # is 5 of the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed,
+    # min(k, size)
+    def removeSmallestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the smallest value: drop its copies, or only as many as are still to go
+            v = self._kth(1)
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
         return removed
 
     # O(1) -- how many values (copies count; 0 if empty)

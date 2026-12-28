@@ -4,7 +4,7 @@
 using namespace std;
 using ll = long long;
 
-// @operations: add addCount andOfAll andOfGtX andOfGteX andOfInValRange andOfKthLargestRange andOfKthSmallestRange andOfLargestK andOfLtX andOfLteX andOfSmallestK clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow mex min minAdjacentDiff mode pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
+// @operations: add addCount andOfAll andOfGtX andOfGteX andOfInValRange andOfKthLargestRange andOfKthSmallestRange andOfLargestK andOfLtX andOfLteX andOfSmallestK clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow mex min minAdjacentDiff mode pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
 // @data-structure-type: value-tree
 // @values: online-range
 // @keys: numbers
@@ -51,6 +51,8 @@ using ll = long long;
 //   removeAll: log(U) amortized
 //   removeCount: log(U) amortized
 //   removeInValRange: log(U) amortized
+//   removeLargestK: log(U) amortized
+//   removeSmallestK: log(U) amortized
 //   size: 1
 //   smallestGtX: log(U)
 //   smallestGteX: log(U)
@@ -667,6 +669,30 @@ struct ValueTreeMultiset {
             if (hi < v) break;
             long long k = countOf(v);
             addRaw(v, -k), removed += k;
+        }
+        return removed;
+    }
+
+    // O(logU amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    LEETCODE_NO_SANITIZE long long removeLargestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the largest value: drop its copies, or only as many as are still to go
+            T v = mx;
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
+        }
+        return removed;
+    }
+
+    // O(logU amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    // the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    LEETCODE_NO_SANITIZE long long removeSmallestK(long long k) {
+        long long removed = 0;
+        while (n && removed < k) {  // the smallest value: drop its copies, or only as many as are still to go
+            T v = mn;
+            long long c = std::min(countOf(v), k - removed);
+            addRaw(v, -c), removed += c;
         }
         return removed;
     }

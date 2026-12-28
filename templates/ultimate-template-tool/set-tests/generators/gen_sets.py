@@ -46,6 +46,8 @@ OPS = {
     "removeCount": ("vc", "int", "remove min(cnt, count(val)) copies of val; returns how many were removed (0 if val isn't there, e.g. on an empty set)"),
     "removeAll": ("v", "int", "remove every copy of val; returns how many were removed (0 if val isn't there, e.g. on an empty set)"),
     "removeInValRange": ("lohi", "int", "remove every value v with lo <= v <= hi; returns how many copies were removed (0 if lo > hi)"),
+    "removeSmallestK": ("k", "int", "remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)"),
+    "removeLargestK": ("k", "int", "remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)"),
     "clear": ("", "none", "remove everything (fine on an empty set): afterwards it is as if newly built (same constructor arguments), so reuse it instead of building a new one"),
     "popMin": ("", "opt", "remove and return the smallest value; {err} if empty"),
     "popMax": ("", "opt", "remove and return the largest value; {err} if empty"),
@@ -171,6 +173,8 @@ PY_OPS = {
     "countDistinctInValRange": "if lo > hi:\n    return 0\nreturn self._distinctLt(hi) - self._distinctLt(lo) + (1 if self._countOf(hi) else 0)",
     "removeInValRange": "if lo > hi:\n    return 0\nremoved = 0\nwhile self.n:  # the smallest value >= lo, while it is <= hi: drop all its copies\n    c = self._lt(lo)\n    if c == self.n:\n        break\n    v = self._kth(c + 1)\n    if v > hi:\n        break\n    k = self._countOf(v)\n    self._add(v, -k)\n    removed += k\nreturn removed",
     "clear": "self._clearData()\nself._resetCached()",
+    "removeSmallestK": "removed = 0\nwhile self.n and removed < k:  # the smallest value: drop its copies, or only as many as are still to go\n    v = self._kth(1)\n    c = min(self._countOf(v), k - removed)\n    self._add(v, -c)\n    removed += c\nreturn removed",
+    "removeLargestK": "removed = 0\nwhile self.n and removed < k:  # the largest value: drop its copies, or only as many as are still to go\n    v = self._kth(self.n)\n    c = min(self._countOf(v), k - removed)\n    self._add(v, -c)\n    removed += c\nreturn removed",
     "popMin": "if not self.n:\n    return None\nv = self.mn if self.mm else self._kth(1)\nself._add(v, -1)\nreturn v",
     "popMax": "if not self.n:\n    return None\nv = self.mx if self.mm else self._kth(self.n)\nself._add(v, -1)\nreturn v",
     "size": "return self.n",
@@ -218,6 +222,8 @@ CPP_OPS = {
     "countDistinctInValRange": ("long long", "if (hi < lo) return 0;\nreturn distinctLt(hi) - distinctLt(lo) + (countOf(hi) ? 1 : 0);"),
     "removeInValRange": ("long long", "if (hi < lo) return 0;\nlong long removed = 0;\nwhile (n) {  // the smallest value >= lo, while it is <= hi: drop all its copies\n    long long c = lt(lo);\n    if (c == n) break;\n    T v = kthAt(c + 1);\n    if (hi < v) break;\n    long long k = countOf(v);\n    addRaw(v, -k), removed += k;\n}\nreturn removed;"),
     "clear": ("void", "clearData();\nresetCached();"),
+    "removeSmallestK": ("long long", "long long removed = 0;\nwhile (n && removed < k) {  // the smallest value: drop its copies, or only as many as are still to go\n    T v = kthAt(1);\n    long long c = std::min(countOf(v), k - removed);\n    addRaw(v, -c), removed += c;\n}\nreturn removed;"),
+    "removeLargestK": ("long long", "long long removed = 0;\nwhile (n && removed < k) {  // the largest value: drop its copies, or only as many as are still to go\n    T v = kthAt(n);\n    long long c = std::min(countOf(v), k - removed);\n    addRaw(v, -c), removed += c;\n}\nreturn removed;"),
     "popMin": ("optional<T>", "if (!n) return nullopt;\nT v = mm ? mn : kthAt(1);\naddRaw(v, -1);\nreturn v;"),
     "popMax": ("optional<T>", "if (!n) return nullopt;\nT v = mm ? mx : kthAt(n);\naddRaw(v, -1);\nreturn v;"),
     "size": ("long long", "return n;"),
@@ -646,6 +652,8 @@ def cached_ops(minmax, medians, mexc):
         "max": "return self.mx if self.n else None" if minmax else "return self._kth(self.n) if self.n else None",
         "popMin": f"if not self.n:\n    return None\nv = {'self.mn' if minmax else 'self._kth(1)'}\nself._add(v, -1)\nreturn v",
         "popMax": f"if not self.n:\n    return None\nv = {'self.mx' if minmax else 'self._kth(self.n)'}\nself._add(v, -1)\nreturn v",
+        "removeSmallestK": PY_OPS["removeSmallestK"].replace("self._kth(1)", "self.mn" if minmax else "self._kth(1)"),
+        "removeLargestK": PY_OPS["removeLargestK"].replace("self._kth(self.n)", "self.mx" if minmax else "self._kth(self.n)"),
         "medianLow": "return self.lowV if self.n else None" if medians else "return self._kth((self.n + 1) >> 1) if self.n else None",
         "medianHigh": "return self.highV if self.n else None" if medians else "return self._kth((self.n >> 1) + 1) if self.n else None",
         "sumAbsDiffToMedian": "if not self.n:\n    return 0\nv, b, c, s = " + ("self.lowV, self.lowB, self.lowC, self.lowS" if medians
@@ -658,6 +666,8 @@ def cached_ops(minmax, medians, mexc):
         "max": ("optional<T>", "if (!n) return nullopt;\nreturn " + ("mx" if minmax else "kthAt(n)") + ";"),
         "popMin": ("optional<T>", "if (!n) return nullopt;\nT v = " + ("mn" if minmax else "kthAt(1)") + ";\naddRaw(v, -1);\nreturn v;"),
         "popMax": ("optional<T>", "if (!n) return nullopt;\nT v = " + ("mx" if minmax else "kthAt(n)") + ";\naddRaw(v, -1);\nreturn v;"),
+        "removeSmallestK": ("long long", CPP_OPS["removeSmallestK"][1].replace("kthAt(1)", "mn" if minmax else "kthAt(1)")),
+        "removeLargestK": ("long long", CPP_OPS["removeLargestK"][1].replace("kthAt(n)", "mx" if minmax else "kthAt(n)")),
         "medianLow": ("optional<T>", "if (!n) return nullopt;\nreturn " + ("low.v" if medians else "kthAt((n + 1) / 2)") + ";"),
         "medianHigh": ("optional<T>", "if (!n) return nullopt;\nreturn " + ("high.v" if medians else "kthAt(n / 2 + 1)") + ";"),
         "sumAbsDiffToMedian": ("S", "if (!n) return 0;\n" + ("const Info& m = low;" if medians else "Info m = kthInfo((n + 1) / 2);") +
@@ -3933,10 +3943,13 @@ struct PbdsMultiset {
 '''
     ops = ["add", "remove", "popMin", "popMax", "size", "count", "countDistinct", "min", "max", "medianLow", "medianHigh",
            "kth", "pop", "largestLtX", "largestLteX", "smallestGtX", "smallestGteX", "countLtX",
-           "countLteX", "countGtX", "countGteX", "countInValRange", "firstIndex", "lastIndex", "clear", "removeInValRange"]
+           "countLteX", "countGtX", "countGteX", "countInValRange", "firstIndex", "lastIndex", "clear", "removeInValRange",
+           "removeSmallestK", "removeLargestK"]
     comps = {op: "log(N)" for op in OPS}
     comps.update({"size": "1", "countDistinct": "1", "min": "1", "max": "1", "build": "1"})
     cpp_own = {  # its insert moves one copy at a time, so a range is removed copy by copy
+        "removeSmallestK": ("long long", "long long removed = 0;\nfor (; n && removed < k; removed++) addRaw(kthAt(1), -1);  // copy by copy\nreturn removed;"),
+        "removeLargestK": ("long long", "long long removed = 0;\nfor (; n && removed < k; removed++) addRaw(kthAt(n), -1);  // copy by copy\nreturn removed;"),
         "removeInValRange": ("long long", "if (hi < lo) return 0;\nlong long removed = 0;\nwhile (n) {  // the smallest value >= lo, while it is <= hi\n    auto it = t.lower_bound({lo, INT_MIN});\n    if (it == t.end() || hi < it->first) break;\n    addRaw(it->first, -1), removed++;\n}\nreturn removed;"),
     }
     return dict(name="PbdsMultiset", dtype="pbds", values="online", py=None, cpp=cpp, comps=comps, cpp_own=cpp_own,
@@ -4120,7 +4133,8 @@ struct FastSetMultiset {
     Info kthInfo(long long k) const { return {kthAt(k), 0, 0}; }  // never called: this structure has no median ops
 """
     ops = ["add", "addCount", "remove", "removeCount", "removeAll", "popMin", "popMax", "size", "count", "countDistinct",
-           "min", "max", "smallestGteX", "smallestGtX", "largestLteX", "largestLtX", "clear", "removeInValRange"]
+           "min", "max", "smallestGteX", "smallestGtX", "largestLteX", "largestLtX", "clear", "removeInValRange",
+           "removeSmallestK", "removeLargestK"]
     py_own = {
         "removeInValRange": "if lo > hi:\n    return 0\nremoved = 0\ni = self._next(lo - self.lo)\nwhile i >= 0 and self.lo + i <= hi:  # each present value in [lo, hi]: drop all its copies\n    k = self.cnt[i]\n    self._add(self.lo + i, -k)\n    removed += k\n    i = self._next(i + 1)\nreturn removed",
         "smallestGteX": "i = self._next(x - self.lo)\nreturn None if i < 0 else self.lo + i",
@@ -4979,6 +4993,22 @@ class FastSet:
             i = self._next(i + 1)
         return removed
 
+    # O(log64(U) amortized) -- remove the k smallest values (k <= 0 removes nothing, k >= size removes everything); returns how many were removed, min(k, size)
+    def removeSmallestK(self, k):
+        removed = 0
+        while self.n and removed < k:
+            self.popMin()
+            removed += 1
+        return removed
+
+    # O(log64(U) amortized) -- remove the k largest values (k <= 0 removes nothing, k >= size removes everything); returns how many were removed, min(k, size)
+    def removeLargestK(self, k):
+        removed = 0
+        while self.n and removed < k:
+            self.popMax()
+            removed += 1
+        return removed
+
     # O(1) -- 1 if x is in the set, else 0
     def count(self, x):
         i = x - self.lo
@@ -5155,6 +5185,20 @@ struct FastSet {
         return removed;
     }
 
+    // O(log64(U) amortized) -- remove the k smallest values (k <= 0 removes nothing, k >= size removes everything); returns how many were removed, min(k, size)
+    long long removeSmallestK(long long k) {
+        long long removed = 0;
+        for (; n && removed < k; removed++) popMin();
+        return removed;
+    }
+
+    // O(log64(U) amortized) -- remove the k largest values (k <= 0 removes nothing, k >= size removes everything); returns how many were removed, min(k, size)
+    long long removeLargestK(long long k) {
+        long long removed = 0;
+        for (; n && removed < k; removed++) popMax();
+        return removed;
+    }
+
     // O(1) -- 1 if x is in the set, else 0
     long long count(T x) const {
         long long i = (long long)x - lo;
@@ -5251,10 +5295,10 @@ struct FastSet {
     if gaps:
         py = "from heapq import heappop, heappush\nfrom random import getrandbits\n" + py
     ops = sorted(["add", "remove", "count", "countDistinct", "size", "min", "max", "popMin", "popMax", "smallestGteX",
-                  "smallestGtX", "largestLteX", "largestLtX", "clear", "removeInValRange"] + (["minAdjacentDiff", "maxGap"] if gaps else []))
+                  "smallestGtX", "largestLteX", "largestLtX", "clear", "removeInValRange", "removeSmallestK", "removeLargestK"] + (["minAdjacentDiff", "maxGap"] if gaps else []))
     comps = {op: "log64(U)" for op in ops}
     comps.update({"count": "1", "countDistinct": "1", "size": "1", "clear": "1 amortized", "removeInValRange": "log64(U) amortized",
-                  "build": "U/64"})
+                  "removeSmallestK": "log64(U) amortized", "removeLargestK": "log64(U) amortized", "build": "U/64"})
     if minmax:
         comps.update(min="1", max="1")
     if gaps:
@@ -7020,7 +7064,8 @@ struct FreqBuckets {
     return folder
 
 
-UPDATE_OPS = ("add", "addCount", "remove", "removeCount", "removeAll", "removeInValRange", "popMin", "popMax", "pop")
+UPDATE_OPS = ("add", "addCount", "remove", "removeCount", "removeAll", "removeInValRange", "removeSmallestK", "removeLargestK",
+              "popMin", "popMax", "pop")
 
 
 def amortized(cost):
@@ -7074,6 +7119,7 @@ def write(spec, sums, minmax=False, medians=False, mexc=False, mode=False, gaps=
         c["countDistinctInValRange"] = "sqrt(N)" if spec["dtype"].startswith("blocks") else slower(c["countInValRange"], c["count"])
     rm = slower(c["remove"], c["kth"])  # per distinct value removed: a search, then dropping its copies
     c["removeInValRange"] = rm if " " in rm else rm + " amortized"  # each value is removed at most once after its add
+    c["removeSmallestK"] = c["removeLargestK"] = c["removeInValRange"]  # (the same, plus one value only partly removed)
     walk = c["kth"]  # what a query without its cache costs
     c["min"] = c["max"] = "1" if minmax else walk
     c["popMin"] = c["popMax"] = c["remove"] if minmax else slower(walk, c["remove"])
@@ -7104,6 +7150,8 @@ def write(spec, sums, minmax=False, medians=False, mexc=False, mode=False, gaps=
         own = dict(spec.get(f"{ext}_own") or {}, **(py_c if ext == "py" else cpp_c), mode=MODE_PY if ext == "py" else MODE_CPP,
                    **(GAPS_PY if ext == "py" else GAPS_CPP))
         own.update({op: (spec.get(f"{ext}_own") or {})[op] for op in spec.get("final") or {}})
+        # (a structure's own removeSmallestK / removeLargestK beats the cached one: pbds removes one copy at a time)
+        own.update({op: body_ for op, body_ in (spec.get(f"{ext}_own") or {}).items() if op in ("removeSmallestK", "removeLargestK")})
         agg_py, agg_cpp = agg_ops(spec["dtype"], X, O, A)
         own.update({op: b for op, b in (agg_py if ext == "py" else agg_cpp).items() if op not in (spec.get(f"{ext}_own") or {})})
         if ext == "py" and not (X or minmax or medians or mexc or mode or gaps):  # nothing cached: skip the call to _add

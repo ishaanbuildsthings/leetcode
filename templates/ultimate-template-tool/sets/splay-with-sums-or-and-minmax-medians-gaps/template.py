@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/sets/splay-with-sums-or-and-minmax-medians-gaps/template.py
-# @operations: add addCount andOfAll andOfGtX andOfGteX andOfInValRange andOfKthLargestRange andOfKthSmallestRange andOfLargestK andOfLtX andOfLteX andOfSmallestK clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow min minAdjacentDiff orOfAll orOfGtX orOfGteX orOfInValRange orOfKthLargestRange orOfKthSmallestRange orOfLargestK orOfLtX orOfLteX orOfSmallestK pop popMax popMin remove removeAll removeCount removeInValRange size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
+# @operations: add addCount andOfAll andOfGtX andOfGteX andOfInValRange andOfKthLargestRange andOfKthSmallestRange andOfLargestK andOfLtX andOfLteX andOfSmallestK clear count countDistinct countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow min minAdjacentDiff orOfAll orOfGtX orOfGteX orOfInValRange orOfKthLargestRange orOfKthSmallestRange orOfLargestK orOfLtX orOfLteX orOfSmallestK pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
 # @data-structure-type: splay
 # @values: online
 # @keys: numbers
@@ -54,6 +54,8 @@
 #   removeAll: log(N) amortized
 #   removeCount: log(N) amortized
 #   removeInValRange: log(N) amortized
+#   removeLargestK: log(N) amortized
+#   removeSmallestK: log(N) amortized
 #   size: 1
 #   smallestGtX: log(N) amortized
 #   smallestGteX: log(N) amortized
@@ -824,6 +826,28 @@ class SplayMultiset:
             k = self._countOf(v)
             self._add(v, -k)
             removed += k
+        return removed
+
+    # O(logN amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of the
+    # k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeLargestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the largest value: drop its copies, or only as many as are still to go
+            v = self.mx
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
+        return removed
+
+    # O(logN amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    # the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeSmallestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the smallest value: drop its copies, or only as many as are still to go
+            v = self.mn
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
         return removed
 
     # O(1) -- how many values (copies count; 0 if empty)

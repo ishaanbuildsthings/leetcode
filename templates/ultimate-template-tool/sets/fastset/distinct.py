@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/sets/fastset/distinct.py
-# @operations: add clear count countDistinct largestLtX largestLteX max min popMax popMin remove removeInValRange size smallestGtX smallestGteX
+# @operations: add clear count countDistinct largestLtX largestLteX max min popMax popMin remove removeInValRange removeLargestK removeSmallestK size smallestGtX smallestGteX
 # @data-structure-type: fastset
 # @values: online-range
 # @keys: numbers
@@ -18,6 +18,8 @@
 #   popMin: log64(U)
 #   remove: log64(U)
 #   removeInValRange: log64(U) amortized
+#   removeLargestK: log64(U) amortized
+#   removeSmallestK: log64(U) amortized
 #   size: 1
 #   smallestGtX: log64(U)
 #   smallestGteX: log64(U)
@@ -149,6 +151,24 @@ class FastSet:
             self.remove(self.lo + i)
             removed += 1
             i = self._next(i + 1)
+        return removed
+
+    # O(log64(U) amortized) -- remove the k smallest values (k <= 0 removes nothing, k >= size removes everything);
+    # returns how many were removed, min(k, size)
+    def removeSmallestK(self, k):
+        removed = 0
+        while self.n and removed < k:
+            self.popMin()
+            removed += 1
+        return removed
+
+    # O(log64(U) amortized) -- remove the k largest values (k <= 0 removes nothing, k >= size removes everything);
+    # returns how many were removed, min(k, size)
+    def removeLargestK(self, k):
+        removed = 0
+        while self.n and removed < k:
+            self.popMax()
+            removed += 1
         return removed
 
     # O(1) -- 1 if x is in the set, else 0

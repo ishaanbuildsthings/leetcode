@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/sets/treap-with-sums-cachedmex-minmax-medians-shift/template.py
-# @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max medianHigh medianLow mex min pop popMax popMin remove removeAll removeCount removeInValRange shiftAll size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
+# @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max medianHigh medianLow mex min pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK shiftAll size smallestGtX smallestGteX sumAbsDiffToMedian sumAbsDiffToX sumAll sumGtX sumGteX sumInValRange sumKthLargestRange sumKthSmallestRange sumLargestK sumLtX sumLteX sumSmallestK
 # @data-structure-type: treap
 # @values: online
 # @keys: numbers
@@ -34,6 +34,8 @@
 #   removeAll: log(N) expected
 #   removeCount: log(N) expected
 #   removeInValRange: log(N) expected
+#   removeLargestK: log(N) expected
+#   removeSmallestK: log(N) expected
 #   shiftAll: log(N) expected
 #   size: 1
 #   smallestGtX: log(N) expected
@@ -552,6 +554,28 @@ class TreapMultiset:
             k = self._countOf(v)
             self._add(v, -k)
             removed += k
+        return removed
+
+    # O(logN expected) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of the
+    # k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeLargestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the largest value: drop its copies, or only as many as are still to go
+            v = self.mx
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
+        return removed
+
+    # O(logN expected) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of the
+    # k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeSmallestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the smallest value: drop its copies, or only as many as are still to go
+            v = self.mn
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
         return removed
 
     # O(logN expected) -- add d to every value (d may be negative; nothing happens on an empty set)

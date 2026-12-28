@@ -43,7 +43,7 @@ ARG_KINDS = {
     "mexXor": "xv", "sumXor": "xv", "maxXorWithVLtM": "xm", "maxXorWithVLteM": "xm", "maxXorWithVGtM": "xm",
     "maxXorWithVGteM": "xm", "minXorWithVLtM": "xm", "minXorWithVLteM": "xm", "minXorWithVGtM": "xm", "minXorWithVGteM": "xm",
     "maxXorWithVInValRange": "xlohi", "minXorWithVInValRange": "xlohi", "xorAll": "y", "shiftAll": "d",
-    "clear": "", "removeInValRange": "lohi", "countDistinctInValRange": "lohi", "mode": "", "minAdjacentDiff": "", "maxGap": "",
+    "clear": "", "removeInValRange": "lohi", "removeSmallestK": "k", "removeLargestK": "k", "countDistinctInValRange": "lohi", "mode": "", "minAdjacentDiff": "", "maxGap": "",
     "add": "x", "addCount": "xc", "remove": "x", "removeCount": "xc", "removeAll": "x", "popMin": "", "popMax": "",
     "size": "", "count": "x", "sumAll": "", "countDistinct": "", "min": "", "max": "", "medianLow": "", "medianHigh": "",
     "mex": "", "sumAbsDiffToMedian": "", "kth": "k", "pop": "k", "sumSmallestK": "k", "sumLargestK": "k",
@@ -173,6 +173,13 @@ def brute(a, op, args):
     if op == "countDistinctInValRange":
         lo, hi = args
         return len({v for v in a if lo <= v <= hi})
+    if op in ("removeSmallestK", "removeLargestK"):  # (a is sorted: the k smallest are its front, the k largest its back)
+        k = max(0, min(args[0], n))
+        if op == "removeSmallestK":
+            del a[:k]
+        else:
+            del a[n - k:]
+        return k
     if op == "removeInValRange":
         lo, hi = args
         keep = [v for v in a if not lo <= v <= hi]
@@ -260,7 +267,7 @@ def norm(v):
 def make_trials(ops, values_kind, trials, max_range=None):
     """[(ctor args, [(op, args)])]. Values mostly small (lots of duplicates, 0..few for mex) with some negatives; a
     third of the trials use huge values too. Offline trials pass every value the sequence will add."""
-    updates = [o for o in ops if o in ("add", "addCount", "remove", "removeCount", "removeAll", "popMin", "popMax", "pop", "clear", "removeInValRange", "xorAll", "shiftAll")]
+    updates = [o for o in ops if o in ("add", "addCount", "remove", "removeCount", "removeAll", "popMin", "popMax", "pop", "clear", "removeInValRange", "removeSmallestK", "removeLargestK", "xorAll", "shiftAll")]
     queries = [o for o in ops if o not in updates]
     out = []
     for t in range(trials):

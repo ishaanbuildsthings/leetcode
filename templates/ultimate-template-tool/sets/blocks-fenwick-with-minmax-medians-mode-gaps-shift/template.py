@@ -1,6 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/sets/blocks-fenwick-with-minmax-medians-mode-gaps-shift/template.py
-# @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow mex min minAdjacentDiff mode pop popMax popMin remove removeAll removeCount removeInValRange shiftAll size smallestGtX smallestGteX
+# @operations: add addCount clear count countDistinct countDistinctInValRange countGtX countGteX countInValRange countLtX countLteX firstIndex kth largestLtX largestLteX lastIndex max maxGap medianHigh medianLow mex min minAdjacentDiff mode pop popMax popMin remove removeAll removeCount removeInValRange removeLargestK removeSmallestK shiftAll size smallestGtX smallestGteX
 # @data-structure-type: blocks-fenwick
 # @values: online
 # @keys: numbers
@@ -37,6 +37,8 @@
 #   removeAll: sqrt(N) amortized
 #   removeCount: sqrt(N) amortized
 #   removeInValRange: sqrt(N) amortized
+#   removeLargestK: sqrt(N) amortized
+#   removeSmallestK: sqrt(N) amortized
 #   shiftAll: 1
 #   size: 1
 #   smallestGtX: log(N)
@@ -643,6 +645,28 @@ class BlockFenwickMultiset:
             k = self._countOf(v)
             self._add(v, -k)
             removed += k
+        return removed
+
+    # O(sqrtN amortized) -- remove the k largest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    # the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeLargestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the largest value: drop its copies, or only as many as are still to go
+            v = self.mx
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
+        return removed
+
+    # O(sqrtN amortized) -- remove the k smallest values; k is a COUNT and copies count (a value with 5 copies is 5 of
+    # the k): k <= 0 removes nothing, k >= size removes everything; returns how many copies were removed, min(k, size)
+    def removeSmallestK(self, k):
+        removed = 0
+        while self.n and removed < k:  # the smallest value: drop its copies, or only as many as are still to go
+            v = self.mn
+            c = min(self._countOf(v), k - removed)
+            self._add(v, -c)
+            removed += c
         return removed
 
     # O(1) -- add d to every value (d may be negative; nothing happens on an empty set)
