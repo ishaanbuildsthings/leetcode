@@ -51,3 +51,6 @@ public/range-query-templates.building/
 
 # the DP debugger's offline copies of Pyodide and clang (npm run fetch:offline): ~116 MB, never committed
 /public/vendor/
+
+# the local runner's port and token (scripts/local-runner.mjs)
+.local-runner.json

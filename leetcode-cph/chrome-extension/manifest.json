@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "LeetCode to CPH",
+  "version": "1.0",
+  "description": "A button on LeetCode problem pages that sends the examples to CPH (Competitive Programming Helper), the way Competitive Companion does for other sites.",
+  "permissions": [],
+  "host_permissions": ["http://localhost:27121/*", "http://localhost:27122/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://leetcode.com/problems/*", "https://leetcode.com/contest/*", "https://leetcode.cn/problems/*", "https://leetcode.cn/contest/*"],
+      "js": ["content.js"]
+    }
+  ]
+}

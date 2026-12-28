@@ -11,7 +11,8 @@ import { cppCode, cppType, inputs, pythonCode, type Ingredient } from "./test-ge
 export type Judge = "brute" | "checker";
 
 // fillIn: solve and brute / checker; gen: gen_test (folded on the page, but easy to open and edit)
-export type ShrinkFile = { fillIn: string; gen: string; machinery: string; run: string };
+// head: the start of fillIn before the stubs (includes, imports), so the page can run it with pasted code instead
+export type ShrinkFile = { fillIn: string; head: string; gen: string; machinery: string; run: string };
 
 const indent = (code: string) => code.split("\n").map((l) => (l ? "    " + l : l)).join("\n");
 const banner = (comment: string, text: string) => `${comment} ${`==================== ${text} `.padEnd(76, "=")}`;
@@ -308,7 +309,7 @@ const PY_RAND_EXTRA: Record<string, string> = {
 const PY_SHRINK_TOP = `class TooSlow(Exception):
     pass
 
-def find_smallest_failure(solve, JUDGE, gen_test, max_seconds=10):
+LEETCODEdef find_smallest_failure(solve, JUDGE, gen_test, max_seconds=10):
     # the test this makes, or None if its numbers can't make one
     def build(rand):
         try:
@@ -339,6 +340,29 @@ const PY_JUDGE: Record<Judge, string> = {
         return "ok" if right else "wrong", f"solve returned: {answer!r}\\nchecker says that is wrong"
 `,
 };
+
+// LeetCode mode: solve is the class Solution; each test calls its method on a fresh Solution()
+const PY_LEETCODE = `# a LeetCode class Solution: each test calls its method on a fresh Solution(), so nothing carries over.
+# If it has more than one method, it's the first one that takes as many inputs as gen_test returns
+def leetcode_method(cls, count):
+    methods = [name for name, f in vars(cls).items() if callable(f) and not name.startswith("_")]
+    if not methods:
+        raise TypeError("class Solution has no method to test")
+    fits = [name for name in methods if len(signature(getattr(cls(), name)).parameters) == count]
+    name = (fits or methods)[0]
+    if len(methods) > 1:
+        print(f"testing Solution().{name}")
+
+    def solve(*args):
+        return getattr(cls(), name)(*args)
+    solve.__name__ = name
+    solve.__signature__ = signature(getattr(cls(), name))
+    return solve
+
+`;
+const PY_LEETCODE_WRAP = `    if isinstance(solve, type):
+        solve = leetcode_method(solve, len(values))
+`;
 
 const PY_SHRINK_REST = `
     # Your code runs in a second process. If it takes too long, that process is thrown away and a clean
@@ -431,7 +455,7 @@ const PY_SHRINK_REST = `
     if values is None:
         print("gen_test rejected every test it made (it always raised ValueError): check the rules in gen_test")
         return None
-    for f, given in (solve, values), (JUDGE, values):
+LEETCODE_WRAP    for f, given in (solve, values), (JUDGE, values):
         try:
             signature(f).bind(*given)
         except TypeError:
@@ -611,9 +635,11 @@ const PY_SHRINK_REST = `
     stop_helper()
     return test`;
 
-export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
+// leetcode: the solution is a LeetCode class Solution, pasted as is
+export function pythonShrinkFile(items: Ingredient[], judge: Judge, leetcode = false): ShrinkFile {
   const args = inputs(items).map((i) => i.name).join(", ");
   const { body, uses } = pythonCode(items, "shrink");
+  const target = leetcode ? "Solution().methodName" : "solve";
   const second =
     judge === "brute"
       ? [
@@ -625,15 +651,46 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
           "# function name must match the find_smallest_failure(...) call below. Same inputs as solve;",
           "# returns True or False: whether the answer is right",
           "def checker(argumentsGoHere):",
-          "    supposedAnswer = solve(argumentsGoHere)  # can edit this as needed",
+          `    supposedAnswer = ${target}(argumentsGoHere)  # can edit this as needed`,
           "    # check the answer here",
         ];
+  const head = [
+    banner("#", FILL),
+    ...(leetcode
+      ? [
+          "# the imports LeetCode gives you, so your code runs as is",
+          "from typing import *",
+          "from collections import *",
+          "from heapq import *",
+          "from bisect import *",
+          "from itertools import *",
+          "from functools import *",
+          "from math import inf, gcd, lcm, comb, perm, factorial, isqrt, sqrt, log, log2, ceil, floor",
+          "import math, string, re",
+          "try:",
+          "    from sortedcontainers import SortedList, SortedDict, SortedSet",
+          "except ImportError:",
+          "    pass  # pip install sortedcontainers, if your code uses SortedList",
+          "",
+        ]
+      : []),
+  ].join("\n");
   return {
+    head,
     fillIn: [
-      banner("#", FILL),
-      "# function name must match the find_smallest_failure(...) call below, and must return the answer",
-      "def solve(argumentsGoHere):",
-      "    pass",
+      head,
+      ...(leetcode
+        ? [
+            "# paste your LeetCode solution here as is. Each test calls its method on a fresh Solution()",
+            "class Solution:",
+            "    def methodName(self, argumentsGoHere):",
+            "        pass",
+          ]
+        : [
+            "# function name must match the find_smallest_failure(...) call below, and must return the answer",
+            "def solve(argumentsGoHere):",
+            "    pass",
+          ]),
       "",
       ...second,
     ].join("\n"),
@@ -644,7 +701,7 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
       indent(body || "pass"),
       "    # add your own randomization logic here if needed, or skip invalid cases if needed, for example:",
       "    # if sum(A) > 25: raise ValueError",
-      `    return [${args}]  # <- same order as the arguments of solve and ${judge}`,
+      `    return [${args}]  # <- same order as the arguments of ${leetcode ? "your method" : "solve"} and ${judge}`,
     ].join("\n"),
     // inside an if / a namespace, so an editor can fold all of it into one line
     machinery: `if True:  ${banner("#", HIDDEN)}\n` + indent([
@@ -662,12 +719,14 @@ export function pythonShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile 
       "",
       PY_RAND + Object.keys(PY_RAND_EXTRA).filter((k) => uses.has(k)).map((k) => "\n" + PY_RAND_EXTRA[k]).join(""),
       "",
-      PY_SHRINK_TOP.replaceAll("JUDGE", judge) + PY_JUDGE[judge] + PY_SHRINK_REST.replaceAll("JUDGE", judge),
+      PY_SHRINK_TOP.replaceAll("JUDGE", judge).replace("LEETCODE", leetcode ? PY_LEETCODE : "") +
+        PY_JUDGE[judge] +
+        PY_SHRINK_REST.replaceAll("JUDGE", judge).replace("LEETCODE_WRAP", leetcode ? PY_LEETCODE_WRAP : ""),
     ].join("\n")),
     run: [
       banner("#", RUN),
       "",
-      `find_smallest_failure(solve, ${judge}, gen_test)`,
+      `find_smallest_failure(${leetcode ? "Solution" : "solve"}, ${judge}, gen_test)`,
     ].join("\n"),
   };
 }
@@ -1402,7 +1461,8 @@ BODY
     check(test, true);
 }`;
 
-export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
+// leetcode: the solution is a LeetCode class Solution, pasted as is, plus a solve line naming its method
+export function cppShrinkFile(items: Ingredient[], judge: Judge, leetcode = false): ShrinkFile {
   const names = inputs(items).map((i) => i.name);
   const args = names.join(", ");
   const params = inputs(items).map((it) => `${cppType(it)} ${it.name}`);
@@ -1423,24 +1483,43 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
           `    throw logic_error("fill in checker");`,
           "}",
         ];
+  const head = [
+    "#include <bits/stdc++.h>",
+    "#include <fcntl.h>",
+    "#include <sys/mman.h>",
+    "#include <sys/time.h>",
+    "#include <sys/wait.h>",
+    "#include <unistd.h>",
+    "using namespace std;",
+    "",
+    banner("//", FILL),
+  ].join("\n");
   return {
+    head,
     fillIn: [
-      "#include <bits/stdc++.h>",
-      "#include <fcntl.h>",
-      "#include <sys/mman.h>",
-      "#include <sys/time.h>",
-      "#include <sys/wait.h>",
-      "#include <unistd.h>",
-      "using namespace std;",
-      "",
-      banner("//", FILL),
+      head,
       "// Keep the function names. Inputs can be named anything.",
       "",
-      "// 1. The solution you're testing. Return the answer, don't print it.",
-      "//    Change long long to whatever type your answer is.",
-      `long long solve(${params.join(", ")}) {`,
-      `    throw logic_error("fill in solve");`,
-      "}",
+      ...(leetcode
+        ? [
+            "// 1. Paste your LeetCode solution here as is.",
+            "class Solution {",
+            "public:",
+            `    long long methodName(${params.join(", ")}) {`,
+            `        throw logic_error("fill in your solution");`,
+            "    }",
+            "};",
+            "",
+            "//    Change methodName to your method's name. Each test calls it on a fresh Solution.",
+            `auto solve(${params.join(", ")}) { return Solution().methodName(${args}); }`,
+          ]
+        : [
+            "// 1. The solution you're testing. Return the answer, don't print it.",
+            "//    Change long long to whatever type your answer is.",
+            `long long solve(${params.join(", ")}) {`,
+            `    throw logic_error("fill in solve");`,
+            "}",
+          ]),
       "",
       ...second,
     ].join("\n"),
@@ -1451,7 +1530,7 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
       indent(body),
       "    // add your own randomization logic here if needed, or skip invalid cases if needed, for example:",
       '    // if (accumulate(A.begin(), A.end(), 0LL) > 25) throw invalid_argument("too big");',
-      `    return make_tuple(${args});  // <- same order as the arguments of solve and ${judge}`,
+      `    return make_tuple(${args});  // <- same order as the arguments of ${leetcode ? "your method" : "solve"} and ${judge}`,
       "};",
     ].join("\n"),
     machinery: `namespace shrinker {  ${banner("//", HIDDEN)}\n` + indent([
@@ -1474,3 +1553,16 @@ export function cppShrinkFile(items: Ingredient[], judge: Judge): ShrinkFile {
 
 // the whole file, which is what gets copied
 export const joinShrinkFile = (file: ShrinkFile) => [file.fillIn + "\n\n" + file.gen, file.machinery, file.run].join("\n\n\n") + "\n";
+
+// the same file with pasted code in place of the stubs, for the page's "Run it here" panel
+export const runnableShrinkFile = (file: ShrinkFile, pasted: string) => joinShrinkFile({ ...file, fillIn: file.head + "\n" + pasted.trim() });
+
+// a LeetCode C++ class Solution: the solve line that calls its first public method, or null if none is found
+export function cppLeetcodeSolve(items: Ingredient[], solution: string): string | null {
+  const start = solution.search(/public\s*:/);
+  const body = solution.slice(start).replace(/^public\s*:/, "");
+  const m = start >= 0 ? body.match(/(?:^|[;{}\s])[\w:<>,\s*&]+?\s[*&]*(\w+)\s*\([^)]*\)\s*(?:const\s*)?\{/) : null;
+  if (!m || ["if", "for", "while", "switch", "return"].includes(m[1])) return null;
+  const params = inputs(items).map((it) => `${cppType(it)} ${it.name}`).join(", ");
+  return `auto solve(${params}) { return Solution().${m[1]}(${inputs(items).map((it) => it.name).join(", ")}); }`;
+}

@@ -1,0 +1,7 @@
+#!/bin/bash
+# CPH's Python command. A LeetCode file (a line starting with "class Solution") runs through driver.py,
+# which reads the test and calls the method; any other file runs as usual.
+if grep -qE '^class Solution\b' "$1" 2>/dev/null; then
+    exec /opt/homebrew/bin/pypy3 "$(dirname "$0")/driver.py" "$@"
+fi
+exec /opt/homebrew/bin/pypy3 "$@"

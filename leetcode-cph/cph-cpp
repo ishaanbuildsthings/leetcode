@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# CPH's C++ compiler command. A LeetCode file (a line starting with "class Solution") is compiled with
+# lc.hpp in front (headers, TreeNode, ListNode) and a main() that reads one test and calls the method;
+# any other file compiles as usual. Error messages still point at your file's own lines.
+import os, re, sys, tempfile
+
+GXX = "/opt/homebrew/bin/g++-15"
+args = sys.argv[1:]
+src = args[0] if args else ""
+code = open(src).read() if src.endswith((".cpp", ".cc", ".cxx")) and os.path.exists(src) else ""
+if not re.search(r"^class\s+Solution\b", code, re.M) or re.search(r"\bint\s+main\s*\(", code):
+    os.execv(GXX, [GXX] + args)
+
+
+def split_top(s):  # split at commas outside <...> and (...)
+    out, depth, cur = [], 0, ""
+    for c in s:
+        depth += c in "<(" and 1 or c in ">)" and -1 or 0
+        if c == "," and depth == 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += c
+    return [p.strip() for p in out + [cur] if p.strip()]
+
+
+body = code[re.search(r"^class\s+Solution\b", code, re.M).end():]
+pub = re.search(r"\bpublic\s*:", body)
+m = re.search(r"([\w:<>,\s\*&]+?)\s+(\w+)\s*\(([^)]*)\)\s*(?:const\s*)?\{", body[pub.end() if pub else 0:])
+if not m:
+    sys.exit("cph-cpp: couldn't find the method in class Solution")
+ret, name = " ".join(m.group(1).split()), m.group(2)
+params = []
+for p in split_top(m.group(3)):
+    p = re.sub(r"\s*=.*$", "", p)  # a default value
+    typ = re.sub(r"\b\w+\s*$", "", p).replace("const", "").replace("&", "").strip()
+    params.append(" ".join(typ.split()))
+
+here = os.path.dirname(os.path.abspath(__file__))
+lines = [f'#include "{here}/lc.hpp"', f'#line 1 "{os.path.abspath(src)}"', code, "", "int main() {",
+         "    auto in = lc::lines();",
+         f'    if (in.size() != {len(params)}) {{ cerr << "{name}() takes {len(params)} argument(s), but the test has " << in.size() << " line(s)\\n"; return 1; }}']
+for i, t in enumerate(params):
+    lines.append(f"    {t} a{i} = lc::value<{t}>(in[{i}]);")
+call = f"Solution().{name}({', '.join(f'a{i}' for i in range(len(params)))})"
+if ret.split()[-1] == "void":  # changes its input in place: show the first argument
+    lines += [f"    {call};", f"    cout << lc::show({'a0' if params else 'string()'}) << endl;"]
+else:
+    lines.append(f"    cout << lc::show({call}) << endl;")
+lines.append("}")
+out = os.path.join(tempfile.gettempdir(), "cph-lc-" + os.path.basename(src))
+with open(out, "w") as f:
+    f.write("\n".join(lines) + "\n")
+os.execv(GXX, [GXX, out] + args[1:])

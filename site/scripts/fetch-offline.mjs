@@ -1,5 +1,5 @@
 // Downloads the DP debugger's two big dependencies into public/vendor (gitignored), so it works with no internet:
-//   Pyodide (Python in WebAssembly): only the core files, since the tracer uses nothing past the standard library
+//   Pyodide (Python in WebAssembly): the core files, plus sortedcontainers (LeetCode's SortedList)
 //   @yowasp/clang (the C++ compiler in WebAssembly)
 // The debugger tries these local copies first and falls back to cdn.jsdelivr.net. Run once (and again after the
 // versions in lib/tracer.ts / lib/cpp-tracer.ts change):  npm run fetch:offline
@@ -28,7 +28,7 @@ const pyodide = read("lib/tracer.ts", /PYODIDE_VERSION = "([^"]+)"/);
 const clang = read("lib/cpp-tracer.ts", /CLANG_VERSION = "([^"]+)"/);
 
 const files = [
-  ...["pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"].map((f) => ({
+  ...["pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json", read("lib/tracer.ts", /SORTED_WHEEL = "([^"]+)"/)].map((f) => ({
     url: `https://cdn.jsdelivr.net/pyodide/v${pyodide}/full/${f}`,
     to: `pyodide/${pyodide}/${f}`,
   })),

@@ -4,7 +4,7 @@
 // of Python or C++ that makes one random test from them (lib/test-gen.ts), or one that also finds a test a solution
 // fails and shrinks it (lib/test-shrinker.ts).
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Sortable } from "@/components/Sortable";
 import {
   DEFAULT_INGREDIENTS,
@@ -29,7 +29,7 @@ import {
   type Kind,
   type Where,
 } from "@/lib/test-gen";
-import { cppShrinkFile, joinShrinkFile, pythonShrinkFile, type Judge } from "@/lib/test-shrinker";
+import { cppLeetcodeSolve, cppShrinkFile, joinShrinkFile, pythonShrinkFile, runnableShrinkFile, type Judge, type ShrinkFile } from "@/lib/test-shrinker";
 
 type Lang = "py" | "cpp";
 const noSubscribe = () => () => {};
@@ -39,6 +39,8 @@ export function TestGenerator() {
   const [lang, setLang] = useState<Lang>("py");
   const [shrink, setShrink] = useState(true);
   const [judge, setJudge] = useState<Judge>("brute");
+  const [leetcode, setLeetcode] = useState(false); // the solution is a LeetCode class Solution
+  const [view, setView] = useState<"run" | "code">("run"); // shrink mode on localhost: run it on the page, or the file to copy
   const [seed, setSeed] = useState(0); // bump to re-roll the preview
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -65,8 +67,9 @@ export function TestGenerator() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pv = useMemo(() => (inBrowser ? preview(items) : { lines: [], errors: new Map<number, string>() }), [items, seed, inBrowser]);
   // what gets copied: a function that returns one random test, or a whole file that finds and shrinks a failing one
-  const file = shrink ? (lang === "py" ? pythonShrinkFile : cppShrinkFile)(items, judge) : null;
+  const file = shrink ? (lang === "py" ? pythonShrinkFile : cppShrinkFile)(items, judge, leetcode) : null;
   const block = file ? joinShrinkFile(file) : (lang === "py" ? pythonProgram : cppProgram)(items);
+  const runHere = !!file && inBrowser && LOCAL_HOSTS.has(window.location.hostname); // (the tabs: localhost only)
 
   const copy = (what: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -82,7 +85,7 @@ export function TestGenerator() {
         {shrink && (
           <div className="rounded-md border border-amber-500/50 bg-amber-500/5 p-2.5 text-xs text-amber-700">
             <span className="font-semibold">Order of fields matters for the shrinker; names don&apos;t.</span> The top-level fields
-            must be in the same order as the arguments of <span className="font-mono">solve</span> and{" "}
+            must be in the same order as the arguments of {leetcode ? "your method" : <span className="font-mono">solve</span>} and{" "}
             <span className="font-mono">{judge}</span>; their names can be anything.
           </div>
         )}
@@ -134,8 +137,34 @@ export function TestGenerator() {
               options={[["brute", "one right answer: brute force"], ["checker", "many right answers: checker"]]}
             />
           )}
+          {shrink && (
+            <Toggle
+              value={leetcode ? "lc" : "plain"}
+              onChange={(v) => setLeetcode(v === "lc")}
+              options={[["plain", "solve function"], ["lc", "LeetCode class Solution"]]}
+            />
+          )}
         </div>
-        {shrink && (
+        {runHere && (
+          <div className="flex gap-4 border-b border-border text-sm">
+            {([["run", "Run it here"], ["code", "Code"]] as const).map(([v, label]) => (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                className={`-mb-px border-b-2 px-1 pb-1.5 font-semibold ${view === v ? "border-[hsl(var(--primary))] text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* (kept mounted when hidden, so the pasted code and output stay) */}
+        {runHere && file && (
+          <div className={view === "run" ? "" : "hidden"}>
+            <RunHere file={file} items={items} lang={lang} leetcode={leetcode} judge={judge} />
+          </div>
+        )}
+        {shrink && (!runHere || view === "code") && (
           <p className="text-xs text-muted-foreground">
             Run from a terminal:{" "}
             {lang === "py" ? (
@@ -144,21 +173,22 @@ export function TestGenerator() {
                 <span className="font-mono text-foreground">pypy3 fileNameHere.py</span>
               </>
             ) : (
-              <span className="font-mono text-foreground">g++ -std=c++17 -O2 fileNameHere.cpp -o shrink && ./shrink</span>
+              <span className="font-mono text-foreground">g++ -std={leetcode ? "c++23" : "c++17"} -O2 fileNameHere.cpp -o shrink && ./shrink</span>
             )}
             .
           </p>
         )}
-
-        <CodeBox
-          code={file ? file.fillIn : block}
-          folded={file?.gen}
-          hidden={file?.machinery}
-          after={file?.run}
-          copied={copied === "block"}
-          onCopy={() => copy("block", block)}
-          tall
-        />
+        {(!runHere || view === "code") && (
+          <CodeBox
+            code={file ? file.fillIn : block}
+            folded={file?.gen}
+            hidden={file?.machinery}
+            after={file?.run}
+            copied={copied === "block"}
+            onCopy={() => copy("block", block)}
+            tall
+          />
+        )}
 
         <div className="rounded-md border border-border bg-card p-3">
           <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
@@ -179,6 +209,145 @@ export function TestGenerator() {
           {pv.errors.size > 0 && <p className="mt-1 text-xs text-red-600">Fix the red parts on the left; they are left out above.</p>}
         </div>
       </div>
+    </div>
+  );
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+// Runs the file on this computer through the local runner (scripts/local-runner.mjs, started with npm run runner):
+// real pypy3 / g++, with the pasted code in place of the stubs. Only on a localhost page; nothing is saved.
+function RunHere({ file, items, lang, leetcode, judge }: { file: ShrinkFile; items: Ingredient[]; lang: Lang; leetcode: boolean; judge: Judge }) {
+  const [runner, setRunner] = useState<{ state: "checking" | "off" | "on"; port?: number; token?: string; pythons?: string[]; gxx?: string | null }>({
+    state: "checking",
+  });
+  const [solution, setSolution] = useState("");
+  const [judgeCode, setJudgeCode] = useState("");
+  const [python, setPython] = useState("");
+  const [output, setOutput] = useState("");
+  const [running, setRunning] = useState<AbortController | null>(null);
+
+  const connect = async () => {
+    setRunner({ state: "checking" });
+    try {
+      const { port, token } = await (await fetch("/api/local-runner", { cache: "no-store" })).json();
+      if (!port) return setRunner({ state: "off" });
+      const info = await (await fetch(`http://127.0.0.1:${port}/info`, { method: "POST", headers: { "x-runner-token": token } })).json();
+      setRunner({ state: "on", port, token, ...info });
+      setPython((p) => (info.pythons.includes(p) ? p : info.pythons[0] ?? ""));
+    } catch {
+      setRunner({ state: "off" });
+    }
+  };
+  useEffect(() => {
+    connect();
+  }, []);
+
+  const py = lang === "py";
+  const solveLine = !py && leetcode ? cppLeetcodeSolve(items, solution) : "";
+  const problem =
+    !solution.trim() ? "paste your solution first" :
+    !judgeCode.trim() ? `paste your ${judge} first` :
+    solveLine === null ? "couldn't find your method in class Solution (after public:)" :
+    py && !python ? "no Python found" :
+    !py && !runner.gxx ? "no g++ found: brew install gcc" : null;
+
+  const run = async () => {
+    if (problem || runner.state !== "on") return;
+    const stop = new AbortController();
+    setRunning(stop);
+    setOutput("");
+    try {
+      const code = runnableShrinkFile(file, [solution, solveLine, judgeCode].filter(Boolean).join("\n\n"));
+      const res = await fetch(`http://127.0.0.1:${runner.port}/run`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-runner-token": runner.token! },
+        body: JSON.stringify({ lang, python, std: leetcode ? "c++23" : "c++17", code }),
+        signal: stop.signal,
+      });
+      const reader = res.body!.getReader();
+      const text = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        setOutput((o) => o + text.decode(value, { stream: true }));
+      }
+    } catch (err) {
+      setOutput((o) => o + (stop.signal.aborted ? "\n[stopped]\n" : `\n[lost the local runner: ${err}]\n`));
+      if (!stop.signal.aborted) connect();
+    } finally {
+      setRunning(null);
+    }
+  };
+
+  const solutionHint = py
+    ? leetcode ? "class Solution:\n    def maxSubArray(self, nums: List[int]) -> int:\n        ..." : "def solve(n, A):\n    ..."
+    : leetcode ? "class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n        ...\n    }\n};" : "long long solve(int n, vector<int> A) {\n    ...\n}";
+  const judgeHint =
+    judge === "brute"
+      ? py ? "def brute(n, A):\n    ...  # slow but right" : "long long brute(int n, vector<int> A) {\n    ...  // slow but right\n}"
+      : py ? `def checker(n, A):\n    answer = ${leetcode ? "Solution().maxSubArray" : "solve"}(n, A)\n    return ...  # True if it's right`
+        : "bool checker(int n, vector<int> A) {\n    auto answer = solve(n, A);\n    return ...;  // true if it's right\n}";
+  const box = "h-36 w-full resize-y rounded border border-border bg-background p-2 font-mono text-xs placeholder:text-muted-foreground/60";
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">
+          {runner.state === "checking"
+            ? "looking for the local runner…"
+            : runner.state === "on"
+              ? `with the local runner on this computer (${py ? runner.pythons?.join(", ") || "no Python" : runner.gxx || "no g++"})`
+              : null}
+        </span>
+        {runner.state === "off" && (
+          <span className="text-muted-foreground">
+            Start the local runner in a terminal, in the site folder: <span className="font-mono text-foreground">npm run runner</span>, then{" "}
+            <button onClick={connect} className="rounded border border-border px-1.5 hover:bg-muted">
+              check again
+            </button>
+          </span>
+        )}
+      </div>
+      {runner.state === "on" && (
+        <>
+          <div className="grid gap-2 md:grid-cols-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-muted-foreground">{leetcode ? "your LeetCode solution, as is" : "your solution (solve)"}</span>
+              <textarea value={solution} onChange={(e) => setSolution(e.target.value)} placeholder={solutionHint} spellCheck={false} className={box} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-muted-foreground">{judge === "brute" ? "a slow solution you trust (brute)" : "the checker"}</span>
+              <textarea value={judgeCode} onChange={(e) => setJudgeCode(e.target.value)} placeholder={judgeHint} spellCheck={false} className={box} />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {running ? (
+              <button onClick={() => running.abort()} className="rounded border border-border px-3 py-1 font-semibold hover:bg-muted">
+                Stop
+              </button>
+            ) : (
+              <button
+                onClick={run}
+                disabled={!!problem}
+                className="rounded bg-[hsl(var(--primary))] px-3 py-1 font-semibold text-white disabled:opacity-40"
+              >
+                Run
+              </button>
+            )}
+            {py && (runner.pythons?.length ?? 0) > 1 && (
+              <Toggle value={python} onChange={setPython} options={runner.pythons!.map((p) => [p, p] as [string, string])} />
+            )}
+            {problem && <span className="text-muted-foreground">{problem}</span>}
+            {!py && leetcode && solveLine && <span className="font-mono text-muted-foreground">{solveLine.replace(/^auto solve\([^)]*\)/, "solve")}</span>}
+          </div>
+          {(output || running) && (
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded border border-border bg-background p-2 font-mono text-xs">
+              {output || "starting…"}
+            </pre>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -180,9 +180,11 @@ export function layoutStates(g: Group): GraphLayout {
 export const PYODIDE_VERSION = "0.29.3";
 export const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 export const PYODIDE_LOCAL = `/vendor/pyodide/${PYODIDE_VERSION}/`;
+// LeetCode's SortedList / SortedDict / SortedSet: loaded only when the code mentions them (fetch-offline copies it too)
+export const SORTED_WHEEL = "sortedcontainers-2.4.0-py2.py3-none-any.whl";
 
 export const WORKER_SOURCE = `
-let py = null, ready = null;
+let py = null, ready = null, sorted = null;
 self.onmessage = async (e) => {
   const m = e.data;
   try {
@@ -194,6 +196,14 @@ self.onmessage = async (e) => {
       py.runPython(src);
     })();
     await ready;
+    if (/sortedcontainers|\\bSorted(List|Dict|Set)\\b/.test(m.code)) {
+      // from the same place as Pyodide (this site's copy, else the CDN); if this site's copy is missing, the CDN's
+      sorted = sorted || (async () => {
+        try { await py.loadPackage("sortedcontainers"); py.runPython("import sortedcontainers"); }
+        catch { await py.loadPackage(m.base + "${SORTED_WHEEL}"); }
+      })().catch((err) => { sorted = null; throw err; });
+      await sorted;
+    }
     self.postMessage({ id: m.id, type: "started" });
     const run = py.globals.get("_run");
     const json = run(m.code, m.stdin, m.fns, m.maxCalls);

@@ -1,0 +1,6 @@
+# For Cursor's C++ checker only: LeetCode files have no #include or main, so give the checker what LeetCode's
+# judge gives them (every header, using namespace std, TreeNode, ListNode). Adds to the repo's root .clangd.
+CompileFlags:
+  Add:
+    - -include
+    - ../../leetcode-cph/lc.hpp

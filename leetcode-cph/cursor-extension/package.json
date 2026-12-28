@@ -1,0 +1,22 @@
+{
+  "name": "leetcode-to-cph",
+  "displayName": "LeetCode to CPH",
+  "description": "Receives problems from the LeetCode to CPH Chrome extension: makes the file in problems/Leetcode with LeetCode's starting code, saves the examples where CPH reads them, and opens it.",
+  "version": "1.0.0",
+  "publisher": "local",
+  "engines": { "vscode": "^1.70.0" },
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "LeetCode to CPH",
+      "properties": {
+        "leetcodeToCph.folder": {
+          "type": "string",
+          "default": "problems/Leetcode",
+          "description": "Folder for new LeetCode files, relative to the first open folder."
+        }
+      }
+    }
+  }
+}

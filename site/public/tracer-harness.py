@@ -135,6 +135,10 @@ from heapq import *
 from bisect import *
 from math import *
 import collections, functools, itertools, heapq, bisect, math, string, re, random, operator, sys
+try:
+    from sortedcontainers import SortedList, SortedDict, SortedSet  # (the page loads it when the code mentions it)
+except ImportError:
+    pass
 """
 
 
