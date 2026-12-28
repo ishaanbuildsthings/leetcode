@@ -4,5 +4,16 @@ CompileFlags:
     - -Wall
     - -Wextra
     - -Wshadow
+    - -Wno-sign-compare  # i < v.size() is fine
     - -isystem
     - /Users/ishaanagrawal/code/leetcode/.clangd-includes
+Diagnostics:
+  ClangTidy:
+    # contest bugs that compile fine: int * int overflowing before it's stored in a long long, a vector
+    # passed or looped over by copy, int / int stored in a double
+    Add:
+      - bugprone-implicit-widening-of-multiplication-result
+      - bugprone-misplaced-widening-cast
+      - bugprone-integer-division
+      - performance-unnecessary-value-param
+      - performance-for-range-copy
