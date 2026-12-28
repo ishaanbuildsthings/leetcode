@@ -43,10 +43,12 @@ lines = [f'#include "{here}/lc.hpp"', f'#line 1 "{os.path.abspath(src)}"', code,
 for i, t in enumerate(params):
     lines.append(f"    {t} a{i} = lc::value<{t}>(in[{i}]);")
 call = f"Solution().{name}({', '.join(f'a{i}' for i in range(len(params)))})"
+# your own cout goes to stderr while the method runs (CPH shows it apart from the answer)
+lines.append("    auto* real_out = cout.rdbuf(cerr.rdbuf());")
 if ret.split()[-1] == "void":  # changes its input in place: show the first argument
-    lines += [f"    {call};", f"    cout << lc::show({'a0' if params else 'string()'}) << endl;"]
+    lines += [f"    {call};", "    cout.rdbuf(real_out);", f"    cout << lc::show({'a0' if params else 'string()'}) << endl;"]
 else:
-    lines.append(f"    cout << lc::show({call}) << endl;")
+    lines += [f"    auto answer = {call};", "    cout.rdbuf(real_out);", "    cout << lc::show(answer) << endl;"]
 lines.append("}")
 out = os.path.join(tempfile.gettempdir(), "cph-lc-" + os.path.basename(src))
 with open(out, "w") as f:

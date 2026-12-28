@@ -81,10 +81,10 @@ function editorLanguage() {
   }
 }
 
-// the starting code from LeetCode's own problem data, for when the code panel isn't open
-async function snippetCode(language) {
+// LeetCode's starting code in every language we use, from its own problem data, so Cursor can ask which one
+async function snippets() {
   const slug = location.pathname.match(/problems\/([^/]+)/)?.[1];
-  if (!slug) return "";
+  if (!slug) return {};
   try {
     const r = await fetch("/graphql/", {
       method: "POST",
@@ -92,10 +92,14 @@ async function snippetCode(language) {
       body: JSON.stringify({ query: "query($s:String!){question(titleSlug:$s){codeSnippets{langSlug code}}}", variables: { s: slug } }),
     });
     const list = (await r.json())?.data?.question?.codeSnippets || [];
-    const want = { cpp: "cpp", python: "python3", java: "java", c: "c" }[language];
-    return list.find((x) => x.langSlug === want)?.code || "";
+    const out = {};
+    for (const [ours, theirs] of [["python", "python3"], ["cpp", "cpp"], ["java", "java"], ["c", "c"]]) {
+      const hit = list.find((x) => x.langSlug === theirs);
+      if (hit) out[ours] = hit.code;
+    }
+    return out;
   } catch {
-    return "";
+    return {};
   }
 }
 
@@ -126,12 +130,14 @@ function addButton() {
     const problem = readProblem();
     if (!problem.tests.length) return say("No examples found", false);
     problem.language = editorLanguage();
-    problem.code = editorCode() || (await snippetCode(problem.language));
+    problem.snippets = await snippets();
+    // the editor's code if it shows any (in the editor's language), else LeetCode's stub in that language
+    problem.code = editorCode() || problem.snippets[problem.language] || "";
     // copied now, while the click still counts (the clipboard refuses later); used only if the Cursor extension is off
     if (problem.code) navigator.clipboard.writeText(problem.code + "\n").catch(() => {});
     chrome.runtime.sendMessage(problem, (r) => {
       if (!r?.ok) return say("Cursor isn\u2019t open", false);
-      if (r.via === "helper") return say("\u2713 Sent with code");
+      if (r.via === "helper") return say("\u2713 Sent \u00b7 pick the file type in Cursor");
       // the Cursor extension isn't running, so CPH made an empty file: copy the code for pasting
       say(problem.code ? "\u2713 Sent \u00b7 code copied, paste it" : "\u2713 Sent");
     });

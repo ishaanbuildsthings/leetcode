@@ -14,6 +14,13 @@ from itertools import *  # noqa: F401,F403
 from heapq import *  # noqa: F401,F403
 from bisect import *  # noqa: F401,F403
 from math import *  # noqa: F401,F403
+from string import *  # noqa: F401,F403
+from operator import *  # noqa: F401,F403
+import datetime, array, copy, decimal, fractions, statistics, numbers  # noqa: F401
+try:  # LeetCode has sortedcontainers (SortedList, SortedDict, SortedSet); here only if it's installed
+    from sortedcontainers import *  # noqa: F401,F403
+except ImportError:
+    pass
 import inspect
 import json
 
@@ -116,8 +123,14 @@ def main():
     if len(lines) != len(params):
         sys.exit(f"{name}() takes {len(params)} argument(s) ({', '.join(p.name for p in params)}), but the test has {len(lines)} line(s)")
     args = [convert(parse(l), p.annotation) for l, p in zip(lines, params)]
-    answer = method(*args)
-    if answer is None and args:  # a method that changes its input in place (like "do not return anything")
+    # your own prints go to stderr (CPH shows them apart from the answer), so they can't spoil the comparison
+    real_out, sys.stdout = sys.stdout, sys.stderr
+    try:
+        answer = method(*args)
+    finally:
+        sys.stdout = real_out
+    declared = inspect.signature(method).return_annotation
+    if declared in (None, "None") and args:  # "-> None": changes its input in place, so show that input
         answer = args[0]
     print(show(answer))
 

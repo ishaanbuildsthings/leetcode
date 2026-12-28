@@ -11,6 +11,19 @@ const crypto = require("crypto");
 const PORT = 27122;
 const EXT = { cpp: "cpp", python: "py", java: "java", c: "c" };
 
+// asks which file type to make (like CPH does), LeetCode's editor language first; Escape cancels
+async function pickLanguage(problem) {
+  const names = { python: "Python", cpp: "C++", java: "Java", c: "C" };
+  const order = [problem.language, "python", "cpp"].filter((l, i, all) => names[l] && all.indexOf(l) === i);
+  const choice = await vscode.window.showQuickPick(order.map((l) => ({ label: names[l], language: l })), {
+    placeHolder: `File type for ${problem.name}`,
+  });
+  if (!choice) return false;
+  if (choice.language !== problem.language) problem.code = problem.snippets?.[choice.language] || "";
+  problem.language = choice.language;
+  return true;
+}
+
 function receive(problem) {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!root) throw new Error("open a folder in Cursor first");
@@ -38,10 +51,11 @@ function receive(problem) {
   }
 
   // CPH's saved examples for this file (the same format CPH writes for Competitive Companion)
-  const { code, language, ...prob } = problem;
+  const { code, language, snippets, ...prob } = problem;
   prob.srcPath = file;
   prob.tests = prob.tests.map((t, i) => ({ ...t, id: Date.now() * 100 + i }));
-  const dir = path.join(folder, ".cph");
+  // where CPH reads it: its "save location" setting if set, else a .cph folder next to the file
+  const dir = vscode.workspace.getConfiguration("cph.general").get("saveLocation") || path.join(folder, ".cph");
   fs.mkdirSync(dir, { recursive: true });
   const md5 = crypto.createHash("md5").update(file).digest("hex");
   fs.writeFileSync(path.join(dir, `.${path.basename(file)}_${md5}.prob`), JSON.stringify(prob));
@@ -84,13 +98,13 @@ const lens = {
     const method = text.slice(at).match(/^\s+(?:def\s+(\w+)\s*\(|[\w:<>,\s\*&]+?\s+(\w+)\s*\([^)]*\)\s*\{)/m);
     const name = method ? method[1] || method[2] : "your method";
     const range = new vscode.Range(doc.positionAt(at), doc.positionAt(at));
+    // three notes on one line (the editor puts " | " between them); each opens the README
+    const open = { command: "markdown.showPreview", arguments: [vscode.Uri.file(path.join(__dirname, "..", "README.md"))] };
     return [
-      new vscode.CodeLens(range, {
-        title: "LeetCode harness automatically added! Run All \u25b7 button automatically works",
-        command: "markdown.showPreview",
-        arguments: [vscode.Uri.file(path.join(__dirname, "..", "README.md"))],
-      }),
-    ];
+      "LeetCode harness added: 1) Run All \u25b7 button automatically works",
+      "2) default LeetCode imports and the sortedcontainers library work",
+      "3) prints go to standard error, the returned result goes to Received Output",
+    ].map((title) => new vscode.CodeLens(range, { title, ...open }));
   },
 };
 
@@ -99,13 +113,17 @@ function activate(context) {
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
-    req.on("end", () => {
+    req.on("end", async () => {
+      let problem;
       try {
-        const made = receive(JSON.parse(body));
-        res.writeHead(200).end(JSON.stringify({ ok: true, file: made.file }));
-        show(made);
+        problem = JSON.parse(body);
       } catch (e) {
-        res.writeHead(500).end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+        return res.writeHead(400).end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+      }
+      res.writeHead(200).end(JSON.stringify({ ok: true })); // the button is done; the rest happens in Cursor
+      try {
+        if (await pickLanguage(problem)) await show(receive(problem));
+      } catch (e) {
         vscode.window.showErrorMessage("LeetCode to CPH: " + (e.message || e));
       }
     });

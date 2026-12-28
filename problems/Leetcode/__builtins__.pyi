@@ -66,3 +66,4 @@ from heapq import *
 from bisect import *
 from itertools import *
 from string import *
+from sortedcontainers import SortedList as SortedList, SortedDict as SortedDict, SortedSet as SortedSet  # LeetCode has this library too
