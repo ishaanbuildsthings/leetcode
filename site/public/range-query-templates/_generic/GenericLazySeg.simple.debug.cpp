@@ -4,11 +4,6 @@
 using namespace std;
 using ll = long long;
 
-const bool DEBUG = true;  // print the tree after every operation
-const bool TRACE = false;  // also print every node the recursion visits
-const int PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED = 64;  // longer arrays only print the operation line, not the tree
-ostream& debugAndTraceOutput = cout;  // where DEBUG and TRACE print: LeetCode shows cout, use cerr on judges that grade stdout
-
 // e.g. long long, char, ...
 using RawVal = long long;
 
@@ -20,12 +15,12 @@ using Node = long long;
 // or when pushed down from parents
 using Tag = long long;
 
-// how a node prints in the debug output
+// how a node shows in the Generic seg tree visualizer tab
 string nodeStr(const Node& node) {
     return to_string(node);
 }
 
-// how a tag prints in the debug output
+// how a tag shows in the Generic seg tree visualizer tab
 string tagStr(const Tag& tag) {
     return to_string(tag);
 }
@@ -74,6 +69,10 @@ struct LazySeg {
         lazy.assign(4 * max(n, 1), Tag());
         tagged.assign(4 * max(n, 1), 0);
         if (n) _build(1, 0, n - 1, a);
+#ifdef SEG_VIZ
+        segVizRawBuild(this, a);  // (the visualizer keeps the raw values and its brute-force copy; nothing without SEG_VIZ)
+        _vizBrute.initValues(a);
+#endif
         _show("build");
     }
 
@@ -104,58 +103,92 @@ struct LazySeg {
 
     void _pushDown(int nodeI, int tl, int tr) {
         if (!tagged[nodeI]) return;
-        _trace(nodeI, tl, tr, "pushing tag " + tagStr(lazy[nodeI]) + " down");
-        int tm = (tl + tr) / 2;
         Tag tag = lazy[nodeI];
+        tagged[nodeI] = 0;  // (cleared first, so the step below already shows it gone)
+        _trace(nodeI, tl, tr, "pushing tag " + tagStr(tag) + " down");
+        int tm = (tl + tr) / 2;
         _applyTag(2 * nodeI, tl, tm, tag);
         _applyTag(2 * nodeI + 1, tm + 1, tr, tag);
-        tagged[nodeI] = 0;
     }
 
-    void _trace(int nodeI, int tl, int tr, const string& what) {
-        if (TRACE) debugAndTraceOutput << string(4 * __lg(nodeI), ' ') << "[" << tl << "," << tr << "] " << what << "\n";
+    // The Generic seg tree visualizer tab listens to these two (it compiles with SEG_VIZ): every node a call visits, and
+    // the tree after each operation. On their own they do nothing
+    void _trace([[maybe_unused]] int nodeI, [[maybe_unused]] int tl, [[maybe_unused]] int tr, [[maybe_unused]] const string& what) {
+#ifdef SEG_VIZ
+        segVizStep(this, "LazySeg", n, nodeI, tl, tr, what, [&] { return _vizTree(); });
+#endif
     }
 
-    void _show(const string& op) {
-        if (!DEBUG) return;
-        debugAndTraceOutput << "---- " << op << " ----\n";
-        if (n > 0 && n <= PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED) {
-            _showNode(1, 0, n - 1, 0);
-            vector<Tag> above;
-            debugAndTraceOutput << "each element, pending tags included:";
-            _actual(1, 0, n - 1, above);
-            debugAndTraceOutput << "\n";
-        }
-        debugAndTraceOutput << "\n";
+    void _show([[maybe_unused]] const string& op) {
+#ifdef SEG_VIZ
+        segVizOp(this, "LazySeg", n, op, [&] { return _vizTree(); }, [&] { return _vizCheck(); });
+#endif
     }
+#ifdef SEG_VIZ
+    // the visualizer's brute-force check: a plain copy of the array, every operation replayed on it with your functions
+    SegVizBrute<RawVal, Node, Tag> _vizBrute{
+        [](const RawVal& v, long long i) { return leaf(v, i); },
+        [](const Node& a, const Node& b) { return combine(a, b); },
+        nullptr,
+        [](const Node& x, const Tag& tag) { return ::apply(x, tag); },
+        [](const Tag& a, const Tag& b) { return compose(a, b); }};
 
-    void _showNode(int nodeI, int tl, int tr, int depth) {
-        debugAndTraceOutput << string(4 * depth, ' ') << "[" << tl << "," << tr << "] " << nodeStr(tree[nodeI]);
-        if (tl < tr && tagged[nodeI]) debugAndTraceOutput << "  pending for children: " << tagStr(lazy[nodeI]);
-        debugAndTraceOutput << "\n";
-        if (tl == tr) return;
-        int tm = (tl + tr) / 2;
-        _showNode(2 * nodeI, tl, tm, depth + 1);
-        _showNode(2 * nodeI + 1, tm + 1, tr, depth + 1);
-    }
-
-    // what each element really is, without pushing anything: above is every tag waiting over this node, oldest last
-    void _actual(int nodeI, int tl, int tr, vector<Tag>& above) {
-        if (tl == tr) {
+    // after an operation: every node against the copy, as JSON (segVizCheckJson); empty when there is no copy
+    string _vizCheck() {
+        if (!_vizBrute.on) return "";
+        long long checked = 0;
+        int nBad = 0;
+        string bad;
+        vector<const Tag*> above;  // the tags waiting over the node being walked, oldest last
+        auto walk = [&](auto&& self, int nodeI, int tl, int tr) -> void {
             Node node = tree[nodeI];
-            for (int j = (int)above.size() - 1; j >= 0; j--) {
-                const Tag& tag = above[j];
-                node = apply(node, tag);
-            }
-            debugAndTraceOutput << "  " << nodeStr(node);
-            return;
-        }
-        if (tagged[nodeI]) above.push_back(lazy[nodeI]);
-        int tm = (tl + tr) / 2;
-        _actual(2 * nodeI, tl, tm, above);
-        _actual(2 * nodeI + 1, tm + 1, tr, above);
-        if (tagged[nodeI]) above.pop_back();
+            for (int j = (int)above.size() - 1; j >= 0; j--) node = ::apply(node, *above[j]);
+            string want = nodeStr(_vizBrute.fold(tl, tr)), got = nodeStr(node);
+            checked++;
+            if (want != got && nBad++ < 8) bad += string(bad.empty() ? "" : ",") + "[" + to_string(nodeI) + "," + segVizQ(want) + "," + segVizQ(got) + "]";
+            if (tl == tr) return;
+            if (tagged[nodeI]) above.push_back(&lazy[nodeI]);
+            int tm = (tl + tr) / 2;
+            self(self, 2 * nodeI, tl, tm);
+            self(self, 2 * nodeI + 1, tm + 1, tr);
+            if (tagged[nodeI]) above.pop_back();
+        };
+        if (n) walk(walk, 1, 0, n - 1);
+        string want = _vizBrute.queried ? nodeStr(_vizBrute.fold(_vizBrute.ql, _vizBrute.qr)) : "";
+        string json = segVizCheckJson(checked, bad, _vizBrute.queried, want, _vizBrute.qgot);
+        _vizBrute.queried = false;
+        return json;
     }
+#endif
+
+
+#ifdef SEG_VIZ
+    // the tree as the visualizer draws it: every node as [id, tl, tr, its Node, its pending tag or null, left id, right id]
+    // (0: none), and each element's real Node as [i, i, Node], every pending tag above it applied
+    string _vizTree() {
+        string nodes, elems;
+        vector<Tag> above;  // every tag waiting over the node being walked, oldest last
+        auto walk = [&](auto&& self, int nodeI, int tl, int tr) -> void {
+            bool isLeaf = tl == tr;
+            nodes += string(nodes.empty() ? "" : ",") + "[" + to_string(nodeI) + "," + segVizQ(to_string(tl)) + "," + segVizQ(to_string(tr)) + "," +
+                     segVizQ(nodeStr(tree[nodeI])) + "," + (!isLeaf && tagged[nodeI] ? segVizQ(tagStr(lazy[nodeI])) : string("null")) + "," +
+                     (isLeaf ? string("0,0") : to_string(2 * nodeI) + "," + to_string(2 * nodeI + 1)) + "]";
+            if (isLeaf) {
+                Node node = tree[nodeI];
+                for (int j = (int)above.size() - 1; j >= 0; j--) node = ::apply(node, above[j]);
+                elems += string(elems.empty() ? "" : ",") + "[" + segVizQ(to_string(tl)) + "," + segVizQ(to_string(tl)) + "," + segVizQ(nodeStr(node)) + "]";
+                return;
+            }
+            if (tagged[nodeI]) above.push_back(lazy[nodeI]);
+            int tm = (tl + tr) / 2;
+            self(self, 2 * nodeI, tl, tm);
+            self(self, 2 * nodeI + 1, tm + 1, tr);
+            if (tagged[nodeI]) above.pop_back();
+        };
+        if (n) walk(walk, 1, 0, n - 1);
+        return "{\"nodes\":[" + nodes + "],\"elems\":[" + elems + "]}";
+    }
+#endif
 
     Node _pointGet(int nodeI, int tl, int tr, int i) {
         _trace(nodeI, tl, tr, "pointGet: visiting");
@@ -211,8 +244,9 @@ struct LazySeg {
             _applyTag(nodeI, tl, tr, tag);
             return;
         }
-        _pushDown(nodeI, tl, tr);
         int tm = (tl + tr) / 2;
+        _trace(nodeI, tl, tr, string("partly inside: down into ") + (l <= tm && tm < r ? "both children" : r <= tm ? "the left child" : "the right child"));
+        _pushDown(nodeI, tl, tr);
         _rangeUpdate(2 * nodeI, tl, tm, l, r, tag);
         _rangeUpdate(2 * nodeI + 1, tm + 1, tr, l, r, tag);
         _pull(nodeI);
@@ -233,6 +267,10 @@ struct LazySeg {
     // a[i] = val; needs 0 <= i < n, else out_of_range
     void pointAssign(int i, const RawVal& val) {
         if (i < 0 || i >= n) throw out_of_range("pointAssign: needs 0 <= i < n");
+#ifdef SEG_VIZ
+        segVizRawSet(this, i, val);  // (the visualizer keeps the raw values and its brute-force copy; nothing without SEG_VIZ)
+        _vizBrute.assign(i, val);
+#endif
         _pointAssign(1, 0, n - 1, i, val);
         _show("pointAssign(" + to_string(i) + ") -> " + nodeStr(leaf(val, i)));
     }
@@ -241,6 +279,9 @@ struct LazySeg {
     Node rangeQuery(int l, int r) {
         if (l < 0 || r >= n || l > r) throw out_of_range("rangeQuery: needs 0 <= l <= r < n");
         Node res = _rangeQuery(1, 0, n - 1, l, r);
+#ifdef SEG_VIZ
+        _vizBrute.query(l, r, nodeStr(res));
+#endif
         _show("rangeQuery(" + to_string(l) + ", " + to_string(r) + ") -> " + nodeStr(res));
         return res;
     }
@@ -270,6 +311,10 @@ struct LazySeg {
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < n, else out_of_range
     void rangeUpdate(int l, int r, const Tag& tag) {
         if (l < 0 || r >= n || l > r) throw out_of_range("rangeUpdate: needs 0 <= l <= r < n");
+#ifdef SEG_VIZ
+        segVizRawUnknown(this, l, r);  // (the visualizer keeps the raw values and its brute-force copy; nothing without SEG_VIZ)
+        _vizBrute.update(l, r, tag);
+#endif
         _rangeUpdate(1, 0, n - 1, l, r, tag);
         _show("rangeUpdate(" + to_string(l) + ", " + to_string(r) + ", " + tagStr(tag) + ")");
     }

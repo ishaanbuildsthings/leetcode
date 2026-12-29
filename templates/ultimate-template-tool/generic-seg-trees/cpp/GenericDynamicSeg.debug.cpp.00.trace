@@ -1,0 +1,25 @@
+V	0	DynamicSeg	o	0	0	0	0	build	{"nodes":[[1,"0","15","tot=0 mn=0",null,0,0]],"elems":[["0","15","tot=0 mn=0"]]}
+K	0	{"n":1,"bad":[],"q":null,"err":null}
+R	0	3	3	s	-7
+V	0	DynamicSeg	s	1	0	15	0	pointAssign: visiting	=
+V	0	DynamicSeg	s	2	0	7	0	made: never touched before, so it starts blank, tot=0 mn=0	=
+V	0	DynamicSeg	s	2	0	7	0	pointAssign: visiting	{"nodes":[[1,"0","15","tot=0 mn=0",null,2,0],[2,"0","7","tot=0 mn=0",null,0,0]],"elems":[["0","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	s	3	0	3	0	made: never touched before, so it starts blank, tot=0 mn=0	=
+V	0	DynamicSeg	s	3	0	3	0	pointAssign: visiting	{"nodes":[[1,"0","15","tot=0 mn=0",null,2,0],[2,"0","7","tot=0 mn=0",null,3,0],[3,"0","3","tot=0 mn=0",null,0,0]],"elems":[["0","3","tot=0 mn=0"],["4","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	s	4	2	3	0	made: never touched before, so it starts blank, tot=0 mn=0	=
+V	0	DynamicSeg	s	4	2	3	0	pointAssign: visiting	{"nodes":[[1,"0","15","tot=0 mn=0",null,2,0],[2,"0","7","tot=0 mn=0",null,3,0],[3,"0","3","tot=0 mn=0",null,0,4],[4,"2","3","tot=0 mn=0",null,0,0]],"elems":[["0","1","tot=0 mn=0"],["2","3","tot=0 mn=0"],["4","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	s	5	3	3	0	made: never touched before, so it starts blank, tot=0 mn=0	=
+V	0	DynamicSeg	s	5	3	3	0	pointAssign: visiting	{"nodes":[[1,"0","15","tot=0 mn=0",null,2,0],[2,"0","7","tot=0 mn=0",null,3,0],[3,"0","3","tot=0 mn=0",null,0,4],[4,"2","3","tot=0 mn=0",null,0,5],[5,"3","3","tot=0 mn=0",null,0,0]],"elems":[["0","1","tot=0 mn=0"],["2","2","tot=0 mn=0"],["3","3","tot=0 mn=0"],["4","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	s	5	3	3	0	leaf is now tot=-7 mn=-7	{"nodes":[[1,"0","15","tot=0 mn=0",null,2,0],[2,"0","7","tot=0 mn=0",null,3,0],[3,"0","3","tot=0 mn=0",null,0,4],[4,"2","3","tot=0 mn=0",null,0,5],[5,"3","3","tot=-7 mn=-7",null,0,0]],"elems":[["0","1","tot=0 mn=0"],["2","2","tot=0 mn=0"],["3","3","tot=-7 mn=-7"],["4","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	s	4	2	3	0	pulled: tot=-7 mn=-7	{"nodes":[[1,"0","15","tot=0 mn=0",null,2,0],[2,"0","7","tot=0 mn=0",null,3,0],[3,"0","3","tot=0 mn=0",null,0,4],[4,"2","3","tot=-7 mn=-7",null,0,5],[5,"3","3","tot=-7 mn=-7",null,0,0]],"elems":[["0","1","tot=0 mn=0"],["2","2","tot=0 mn=0"],["3","3","tot=-7 mn=-7"],["4","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	s	3	0	3	0	pulled: tot=-7 mn=-7	{"nodes":[[1,"0","15","tot=0 mn=0",null,2,0],[2,"0","7","tot=0 mn=0",null,3,0],[3,"0","3","tot=-7 mn=-7",null,0,4],[4,"2","3","tot=-7 mn=-7",null,0,5],[5,"3","3","tot=-7 mn=-7",null,0,0]],"elems":[["0","1","tot=0 mn=0"],["2","2","tot=0 mn=0"],["3","3","tot=-7 mn=-7"],["4","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	s	2	0	7	0	pulled: tot=-7 mn=-7	{"nodes":[[1,"0","15","tot=0 mn=0",null,2,0],[2,"0","7","tot=-7 mn=-7",null,3,0],[3,"0","3","tot=-7 mn=-7",null,0,4],[4,"2","3","tot=-7 mn=-7",null,0,5],[5,"3","3","tot=-7 mn=-7",null,0,0]],"elems":[["0","1","tot=0 mn=0"],["2","2","tot=0 mn=0"],["3","3","tot=-7 mn=-7"],["4","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	s	1	0	15	0	pulled: tot=-7 mn=-7	{"nodes":[[1,"0","15","tot=-7 mn=-7",null,2,0],[2,"0","7","tot=-7 mn=-7",null,3,0],[3,"0","3","tot=-7 mn=-7",null,0,4],[4,"2","3","tot=-7 mn=-7",null,0,5],[5,"3","3","tot=-7 mn=-7",null,0,0]],"elems":[["0","1","tot=0 mn=0"],["2","2","tot=0 mn=0"],["3","3","tot=-7 mn=-7"],["4","7","tot=0 mn=0"],["8","15","tot=0 mn=0"]]}
+V	0	DynamicSeg	o	0	0	0	0	pointAssign(3) -> tot=-7 mn=-7	=
+K	0	{"n":5,"bad":[],"q":null,"err":null}
+V	0	DynamicSeg	s	1	0	15	0	only the left child overlaps	=
+V	0	DynamicSeg	s	2	0	7	0	only the left child overlaps	=
+V	0	DynamicSeg	s	3	0	3	0	fully inside: use tot=-7 mn=-7	=
+V	0	DynamicSeg	o	0	0	0	0	rangeQuery(0, 3) -> tot=-7 mn=-7	=
+K	0	{"n":5,"bad":[],"q":["tot=-7 mn=-7","tot=-7 mn=-7"],"err":null}
+T	0

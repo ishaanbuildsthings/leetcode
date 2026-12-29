@@ -1,0 +1,16 @@
+V	0	Seg	o	0	0	0	0	build	{"nodes":[[1,0,5,"8",null,2,3],[2,0,2,"4",null,4,5],[4,0,1,"1",null,8,9],[8,0,0,"-7",null,0,0],[9,1,1,"1",null,0,0],[5,2,2,"4",null,0,0],[3,3,5,"8",null,6,7],[6,3,4,"8",null,12,13],[12,3,3,"2",null,0,0],[13,4,4,"8",null,0,0],[7,5,5,"-5",null,0,0]],"elems":[[0,0,"-7"],[1,1,"1"],[2,2,"4"],[3,3,"2"],[4,4,"8"],[5,5,"-5"]]}
+V	0	Seg	s	1	0	5	0	pointAssign: visiting	=
+V	0	Seg	s	2	0	2	0	pointAssign: visiting	=
+V	0	Seg	s	5	2	2	0	pointAssign: visiting	=
+V	0	Seg	s	5	2	2	0	leaf is now -6	{"nodes":[[1,0,5,"8",null,2,3],[2,0,2,"4",null,4,5],[4,0,1,"1",null,8,9],[8,0,0,"-7",null,0,0],[9,1,1,"1",null,0,0],[5,2,2,"-6",null,0,0],[3,3,5,"8",null,6,7],[6,3,4,"8",null,12,13],[12,3,3,"2",null,0,0],[13,4,4,"8",null,0,0],[7,5,5,"-5",null,0,0]],"elems":[[0,0,"-7"],[1,1,"1"],[2,2,"-6"],[3,3,"2"],[4,4,"8"],[5,5,"-5"]]}
+V	0	Seg	s	2	0	2	0	pulled: 1	{"nodes":[[1,0,5,"8",null,2,3],[2,0,2,"1",null,4,5],[4,0,1,"1",null,8,9],[8,0,0,"-7",null,0,0],[9,1,1,"1",null,0,0],[5,2,2,"-6",null,0,0],[3,3,5,"8",null,6,7],[6,3,4,"8",null,12,13],[12,3,3,"2",null,0,0],[13,4,4,"8",null,0,0],[7,5,5,"-5",null,0,0]],"elems":[[0,0,"-7"],[1,1,"1"],[2,2,"-6"],[3,3,"2"],[4,4,"8"],[5,5,"-5"]]}
+V	0	Seg	s	1	0	5	0	pulled: 8	=
+V	0	Seg	o	0	0	0	0	pointAssign(2) -> -6	=
+V	0	Seg	s	1	0	5	0	splits into both children	=
+V	0	Seg	s	2	0	2	0	fully inside: use 1	=
+V	0	Seg	s	3	3	5	0	only the left child overlaps	=
+V	0	Seg	s	6	3	4	0	only the left child overlaps	=
+V	0	Seg	s	12	3	3	0	fully inside: use 2	=
+V	0	Seg	s	1	0	5	0	combined 1 and 2 into 2	=
+V	0	Seg	o	0	0	0	0	rangeQuery(0, 3) -> 2	=
+T	0

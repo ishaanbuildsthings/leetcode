@@ -38,17 +38,18 @@ const PICKER_PAGES = [
   { href: "/templates/trees", label: "Tree helpers" },
   { href: "/templates/graphs", label: "Graphs" },
   { href: "/templates/matrices", label: "Matrices" },
-  { href: "/templates/math", label: "Math" },
+  { href: "/templates/math", label: "Math & Combinatorics" },
   { href: "/templates/primes", label: "Primes" },
   { href: "/templates/bitset", label: "Bit ops & Bitset" },
   { href: "/templates/geometry", label: "Geometry" },
   { href: "/templates/misc", label: "Misc." },
   { href: "/templates/golden-references", label: "Golden References" },
   { href: "/templates/visualizer", label: "Graph visualizer" },
+  { href: "/templates/seg-viz", label: "Generic seg tree visualizer" },
   { href: "/templates/tracer", label: "DP debugger" },
   { href: "/templates/test-generator", label: "Test generator & shrinker" },
   // (another site, opened in a new tab)
-  { href: "https://yokoyama-midori.github.io/competitive-transpiler/", label: "Python -> C++ transpiler ↗" },
+  { href: "https://yokoyama-midori.github.io/competitive-transpiler/", label: "Python transpiler" },
 ];
 
 // the picker tabs, with the page's controls (children) at the right end of the same row
@@ -184,7 +185,7 @@ export type FillIn = {
   reverseLabel?: string;
   reverseTitle?: string;
   reverseKey?: string;
-  // there's a recursive version that prints the tree after every operation (file[.level].debug.*): a version option
+  // there's a recursive version (file[.level].debug.*) the Generic seg tree visualizer tab can step through: a version option
   debugToggle?: boolean;
   // every version of the file has walks in two blocks between marker lines (the generic seg trees: the ok stub you
   // fill in, and firstFailRight / firstFailLeft at the tree's end). A checkbox, off by default and remembered, keeps
@@ -253,7 +254,7 @@ type CppLevel = (typeof CPP_LEVELS)[number]["id"];
 // which version of a fill-in template to show; a template offers the ones it has (Python has no fast version)
 const GENERIC_VERSIONS = [
   { id: "default", label: "Default", title: "The normal version" },
-  { id: "debug", label: "Debug (recursive)", title: "A recursive version you can read and change, which prints the tree after every operation" },
+  { id: "debug", label: "Debug (recursive)", title: "A recursive version you can read and change, and step through in the Generic seg tree visualizer tab" },
   { id: "fast", label: "Fast", title: "C++ only. Sanitizers are skipped here and in what you fill in, so a bad access there goes unreported" },
 ] as const;
 type GenericVersion = (typeof GENERIC_VERSIONS)[number]["id"];
@@ -1037,6 +1038,16 @@ export function FillInDrawer({
         )}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {activeVersion === "fast" && <FastPanel info={fillIn.fast!} />}
+          {activeVersion === "debug" && (
+            <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">
+              Same operations and answers as the default version, but recursive, so you can read and change it. Paste it
+              (your Node and functions filled in) with your code into the{" "}
+              <Link href="/templates/seg-viz" className="font-medium text-foreground underline">
+                Generic seg tree visualizer
+              </Link>{" "}
+              to step through every node each operation visits.
+            </p>
+          )}
           {/* every op is there whatever you need, so all of them are highlighted (nothing to list: no box at all) */}
           {(ops.length > 0 || fillIn.reverseToggle || fillIn.walks || fillIn.variant || fillIn.note || (lang === "cpp" && fillIn.cppNote)) && (
           <div className="border-b border-border px-4 py-3 text-xs">

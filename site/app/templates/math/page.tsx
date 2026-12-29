@@ -7,7 +7,7 @@ import { CHICKEN_MCNUGGET_GROUPS, FIBONACCI_GROUPS, MATH_GITHUB, MODCALC_GROUPS,
 import { AuthProvider } from "@/contexts/AuthContext";
 
 export const metadata = {
-  title: "Math Templates — LeetGoat",
+  title: "Math & Combinatorics Templates — LeetGoat",
 };
 
 export default async function MathTemplatesPage() {
@@ -31,7 +31,7 @@ export default async function MathTemplatesPage() {
     <AuthProvider value={{ userId, isAdmin }}>
       <div className="min-h-screen bg-background">
         <Nav isDev={isDev} />
-        <MiscTemplates title="Math templates" sections={[
+        <MiscTemplates title="Math & combinatorics templates" sections={[
             {
               title: "Counting (ModCalc)",
               items: [],

@@ -1,0 +1,25 @@
+V	0	DynamicSeg	o	0	0	0	0	build	{"nodes":[[1,"0","15","letters:",null,0,0]],"elems":[["0","15","letters:"]]}
+K	0	{"n":1,"bad":[],"q":null,"err":null}
+R	0	3	3	s	z
+V	0	DynamicSeg	s	1	0	15	0	pointAssign: visiting	=
+V	0	DynamicSeg	s	2	0	7	0	made: never touched before, so it starts blank, letters:	=
+V	0	DynamicSeg	s	2	0	7	0	pointAssign: visiting	{"nodes":[[1,"0","15","letters:",null,2,0],[2,"0","7","letters:",null,0,0]],"elems":[["0","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	s	3	0	3	0	made: never touched before, so it starts blank, letters:	=
+V	0	DynamicSeg	s	3	0	3	0	pointAssign: visiting	{"nodes":[[1,"0","15","letters:",null,2,0],[2,"0","7","letters:",null,3,0],[3,"0","3","letters:",null,0,0]],"elems":[["0","3","letters:"],["4","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	s	4	2	3	0	made: never touched before, so it starts blank, letters:	=
+V	0	DynamicSeg	s	4	2	3	0	pointAssign: visiting	{"nodes":[[1,"0","15","letters:",null,2,0],[2,"0","7","letters:",null,3,0],[3,"0","3","letters:",null,0,4],[4,"2","3","letters:",null,0,0]],"elems":[["0","1","letters:"],["2","3","letters:"],["4","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	s	5	3	3	0	made: never touched before, so it starts blank, letters:	=
+V	0	DynamicSeg	s	5	3	3	0	pointAssign: visiting	{"nodes":[[1,"0","15","letters:",null,2,0],[2,"0","7","letters:",null,3,0],[3,"0","3","letters:",null,0,4],[4,"2","3","letters:",null,0,5],[5,"3","3","letters:",null,0,0]],"elems":[["0","1","letters:"],["2","2","letters:"],["3","3","letters:"],["4","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	s	5	3	3	0	leaf is now letters: z=1	{"nodes":[[1,"0","15","letters:",null,2,0],[2,"0","7","letters:",null,3,0],[3,"0","3","letters:",null,0,4],[4,"2","3","letters:",null,0,5],[5,"3","3","letters: z=1",null,0,0]],"elems":[["0","1","letters:"],["2","2","letters:"],["3","3","letters: z=1"],["4","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	s	4	2	3	0	pulled: letters: z=1	{"nodes":[[1,"0","15","letters:",null,2,0],[2,"0","7","letters:",null,3,0],[3,"0","3","letters:",null,0,4],[4,"2","3","letters: z=1",null,0,5],[5,"3","3","letters: z=1",null,0,0]],"elems":[["0","1","letters:"],["2","2","letters:"],["3","3","letters: z=1"],["4","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	s	3	0	3	0	pulled: letters: z=1	{"nodes":[[1,"0","15","letters:",null,2,0],[2,"0","7","letters:",null,3,0],[3,"0","3","letters: z=1",null,0,4],[4,"2","3","letters: z=1",null,0,5],[5,"3","3","letters: z=1",null,0,0]],"elems":[["0","1","letters:"],["2","2","letters:"],["3","3","letters: z=1"],["4","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	s	2	0	7	0	pulled: letters: z=1	{"nodes":[[1,"0","15","letters:",null,2,0],[2,"0","7","letters: z=1",null,3,0],[3,"0","3","letters: z=1",null,0,4],[4,"2","3","letters: z=1",null,0,5],[5,"3","3","letters: z=1",null,0,0]],"elems":[["0","1","letters:"],["2","2","letters:"],["3","3","letters: z=1"],["4","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	s	1	0	15	0	pulled: letters: z=1	{"nodes":[[1,"0","15","letters: z=1",null,2,0],[2,"0","7","letters: z=1",null,3,0],[3,"0","3","letters: z=1",null,0,4],[4,"2","3","letters: z=1",null,0,5],[5,"3","3","letters: z=1",null,0,0]],"elems":[["0","1","letters:"],["2","2","letters:"],["3","3","letters: z=1"],["4","7","letters:"],["8","15","letters:"]]}
+V	0	DynamicSeg	o	0	0	0	0	pointAssign(3) -> letters: z=1	=
+K	0	{"n":5,"bad":[],"q":null,"err":null}
+V	0	DynamicSeg	s	1	0	15	0	only the left child overlaps	=
+V	0	DynamicSeg	s	2	0	7	0	only the left child overlaps	=
+V	0	DynamicSeg	s	3	0	3	0	fully inside: use letters: z=1	=
+V	0	DynamicSeg	o	0	0	0	0	rangeQuery(0, 3) -> letters: z=1	=
+K	0	{"n":5,"bad":[],"q":["letters: z=1","letters: z=1"],"err":null}
+T	0

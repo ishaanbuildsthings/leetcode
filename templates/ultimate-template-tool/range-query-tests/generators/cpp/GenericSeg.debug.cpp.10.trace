@@ -1,0 +1,17 @@
+V	0	Seg	o	0	0	0	0	build	{"nodes":[[1,0,5,"tot=3 mn=-7",null,2,3],[2,0,2,"tot=-2 mn=-7",null,4,5],[4,0,1,"tot=-6 mn=-7",null,8,9],[8,0,0,"tot=-7 mn=-7",null,0,0],[9,1,1,"tot=1 mn=1",null,0,0],[5,2,2,"tot=4 mn=4",null,0,0],[3,3,5,"tot=5 mn=-5",null,6,7],[6,3,4,"tot=10 mn=2",null,12,13],[12,3,3,"tot=2 mn=2",null,0,0],[13,4,4,"tot=8 mn=8",null,0,0],[7,5,5,"tot=-5 mn=-5",null,0,0]],"elems":[[0,0,"tot=-7 mn=-7"],[1,1,"tot=1 mn=1"],[2,2,"tot=4 mn=4"],[3,3,"tot=2 mn=2"],[4,4,"tot=8 mn=8"],[5,5,"tot=-5 mn=-5"]]}
+V	0	Seg	s	1	0	5	0	pointAssign: visiting	=
+V	0	Seg	s	2	0	2	0	pointAssign: visiting	=
+V	0	Seg	s	5	2	2	0	pointAssign: visiting	=
+V	0	Seg	s	5	2	2	0	leaf is now tot=-6 mn=-6	{"nodes":[[1,0,5,"tot=3 mn=-7",null,2,3],[2,0,2,"tot=-2 mn=-7",null,4,5],[4,0,1,"tot=-6 mn=-7",null,8,9],[8,0,0,"tot=-7 mn=-7",null,0,0],[9,1,1,"tot=1 mn=1",null,0,0],[5,2,2,"tot=-6 mn=-6",null,0,0],[3,3,5,"tot=5 mn=-5",null,6,7],[6,3,4,"tot=10 mn=2",null,12,13],[12,3,3,"tot=2 mn=2",null,0,0],[13,4,4,"tot=8 mn=8",null,0,0],[7,5,5,"tot=-5 mn=-5",null,0,0]],"elems":[[0,0,"tot=-7 mn=-7"],[1,1,"tot=1 mn=1"],[2,2,"tot=-6 mn=-6"],[3,3,"tot=2 mn=2"],[4,4,"tot=8 mn=8"],[5,5,"tot=-5 mn=-5"]]}
+V	0	Seg	s	2	0	2	0	pulled: tot=-12 mn=-7	{"nodes":[[1,0,5,"tot=3 mn=-7",null,2,3],[2,0,2,"tot=-12 mn=-7",null,4,5],[4,0,1,"tot=-6 mn=-7",null,8,9],[8,0,0,"tot=-7 mn=-7",null,0,0],[9,1,1,"tot=1 mn=1",null,0,0],[5,2,2,"tot=-6 mn=-6",null,0,0],[3,3,5,"tot=5 mn=-5",null,6,7],[6,3,4,"tot=10 mn=2",null,12,13],[12,3,3,"tot=2 mn=2",null,0,0],[13,4,4,"tot=8 mn=8",null,0,0],[7,5,5,"tot=-5 mn=-5",null,0,0]],"elems":[[0,0,"tot=-7 mn=-7"],[1,1,"tot=1 mn=1"],[2,2,"tot=-6 mn=-6"],[3,3,"tot=2 mn=2"],[4,4,"tot=8 mn=8"],[5,5,"tot=-5 mn=-5"]]}
+V	0	Seg	s	1	0	5	0	pulled: tot=-7 mn=-7	{"nodes":[[1,0,5,"tot=-7 mn=-7",null,2,3],[2,0,2,"tot=-12 mn=-7",null,4,5],[4,0,1,"tot=-6 mn=-7",null,8,9],[8,0,0,"tot=-7 mn=-7",null,0,0],[9,1,1,"tot=1 mn=1",null,0,0],[5,2,2,"tot=-6 mn=-6",null,0,0],[3,3,5,"tot=5 mn=-5",null,6,7],[6,3,4,"tot=10 mn=2",null,12,13],[12,3,3,"tot=2 mn=2",null,0,0],[13,4,4,"tot=8 mn=8",null,0,0],[7,5,5,"tot=-5 mn=-5",null,0,0]],"elems":[[0,0,"tot=-7 mn=-7"],[1,1,"tot=1 mn=1"],[2,2,"tot=-6 mn=-6"],[3,3,"tot=2 mn=2"],[4,4,"tot=8 mn=8"],[5,5,"tot=-5 mn=-5"]]}
+V	0	Seg	o	0	0	0	0	pointAssign(2) -> tot=-6 mn=-6	=
+V	0	Seg	s	1	0	5	0	splits into both children	=
+V	0	Seg	s	2	0	2	0	fully inside: use tot=-12 mn=-7	=
+V	0	Seg	s	3	3	5	0	only the left child overlaps	=
+V	0	Seg	s	6	3	4	0	only the left child overlaps	=
+V	0	Seg	s	12	3	3	0	fully inside: use tot=2 mn=2	=
+V	0	Seg	s	1	0	5	0	combined tot=-12 mn=-7 and tot=2 mn=2 into tot=-10 mn=-7	=
+V	0	Seg	o	0	0	0	0	rangeQuery(0, 3) -> tot=-10 mn=-7	=
+X	Stopped: a Seg with 200 elements. The visualizer draws trees of up to 64 elements, so try a smaller input.
+T	0

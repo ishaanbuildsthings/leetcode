@@ -4,11 +4,6 @@
 using namespace std;
 using ll = long long;
 
-const bool DEBUG = true;  // print the tree after every operation
-const bool TRACE = false;  // also print every node the recursion visits
-const int PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED = 64;  // longer arrays only print the operation line, not the tree
-ostream& debugAndTraceOutput = cout;  // where DEBUG and TRACE print: LeetCode shows cout, use cerr on judges that grade stdout
-
 // e.g. long long, char, pair, struct, ...
 using RawVal = long long;
 
@@ -17,7 +12,7 @@ struct Node {
     // long long mn;
 };
 
-// how a node prints in the debug output
+// how a node shows in the Generic seg tree visualizer tab
 string nodeStr(const Node& node) {
     // return "tot=" + to_string(node.tot) + " mn=" + to_string(node.mn);
     return "?";
@@ -55,6 +50,10 @@ struct Seg {
     Seg(const vector<RawVal>& a) : n(a.size()) {
         tree.assign(4 * max(n, 1), Node());
         if (n) _build(1, 0, n - 1, a);
+#ifdef SEG_VIZ
+        segVizRawBuild(this, a);  // (the visualizer keeps the raw values and its brute-force copy; nothing without SEG_VIZ)
+        _vizBrute.initValues(a);
+#endif
         _show("build");
     }
 
@@ -73,27 +72,74 @@ struct Seg {
         tree[nodeI] = combine(tree[2 * nodeI], tree[2 * nodeI + 1]);
     }
 
-    void _trace(int nodeI, int tl, int tr, const string& what) {
-        if (TRACE) debugAndTraceOutput << string(4 * __lg(nodeI), ' ') << "[" << tl << "," << tr << "] " << what << "\n";
+    // The Generic seg tree visualizer tab listens to these two (it compiles with SEG_VIZ): every node a call visits, and
+    // the tree after each operation. On their own they do nothing
+    void _trace([[maybe_unused]] int nodeI, [[maybe_unused]] int tl, [[maybe_unused]] int tr, [[maybe_unused]] const string& what) {
+#ifdef SEG_VIZ
+        segVizStep(this, "Seg", n, nodeI, tl, tr, what, [&] { return _vizTree(); });
+#endif
     }
 
-    void _show(const string& op) {
-        if (!DEBUG) return;
-        debugAndTraceOutput << "---- " << op << " ----\n";
-        if (n > 0 && n <= PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED) {
-            _showNode(1, 0, n - 1, 0);
-        }
-        debugAndTraceOutput << "\n";
+    void _show([[maybe_unused]] const string& op) {
+#ifdef SEG_VIZ
+        segVizOp(this, "Seg", n, op, [&] { return _vizTree(); }, [&] { return _vizCheck(); });
+#endif
     }
+#ifdef SEG_VIZ
+    // the visualizer's brute-force check: a plain copy of the array, every operation replayed on it with your functions
+    SegVizBrute<RawVal, Node> _vizBrute{
+        [](const RawVal& v, long long i) { return leaf(v, i); },
+        [](const Node& a, const Node& b) { return combine(a, b); },
+        nullptr};
 
-    void _showNode(int nodeI, int tl, int tr, int depth) {
-        debugAndTraceOutput << string(4 * depth, ' ') << "[" << tl << "," << tr << "] " << nodeStr(tree[nodeI]);
-        debugAndTraceOutput << "\n";
-        if (tl == tr) return;
-        int tm = (tl + tr) / 2;
-        _showNode(2 * nodeI, tl, tm, depth + 1);
-        _showNode(2 * nodeI + 1, tm + 1, tr, depth + 1);
+    // after an operation: every node against the copy, as JSON (segVizCheckJson); empty when there is no copy
+    string _vizCheck() {
+        if (!_vizBrute.on) return "";
+        long long checked = 0;
+        int nBad = 0;
+        string bad;
+        auto walk = [&](auto&& self, int nodeI, int tl, int tr) -> void {
+            Node node = tree[nodeI];
+            string want = nodeStr(_vizBrute.fold(tl, tr)), got = nodeStr(node);
+            checked++;
+            if (want != got && nBad++ < 8) bad += string(bad.empty() ? "" : ",") + "[" + to_string(nodeI) + "," + segVizQ(want) + "," + segVizQ(got) + "]";
+            if (tl == tr) return;
+            int tm = (tl + tr) / 2;
+            self(self, 2 * nodeI, tl, tm);
+            self(self, 2 * nodeI + 1, tm + 1, tr);
+        };
+        if (n) walk(walk, 1, 0, n - 1);
+        string want = _vizBrute.queried ? nodeStr(_vizBrute.fold(_vizBrute.ql, _vizBrute.qr)) : "";
+        string json = segVizCheckJson(checked, bad, _vizBrute.queried, want, _vizBrute.qgot);
+        _vizBrute.queried = false;
+        return json;
     }
+#endif
+
+
+#ifdef SEG_VIZ
+    // the tree as the visualizer draws it: every node as [id, tl, tr, its Node, its pending tag or null, left id, right id]
+    // (0: none), and each element's real Node as [i, i, Node]
+    string _vizTree() {
+        string nodes, elems;
+        auto walk = [&](auto&& self, int nodeI, int tl, int tr) -> void {
+            bool isLeaf = tl == tr;
+            nodes += string(nodes.empty() ? "" : ",") + "[" + to_string(nodeI) + "," + segVizQ(to_string(tl)) + "," + segVizQ(to_string(tr)) + "," +
+                     segVizQ(nodeStr(tree[nodeI])) + "," + string("null") + "," +
+                     (isLeaf ? string("0,0") : to_string(2 * nodeI) + "," + to_string(2 * nodeI + 1)) + "]";
+            if (isLeaf) {
+                Node node = tree[nodeI];
+                elems += string(elems.empty() ? "" : ",") + "[" + segVizQ(to_string(tl)) + "," + segVizQ(to_string(tl)) + "," + segVizQ(nodeStr(node)) + "]";
+                return;
+            }
+            int tm = (tl + tr) / 2;
+            self(self, 2 * nodeI, tl, tm);
+            self(self, 2 * nodeI + 1, tm + 1, tr);
+        };
+        if (n) walk(walk, 1, 0, n - 1);
+        return "{\"nodes\":[" + nodes + "],\"elems\":[" + elems + "]}";
+    }
+#endif
 
     Node _pointGet(int nodeI, int tl, int tr, int i) {
         _trace(nodeI, tl, tr, "pointGet: visiting");
@@ -153,6 +199,10 @@ struct Seg {
     // a[i] = val; needs 0 <= i < n, else out_of_range
     void pointAssign(int i, const RawVal& val) {
         if (i < 0 || i >= n) throw out_of_range("pointAssign: needs 0 <= i < n");
+#ifdef SEG_VIZ
+        segVizRawSet(this, i, val);  // (the visualizer keeps the raw values and its brute-force copy; nothing without SEG_VIZ)
+        _vizBrute.assign(i, val);
+#endif
         _pointAssign(1, 0, n - 1, i, val);
         _show("pointAssign(" + to_string(i) + ") -> " + nodeStr(leaf(val, i)));
     }
@@ -161,6 +211,9 @@ struct Seg {
     Node rangeQuery(int l, int r) {
         if (l < 0 || r >= n || l > r) throw out_of_range("rangeQuery: needs 0 <= l <= r < n");
         Node res = _rangeQuery(1, 0, n - 1, l, r);
+#ifdef SEG_VIZ
+        _vizBrute.query(l, r, nodeStr(res));
+#endif
         _show("rangeQuery(" + to_string(l) + ", " + to_string(r) + ") -> " + nodeStr(res));
         return res;
     }

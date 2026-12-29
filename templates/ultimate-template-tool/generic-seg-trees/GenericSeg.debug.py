@@ -1,10 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/generic-seg-trees/GenericSeg.debug.py
 
-DEBUG = True  # print the tree after every operation
-TRACE = False  # also print every node the recursion visits
-PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED = 64  # longer arrays only print the operation line, not the tree
-
 # e.g. int, str, tuple, ...
 RawVal = int
 
@@ -12,7 +8,7 @@ RawVal = int
 Node = tuple
 
 
-# how a node prints in the debug output
+# how a node shows in the Generic seg tree visualizer tab
 def nodeStr(node: Node) -> str:
     # return f"tot={node[0]} mn={node[1]}"
     return str(node)
@@ -58,24 +54,13 @@ class Seg:
     def _pull(self, nodeI):
         self.tree[nodeI] = self.combine(self.tree[2 * nodeI], self.tree[2 * nodeI + 1])
 
+    # The Generic seg tree visualizer tab listens to these two: every node a call visits, and the tree after each
+    # operation. On their own they do nothing
     def _trace(self, nodeI, tl, tr, what):
-        if TRACE:
-            print(f"{'    ' * (nodeI.bit_length() - 1)}[{tl},{tr}] {what}")
+        pass
 
     def _show(self, op):
-        if not DEBUG:
-            return
-        print(f"---- {op} ----")
-        if 0 < self.n <= PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED:
-            self._showNode(1, 0, self.n - 1, 0)
-        print()
-
-    def _showNode(self, nodeI, tl, tr, depth):
-        print(f"{'    ' * depth}[{tl},{tr}] {nodeStr(self.tree[nodeI])}")
-        if tl < tr:
-            tm = (tl + tr) // 2
-            self._showNode(2 * nodeI, tl, tm, depth + 1)
-            self._showNode(2 * nodeI + 1, tm + 1, tr, depth + 1)
+        pass
 
     def _pointGet(self, nodeI, tl, tr, i):
         self._trace(nodeI, tl, tr, "pointGet: visiting")

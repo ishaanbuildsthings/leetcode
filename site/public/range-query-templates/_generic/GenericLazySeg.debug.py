@@ -1,10 +1,6 @@
 # Template by https://github.com/ishaanbuildsthings
 # https://github.com/ishaanbuildsthings/leetcode/blob/main/templates/ultimate-template-tool/generic-seg-trees/GenericLazySeg.debug.py
 
-DEBUG = True  # print the tree after every operation
-TRACE = False  # also print every node the recursion visits
-PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED = 64  # longer arrays only print the operation line, not the tree
-
 # e.g. int, str, tuple, ...
 RawVal = int
 
@@ -17,13 +13,13 @@ Node = tuple
 Tag = int
 
 
-# how a node prints in the debug output
+# how a node shows in the Generic seg tree visualizer tab
 def nodeStr(node: Node) -> str:
     # return f"tot={node[0]} mn={node[1]}"
     return str(node)
 
 
-# how a tag prints in the debug output
+# how a tag shows in the Generic seg tree visualizer tab
 def tagStr(tag: Tag) -> str:
     # return f"add={tag}"
     return str(tag)
@@ -98,46 +94,19 @@ class LazySeg:
         tag = self.lazy[nodeI]
         if tag is LazySeg._NO_TAG:
             return
+        self.lazy[nodeI] = LazySeg._NO_TAG  # (cleared first, so the step below already shows it gone)
         self._trace(nodeI, tl, tr, f"pushing tag {tagStr(tag)} down")
         tm = (tl + tr) // 2
         self._applyTag(2 * nodeI, tl, tm, tag)
         self._applyTag(2 * nodeI + 1, tm + 1, tr, tag)
-        self.lazy[nodeI] = LazySeg._NO_TAG
 
+    # The Generic seg tree visualizer tab listens to these two: every node a call visits, and the tree after each
+    # operation. On their own they do nothing
     def _trace(self, nodeI, tl, tr, what):
-        if TRACE:
-            print(f"{'    ' * (nodeI.bit_length() - 1)}[{tl},{tr}] {what}")
+        pass
 
     def _show(self, op):
-        if not DEBUG:
-            return
-        print(f"---- {op} ----")
-        if 0 < self.n <= PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED:
-            self._showNode(1, 0, self.n - 1, 0)
-            actual = [nodeStr(node) for node in self._actual(1, 0, self.n - 1, [])]
-            print(f"each element, pending tags included: {actual}")
-        print()
-
-    def _showNode(self, nodeI, tl, tr, depth):
-        tag = self.lazy[nodeI]
-        pending = "" if tag is LazySeg._NO_TAG else f"  pending for children: {tagStr(tag)}"
-        print(f"{'    ' * depth}[{tl},{tr}] {nodeStr(self.tree[nodeI])}{pending}")
-        if tl < tr:
-            tm = (tl + tr) // 2
-            self._showNode(2 * nodeI, tl, tm, depth + 1)
-            self._showNode(2 * nodeI + 1, tm + 1, tr, depth + 1)
-
-    # what each element really is, without pushing anything: tags is every tag waiting above this node, oldest last
-    def _actual(self, nodeI, tl, tr, tags):
-        if tl == tr:
-            node = self.tree[nodeI]
-            for tag in reversed(tags):
-                node = self.apply(node, tag)
-            return [node]
-        pending = self.lazy[nodeI]
-        below = tags if pending is LazySeg._NO_TAG else tags + [pending]
-        tm = (tl + tr) // 2
-        return self._actual(2 * nodeI, tl, tm, below) + self._actual(2 * nodeI + 1, tm + 1, tr, below)
+        pass
 
     def _pointGet(self, nodeI, tl, tr, i):
         self._trace(nodeI, tl, tr, "pointGet: visiting")
@@ -190,8 +159,9 @@ class LazySeg:
             self._trace(nodeI, tl, tr, "fully inside")
             self._applyTag(nodeI, tl, tr, tag)
             return
-        self._pushDown(nodeI, tl, tr)
         tm = (tl + tr) // 2
+        self._trace(nodeI, tl, tr, "partly inside: down into " + ("both children" if l <= tm < r else "the left child" if r <= tm else "the right child"))
+        self._pushDown(nodeI, tl, tr)
         self._rangeUpdate(2 * nodeI, tl, tm, l, r, tag)
         self._rangeUpdate(2 * nodeI + 1, tm + 1, tr, l, r, tag)
         self._pull(nodeI)

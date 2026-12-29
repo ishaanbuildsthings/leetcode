@@ -690,6 +690,7 @@ export function parseTrace(traceText: string, ended: "crash" | "stopped" | null)
 // ---------------------------------------------------------------- workers
 
 // Compiles in a module worker (the clang bundle is an ES module). Kept alive between runs: loading clang is the slow part.
+// segviz: for the Generic seg tree visualizer tab (defines SEG_VIZ and includes public/tracer-cpp/segviz.hpp).
 export const COMPILE_WORKER_SOURCE = `
 let runClang = null, headers = null;
 self.onmessage = async (e) => {
@@ -701,14 +702,16 @@ self.onmessage = async (e) => {
     }
     if (!headers) {
       const get = async (p) => (await fetch(m.origin + "/tracer-cpp/" + p)).text();
-      headers = { "_tr.hpp": await get("tr.hpp"), "_lc.hpp": await get("lc.hpp"), bits: { "stdc++.h": await get("bits/stdc++.h") } };
+      headers = { "_tr.hpp": await get("tr.hpp"), "_lc.hpp": await get("lc.hpp"), "_segviz.hpp": await get("segviz.hpp"),
+                  bits: { "stdc++.h": await get("bits/stdc++.h") } };
     }
     let stderr = "";
     const dec = new TextDecoder();
     const files = { ...headers, "a.cpp": m.code };
     const args = ["clang++", "-std=c++23", "-O1", "-fno-exceptions", "-fno-caret-diagnostics",
       "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG", "-Wl,-z,stack-size=8388608", "-I", ".",
-      "-include", "_tr.hpp", ...(m.lc ? ["-include", "_lc.hpp"] : []), "a.cpp", "-o", "a.wasm"];
+      "-include", "_tr.hpp", ...(m.segviz ? ["-DSEG_VIZ", "-include", "_segviz.hpp"] : []), ...(m.lc ? ["-include", "_lc.hpp"] : []),
+      "a.cpp", "-o", "a.wasm"];
     let last = 0;
     const out = await runClang(args, files, {
       stderr: (b) => { if (b) stderr += dec.decode(b); },

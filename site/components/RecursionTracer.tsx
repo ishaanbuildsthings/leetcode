@@ -186,6 +186,37 @@ export function RecursionTracer() {
     [],
   );
 
+  // the language buttons: an example in the new language (LeetCode style if the code is), and nothing left on the right
+  // the example for a language and mode (LeetCode: class Solution + test cases; plain: reads its input), the right side cleared
+  const loadSample = (l: Lang, lc: boolean) => {
+    if (lc) {
+      setCode(l === "cpp" ? LC_SAMPLE_CPP : LC_SAMPLE_CODE);
+      setTests(LC_SAMPLE_TESTS);
+    } else {
+      setCode(l === "cpp" ? SAMPLE_CPP : SAMPLE_CODE);
+      setStdin(SAMPLE_INPUT);
+    }
+    setFns("");
+    killWorker(); // (a run still going would fill the right side back in)
+    cppRun.current?.terminate();
+    cppRun.current = null;
+    setResult(null);
+    setFatal(null);
+    setMarks(new Map());
+    setSelected(null);
+    setStatus("idle");
+    setPhase("");
+  };
+  const switchLang = (l: Lang) => {
+    if (l === lang) return;
+    setLang(l);
+    loadSample(l, lcMode);
+  };
+  // the mode toggle: it follows the code (a class Solution is LeetCode mode); picking the other one loads its example
+  const switchMode = (lc: boolean) => {
+    if (lc !== lcMode) loadSample(lang, lc);
+  };
+
   const fail = (msg: string) => {
     killWorker();
     if (/Maximum call stack size exceeded/i.test(msg))
@@ -508,7 +539,7 @@ export function RecursionTracer() {
             {(["py", "cpp"] as const).map((l) => (
               <button
                 key={l}
-                onClick={() => setLang(l)}
+                onClick={() => switchLang(l)}
                 className={`px-2.5 py-1 ${lang === l ? "bg-[hsl(var(--primary))] text-white" : "hover:bg-muted"}`}
               >
                 {l === "cpp" ? "C++" : "Python"}
@@ -516,25 +547,26 @@ export function RecursionTracer() {
             ))}
           </div>
           <button
-            onClick={() => {
-              setCode(lang === "cpp" ? SAMPLE_CPP : SAMPLE_CODE);
-              setStdin(SAMPLE_INPUT);
-            }}
+            onClick={() => loadSample(lang, lcMode)}
             className="text-xs text-muted-foreground underline hover:text-foreground"
-            title="Replace the code box with an example that reads its input, in the selected language"
+            title="Replace the code box with an example, in the selected language and mode"
           >
-            example
+            load example
           </button>
-          <button
-            onClick={() => {
-              setCode(lang === "cpp" ? LC_SAMPLE_CPP : LC_SAMPLE_CODE);
-              setTests(LC_SAMPLE_TESTS);
-            }}
-            className="text-xs text-muted-foreground underline hover:text-foreground"
-            title="Replace the code box with a LeetCode-style example (class Solution), in the selected language"
-          >
-            LeetCode example
-          </button>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>Mode</span>
+          <div className="flex overflow-hidden rounded-md border border-border" title="Set by your code: a line starting with class Solution means LeetCode mode">
+            {([false, true] as const).map((lc) => (
+              <button
+                key={String(lc)}
+                onClick={() => switchMode(lc)}
+                className={`px-2.5 py-1 ${lcMode === lc ? "bg-[hsl(var(--primary))] text-white" : "text-foreground hover:bg-muted"}`}
+              >
+                {lc ? "LeetCode (class Solution)" : "Plain (reads input)"}
+              </button>
+            ))}
+          </div>
         </div>
         <textarea
           value={code}
@@ -558,11 +590,6 @@ export function RecursionTracer() {
           className={`w-full rounded-md border border-border bg-card p-2 font-mono text-[13px] leading-5 text-foreground`}
         />
         <label className="text-sm font-semibold text-foreground">
-          {lcMode && (
-            <span className="mb-0.5 block text-sm font-semibold text-[hsl(var(--primary))]">
-              LeetCode code found (it has a line starting with class Solution)
-            </span>
-          )}
           {lcMode ? "Test cases" : "Input"}{" "}
           {!lcMode && (
             <span className="font-normal text-muted-foreground">(can use multiple tests too)</span>
@@ -583,8 +610,29 @@ export function RecursionTracer() {
             <span className="font-mono">Solution()</span>&apos;s method with those arguments. <FormatHelp />
           </p>
         )}
+        {lcMode && (
+          <p className="-mt-2 text-xs text-muted-foreground">
+            Supported: <span className="font-mono">TreeNode</span> and <span className="font-mono">ListNode</span> arguments
+            {lang === "py" ? (
+              <>
+                , and <span className="font-mono">sortedcontainers</span> (SortedList, SortedDict, SortedSet).
+              </>
+            ) : (
+              <>, and arguments that are numbers, bool, char, string or vectors of them.</>
+            )}{" "}
+            Not supported: design problems (a class other than Solution, its methods called in order)
+            {lang === "cpp" ? (
+              <>
+                , other argument types (pair, a struct, ...), and <span className="font-mono">try</span> /{" "}
+                <span className="font-mono">catch</span> / <span className="font-mono">throw</span> (the browser compiler has no exceptions).
+              </>
+            ) : (
+              "."
+            )}
+          </p>
+        )}
         <label className="text-sm font-semibold text-foreground">
-          Functions to trace <span className="font-normal text-muted-foreground">(by default traces any function that calls itself, works out of the box)</span>
+          Functions to trace <span className="font-normal text-muted-foreground">(by default traces any function that calls itself, {lcMode ? "even in Solution" : "works out of the box"})</span>
           <input
             value={fns}
             onChange={(e) => setFns(e.target.value)}

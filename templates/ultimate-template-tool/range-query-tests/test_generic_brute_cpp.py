@@ -93,7 +93,7 @@ def one(name):
             r = subprocess.run([f'{tmp}/x'], capture_output=True, text=True, timeout=500)
         except subprocess.TimeoutExpired: return f'TIMEOUT {name}'
         return f'{"PASS" if r.returncode == 0 and r.stdout.strip() == "OK" else "FAIL"} {name} {r.stdout[-200:].strip()} {r.stderr[:900]}'
-names = sorted(f for f in os.listdir(G) if f.endswith('.cpp') and not f.endswith('.debug.cpp'))
+names = sorted(f for f in os.listdir(G) if f.endswith('.cpp'))  # (debug versions too: same interface, same answers)
 if len(sys.argv) > 1: names = [n for n in names if any(a in n for a in sys.argv[1:])]
 with concurrent.futures.ThreadPoolExecutor(4) as p:
     for l in p.map(one, names): print(l.strip()[:1200], flush=True)

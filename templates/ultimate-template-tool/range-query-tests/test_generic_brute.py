@@ -124,7 +124,7 @@ def edges_py(name, tmp):
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         bad = 0
-        names = sorted(f for f in os.listdir(G) if f.endswith('.py') and '.debug.' not in f)
+        names = sorted(f for f in os.listdir(G) if f.endswith('.py'))  # (debug versions too: same interface, same answers)
         for name in names:
             try:
                 for seed in range(250): pyone(name, seed, tmp, None)

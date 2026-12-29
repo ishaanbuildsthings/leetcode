@@ -3,8 +3,10 @@ top of the language and the example level.
 
     Generic<Name>.debug.py, Generic<Name>.debug.cpp, Generic<Name>.simple.debug.cpp, Generic<Name>.complex.debug.cpp
 
-The functions you fill in are the normal file's, unchanged, plus (C++ only) how to print a node and a tag. The tree is
-written recursively, and prints itself after every operation. Edit this script, never the generated files.
+The functions you fill in are the normal file's, unchanged, plus how a node and a tag show in the Generic seg tree
+visualizer tab. The tree is written recursively (a 4n tree, or nodes made on demand for the dynamic ones), and tells the
+visualizer about every node it visits (_trace) and every operation it finishes (_show). Run on their own, those two do
+nothing. Edit this script, never the generated files.
 
     python3 gen_generic_debug.py
 """
@@ -12,21 +14,39 @@ written recursively, and prints itself after every operation. Edit this script, 
 import os
 import re
 
+from generic_debug_parts import cpp_viz_check, CPP_DYN_WALKS, PY_DYN_WALKS, cpp_dyn, cpp_viz_static, py_dyn
+
 DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "generic-seg-trees")
 
-PY_HEAD = """DEBUG = True  # print the tree after every operation
-TRACE = False  # also print every node the recursion visits
-PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED = 64  # longer arrays only print the operation line, not the tree
+# the two hooks the visualizer listens to (Python: it swaps these methods for its own while your code runs)
+PY_HOOKS = """    # The Generic seg tree visualizer tab listens to these two: every node a call visits, and the tree after each
+    # operation. On their own they do nothing
+    def _trace(self, nodeI, tl, tr, what):
+        pass
 
-
+    def _show(self, op):
+        pass
 """
 
-CPP_HEAD = """const bool DEBUG = true;  // print the tree after every operation
-const bool TRACE = false;  // also print every node the recursion visits
-const int PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED = 64;  // longer arrays only print the operation line, not the tree
-ostream& debugAndTraceOutput = cout;  // where DEBUG and TRACE print: LeetCode shows cout, use cerr on judges that grade stdout
 
-"""
+def cpp_hooks(idx, name):
+    """C++: the visualizer compiles with SEG_VIZ and its own segVizStep / segVizOp; without it these do nothing"""
+    # the size the visualizer checks before drawing (elements, or nodes made for the dynamic trees)
+    size = "(long long)t.size() - 1" if "Dynamic" in name else "n"
+    return f"""    // The Generic seg tree visualizer tab listens to these two (it compiles with SEG_VIZ): every node a call visits, and
+    // the tree after each operation. On their own they do nothing
+    void _trace([[maybe_unused]] int nodeI, [[maybe_unused]] {idx} tl, [[maybe_unused]] {idx} tr, [[maybe_unused]] const string& what) {{
+#ifdef SEG_VIZ
+        segVizStep(this, "{name}", {size}, nodeI, tl, tr, what, [&] {{ return _vizTree(); }});
+#endif
+    }}
+
+    void _show([[maybe_unused]] const string& op) {{
+#ifdef SEG_VIZ
+        segVizOp(this, "{name}", {size}, op, [&] {{ return _vizTree(); }}, [&] {{ return _vizCheck(); }});
+#endif
+    }}
+""" + cpp_viz_check(name)
 
 PY_SEG = '''class Seg:
     def __init__(self, a, leaf, combine):
@@ -49,25 +69,7 @@ PY_SEG = '''class Seg:
     def _pull(self, nodeI):
         self.tree[nodeI] = self.combine(self.tree[2 * nodeI], self.tree[2 * nodeI + 1])
 
-    def _trace(self, nodeI, tl, tr, what):
-        if TRACE:
-            print(f"{'    ' * (nodeI.bit_length() - 1)}[{tl},{tr}] {what}")
-
-    def _show(self, op):
-        if not DEBUG:
-            return
-        print(f"---- {op} ----")
-        if 0 < self.n <= PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED:
-            self._showNode(1, 0, self.n - 1, 0)
-        print()
-
-    def _showNode(self, nodeI, tl, tr, depth):
-        print(f"{'    ' * depth}[{tl},{tr}] {nodeStr(self.tree[nodeI])}")
-        if tl < tr:
-            tm = (tl + tr) // 2
-            self._showNode(2 * nodeI, tl, tm, depth + 1)
-            self._showNode(2 * nodeI + 1, tm + 1, tr, depth + 1)
-
+HOOKS
     def _pointGet(self, nodeI, tl, tr, i):
         self._trace(nodeI, tl, tr, "pointGet: visiting")
         if tl == tr:
@@ -196,47 +198,13 @@ PY_LAZY = '''class LazySeg:
         tag = self.lazy[nodeI]
         if tag is LazySeg._NO_TAG:
             return
+        self.lazy[nodeI] = LazySeg._NO_TAG  # (cleared first, so the step below already shows it gone)
         self._trace(nodeI, tl, tr, f"pushing tag {tagStr(tag)} down")
         tm = (tl + tr) // 2
         self._applyTag(2 * nodeI, tl, tm, tag)
         self._applyTag(2 * nodeI + 1, tm + 1, tr, tag)
-        self.lazy[nodeI] = LazySeg._NO_TAG
 
-    def _trace(self, nodeI, tl, tr, what):
-        if TRACE:
-            print(f"{'    ' * (nodeI.bit_length() - 1)}[{tl},{tr}] {what}")
-
-    def _show(self, op):
-        if not DEBUG:
-            return
-        print(f"---- {op} ----")
-        if 0 < self.n <= PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED:
-            self._showNode(1, 0, self.n - 1, 0)
-            actual = [nodeStr(node) for node in self._actual(1, 0, self.n - 1, [])]
-            print(f"each element, pending tags included: {actual}")
-        print()
-
-    def _showNode(self, nodeI, tl, tr, depth):
-        tag = self.lazy[nodeI]
-        pending = "" if tag is LazySeg._NO_TAG else f"  pending for children: {tagStr(tag)}"
-        print(f"{'    ' * depth}[{tl},{tr}] {nodeStr(self.tree[nodeI])}{pending}")
-        if tl < tr:
-            tm = (tl + tr) // 2
-            self._showNode(2 * nodeI, tl, tm, depth + 1)
-            self._showNode(2 * nodeI + 1, tm + 1, tr, depth + 1)
-
-    # what each element really is, without pushing anything: tags is every tag waiting above this node, oldest last
-    def _actual(self, nodeI, tl, tr, tags):
-        if tl == tr:
-            node = self.tree[nodeI]
-            for tag in reversed(tags):
-                node = self.apply(node, tag)
-            return [node]
-        pending = self.lazy[nodeI]
-        below = tags if pending is LazySeg._NO_TAG else tags + [pending]
-        tm = (tl + tr) // 2
-        return self._actual(2 * nodeI, tl, tm, below) + self._actual(2 * nodeI + 1, tm + 1, tr, below)
-
+HOOKS
     def _pointGet(self, nodeI, tl, tr, i):
         self._trace(nodeI, tl, tr, "pointGet: visiting")
         if tl == tr:
@@ -288,8 +256,9 @@ PY_LAZY = '''class LazySeg:
             self._trace(nodeI, tl, tr, "fully inside")
             self._applyTag(nodeI, tl, tr, tag)
             return
-        self._pushDown(nodeI, tl, tr)
         tm = (tl + tr) // 2
+        self._trace(nodeI, tl, tr, "partly inside: down into " + ("both children" if l <= tm < r else "the left child" if r <= tm else "the right child"))
+        self._pushDown(nodeI, tl, tr)
         self._rangeUpdate(2 * nodeI, tl, tm, l, r, tag)
         self._rangeUpdate(2 * nodeI + 1, tm + 1, tr, l, r, tag)
         self._pull(nodeI)
@@ -369,6 +338,10 @@ def cpp_tree(lazy):
 """ + ("""        lazy.assign(4 * max(n, 1), Tag());
         tagged.assign(4 * max(n, 1), 0);
 """ if lazy else "") + """        if (n) _build(1, 0, n - 1, a);
+#ifdef SEG_VIZ
+        segVizRawBuild(this, a);  // (the visualizer keeps the raw values and its brute-force copy; nothing without SEG_VIZ)
+        _vizBrute.initValues(a);
+#endif
         _show("build");
     }
 """
@@ -384,57 +357,16 @@ def cpp_tree(lazy):
 
     void _pushDown(int nodeI, int tl, int tr) {
         if (!tagged[nodeI]) return;
-        _trace(nodeI, tl, tr, "pushing tag " + tagStr(lazy[nodeI]) + " down");
-        int tm = (tl + tr) / 2;
         Tag tag = lazy[nodeI];
+        tagged[nodeI] = 0;  // (cleared first, so the step below already shows it gone)
+        _trace(nodeI, tl, tr, "pushing tag " + tagStr(tag) + " down");
+        int tm = (tl + tr) / 2;
         _applyTag(2 * nodeI, tl, tm, tag);
         _applyTag(2 * nodeI + 1, tm + 1, tr, tag);
-        tagged[nodeI] = 0;
     }
 
 """ if lazy else ""
-    show = """    void _show(const string& op) {
-        if (!DEBUG) return;
-        debugAndTraceOutput << "---- " << op << " ----\\n";
-        if (n > 0 && n <= PRINT_FULL_TREE_UP_TO_N_OTHERWISE_SIMPLIFIED) {
-            _showNode(1, 0, n - 1, 0);
-""" + ("""            vector<Tag> above;
-            debugAndTraceOutput << "each element, pending tags included:";
-            _actual(1, 0, n - 1, above);
-            debugAndTraceOutput << "\\n";
-""" if lazy else "") + """        }
-        debugAndTraceOutput << "\\n";
-    }
-
-    void _showNode(int nodeI, int tl, int tr, int depth) {
-        debugAndTraceOutput << string(4 * depth, ' ') << "[" << tl << "," << tr << "] " << nodeStr(tree[nodeI]);
-""" + ("""        if (tl < tr && tagged[nodeI]) debugAndTraceOutput << "  pending for children: " << tagStr(lazy[nodeI]);
-""" if lazy else "") + """        debugAndTraceOutput << "\\n";
-        if (tl == tr) return;
-        int tm = (tl + tr) / 2;
-        _showNode(2 * nodeI, tl, tm, depth + 1);
-        _showNode(2 * nodeI + 1, tm + 1, tr, depth + 1);
-    }
-
-""" + ("""    // what each element really is, without pushing anything: above is every tag waiting over this node, oldest last
-    void _actual(int nodeI, int tl, int tr, vector<Tag>& above) {
-        if (tl == tr) {
-            Node node = tree[nodeI];
-            for (int j = (int)above.size() - 1; j >= 0; j--) {
-                const Tag& tag = above[j];
-                node = apply(node, tag);
-            }
-            debugAndTraceOutput << "  " << nodeStr(node);
-            return;
-        }
-        if (tagged[nodeI]) above.push_back(lazy[nodeI]);
-        int tm = (tl + tr) / 2;
-        _actual(2 * nodeI, tl, tm, above);
-        _actual(2 * nodeI + 1, tm + 1, tr, above);
-        if (tagged[nodeI]) above.pop_back();
-    }
-
-""" if lazy else "")
+    show = cpp_hooks("int", name) + "\n" + cpp_viz_static(lazy)
     push = "        _pushDown(nodeI, tl, tr);\n" if lazy else ""
     body = """    void _build(int nodeI, int tl, int tr, const vector<RawVal>& a) {
         if (tl == tr) {
@@ -451,11 +383,7 @@ def cpp_tree(lazy):
         tree[nodeI] = combine(tree[2 * nodeI], tree[2 * nodeI + 1]);
     }
 
-""" + tags + """    void _trace(int nodeI, int tl, int tr, const string& what) {
-        if (TRACE) debugAndTraceOutput << string(4 * __lg(nodeI), ' ') << "[" << tl << "," << tr << "] " << what << "\\n";
-    }
-
-""" + show + """    Node _pointGet(int nodeI, int tl, int tr, int i) {
+""" + tags + show + """    Node _pointGet(int nodeI, int tl, int tr, int i) {
         _trace(nodeI, tl, tr, "pointGet: visiting");
         if (tl == tr) return tree[nodeI];
 """ + push + """        int tm = (tl + tr) / 2;
@@ -506,8 +434,9 @@ def cpp_tree(lazy):
             _applyTag(nodeI, tl, tr, tag);
             return;
         }
-        _pushDown(nodeI, tl, tr);
         int tm = (tl + tr) / 2;
+        _trace(nodeI, tl, tr, string("partly inside: down into ") + (l <= tm && tm < r ? "both children" : r <= tm ? "the left child" : "the right child"));
+        _pushDown(nodeI, tl, tr);
         _rangeUpdate(2 * nodeI, tl, tm, l, r, tag);
         _rangeUpdate(2 * nodeI + 1, tm + 1, tr, l, r, tag);
         _pull(nodeI);
@@ -529,6 +458,10 @@ def cpp_tree(lazy):
     // a[i] = val; needs 0 <= i < n, else out_of_range
     void pointAssign(int i, const RawVal& val) {
         if (i < 0 || i >= n) throw out_of_range("pointAssign: needs 0 <= i < n");
+#ifdef SEG_VIZ
+        segVizRawSet(this, i, val);  // (the visualizer keeps the raw values and its brute-force copy; nothing without SEG_VIZ)
+        _vizBrute.assign(i, val);
+#endif
         _pointAssign(1, 0, n - 1, i, val);
         _show("pointAssign(" + to_string(i) + ") -> " + nodeStr(leaf(val, i)));
     }
@@ -537,6 +470,9 @@ def cpp_tree(lazy):
     Node rangeQuery(int l, int r) {
         if (l < 0 || r >= n || l > r) throw out_of_range("rangeQuery: needs 0 <= l <= r < n");
         Node res = _rangeQuery(1, 0, n - 1, l, r);
+#ifdef SEG_VIZ
+        _vizBrute.query(l, r, nodeStr(res));
+#endif
         _show("rangeQuery(" + to_string(l) + ", " + to_string(r) + ") -> " + nodeStr(res));
         return res;
     }
@@ -566,6 +502,10 @@ def cpp_tree(lazy):
     // tag applied to every element of a[l..r]; needs 0 <= l <= r < n, else out_of_range
     void rangeUpdate(int l, int r, const Tag& tag) {
         if (l < 0 || r >= n || l > r) throw out_of_range("rangeUpdate: needs 0 <= l <= r < n");
+#ifdef SEG_VIZ
+        segVizRawUnknown(this, l, r);  // (the visualizer keeps the raw values and its brute-force copy; nothing without SEG_VIZ)
+        _vizBrute.update(l, r, tag);
+#endif
         _rangeUpdate(1, 0, n - 1, l, r, tag);
         _show("rangeUpdate(" + to_string(l) + ", " + to_string(r) + ", " + tagStr(tag) + ")");
     }
@@ -590,9 +530,9 @@ def str_stubs(level, lazy):
     node, tag = STR_STUBS[level]
     if level == "complex" and not lazy:  # (the plain tree's example has no len field)
         node = node.replace('"len=" + to_string(node.len) + " letters:"', '"letters:"')
-    out = "// how a node prints in the debug output\nstring nodeStr(const Node& node) {\n" + node + "}\n\n"
+    out = "// how a node shows in the Generic seg tree visualizer tab\nstring nodeStr(const Node& node) {\n" + node + "}\n\n"
     if lazy:
-        out += "// how a tag prints in the debug output\nstring tagStr(const Tag& tag) {\n" + tag + "}\n\n"
+        out += "// how a tag shows in the Generic seg tree visualizer tab\nstring tagStr(const Tag& tag) {\n" + tag + "}\n\n"
     return out
 
 
@@ -743,41 +683,42 @@ PUSH        int tm = (tl + tr) / 2;
 """
 
 
-def with_walks(tree, source, lang, lazy):
+def with_walks(tree, source, lang, lazy, dyn=False):
     """the debug tree with the walks added at its end (between the same markers as the normal file's), if it has them"""
     doc = walk_doc(source, lang)
     if doc is None:
         return tree
     if lang == "py":
-        code = PY_WALKS.replace("PUSH", "        self._pushDown(nodeI, tl, tr)\n" if lazy else "")
+        code = (PY_DYN_WALKS if dyn else PY_WALKS).replace("PUSH", "        self._pushDown(nodeI, tl, tr)\n" if lazy else "")
         return tree.rstrip("\n") + "\n\n" + doc + code + "    # ---- end of walks ----\n"
-    code = CPP_WALKS.replace("PUSH", "        _pushDown(nodeI, tl, tr);\n" if lazy else "")
+    code = (CPP_DYN_WALKS if dyn else CPP_WALKS).replace("PUSH", "        _pushDown(nodeI, tl, tr);\n" if lazy else "")
     end = tree.rindex("};")
     return tree[:end] + "\n" + doc + code + "    // ---- end of walks ----\n" + tree[end:]
 
 
 def main():
     n = 0
-    for stem, marker in (("GenericSeg", "Seg"), ("GenericLazySeg", "LazySeg")):
+    for stem, marker in (("GenericSeg", "Seg"), ("GenericLazySeg", "LazySeg"), ("GenericDynamicSeg", "DynamicSeg"),
+                         ("GenericLazyDynamicSeg", "LazyDynamicSeg")):
         lazy = "Lazy" in stem
+        dyn = "Dynamic" in stem
         text = open(os.path.join(DIR, stem + ".py")).read()
         a = text.index(f"class {marker}:")
         head = text[:a].replace(f"generic-seg-trees/{stem}.py", f"generic-seg-trees/{stem}.debug.py")
-        top = head.index("# e.g.")
         first = head.index("def leaf(")
-        strs = ('# how a node prints in the debug output\ndef nodeStr(node: Node) -> str:\n    # return f"tot={node[0]} mn={node[1]}"\n    return str(node)\n\n\n' +
-                ('# how a tag prints in the debug output\ndef tagStr(tag: Tag) -> str:\n    # return f"add={tag}"\n    return str(tag)\n\n\n' if lazy else ""))
+        strs = ('# how a node shows in the Generic seg tree visualizer tab\ndef nodeStr(node: Node) -> str:\n    # return f"tot={node[0]} mn={node[1]}"\n    return str(node)\n\n\n' +
+                ('# how a tag shows in the Generic seg tree visualizer tab\ndef tagStr(tag: Tag) -> str:\n    # return f"add={tag}"\n    return str(tag)\n\n\n' if lazy else ""))
         head = head[:first] + strs + head[first:]
-        open(os.path.join(DIR, stem + ".debug.py"), "w").write(head[:top] + PY_HEAD.rstrip("\n") + "\n\n" + head[top:] + with_walks(PY_LAZY if lazy else PY_SEG, text, "py", lazy))
+        tree = py_dyn(lazy, PY_HOOKS) if dyn else (PY_LAZY if lazy else PY_SEG).replace("HOOKS", PY_HOOKS)
+        open(os.path.join(DIR, stem + ".debug.py"), "w").write(head + with_walks(tree, text, "py", lazy, dyn))
         n += 1
         for level, dot in (("", ""), ("simple", ".simple"), ("complex", ".complex")):
             text = open(os.path.join(DIR, f"{stem}{dot}.cpp")).read()
             a = text.index(f"struct {marker} {{")
             head = text[:a].replace(f"generic-seg-trees/{stem}{dot}.cpp", f"generic-seg-trees/{stem}{dot}.debug.cpp")
-            last = "using ll = long long;\n"
-            top = head.index(last) + len(last)
             first = head.index("Node leaf(")
-            full = head[:top] + "\n" + CPP_HEAD.rstrip("\n") + "\n" + head[top:first] + str_stubs(level, lazy) + head[first:] + with_walks(cpp_tree(lazy), text, "cpp", lazy)
+            tree = cpp_dyn(lazy, cpp_hooks("long long", marker)) if dyn else cpp_tree(lazy)
+            full = head[:first] + str_stubs(level, lazy) + head[first:] + with_walks(tree, text, "cpp", lazy, dyn)
             open(os.path.join(DIR, f"{stem}{dot}.debug.cpp"), "w").write(full)
             n += 1
     print("wrote", n, "files")
