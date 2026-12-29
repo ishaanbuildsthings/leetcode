@@ -8,6 +8,8 @@ export interface PickerOp {
   // (optional) the same op done mod a fixed MOD, picked by a checkbox under this op instead of as its own row (tree
   // queries: nodePathAdd -> nodePathAddMod); checking it swaps which of the two ids is selected
   modVariant?: PickerOp;
+  // (optional) drawn slightly indented under the op above it: a weaker version of that op (eraseRange under cut)
+  indent?: boolean;
 }
 
 // every op a tier offers, the mod variants behind checkboxes included

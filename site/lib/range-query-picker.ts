@@ -213,6 +213,7 @@ export interface Op {
   id: OpId;
   signature: string;
   description: string;
+  indent?: boolean; // drawn slightly indented under the op above it (a weaker version of that op)
 }
 
 export interface OpTier {
@@ -386,8 +387,8 @@ export const OP_GROUPS: OpGroup[] = [
           { id: "pop", signature: "pop()", description: "Remove and return the last value" },
           { id: "popLeft", signature: "popLeft()", description: "Remove and return the first value (every index shifts down by 1)" },
           { id: "split", signature: "split(k)", description: "Split into two arrays: 0..k−1 and a[k]… (the original is left empty)" },
-          { id: "eraseRange", signature: "eraseRange(l, r)", description: "Remove l..r" },
           { id: "cut", signature: "cut(l, r)", description: "Remove l..r and get it back as a separate array of the same type" },
+          { id: "eraseRange", signature: "eraseRange(l, r)", description: "Remove l..r without getting it back (cut does this too)", indent: true },
           { id: "trisect", signature: "trisect(l, r)", description: "Split into three arrays: 0..l−1, l..r, a[r+1]… (the original is left empty)" },
           { id: "merge", signature: "merge(treap)", description: "Append all of another treap of the same type (that treap ends up empty)" },
           { id: "copy", signature: "copy(l, r)", description: "A copy of l..r as a separate treap (this one is unchanged)" },

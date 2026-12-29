@@ -1819,7 +1819,7 @@ export function TemplatePicker<V extends PickerTemplate>({
                     />
                   </h3>
                 ),
-                ...(tierClosed ? [] : tier.ops).flatMap((base) => {
+                ...(tierClosed ? [] : tier.ops).flatMap((base, opIdx, tierList) => {
                   // with a mod variant, the row stands for whichever of the two is picked (the checkbox says which)
                   const modOn = !!base.modVariant && selected.has(base.modVariant.id);
                   const op = modOn ? base.modVariant! : base;
@@ -1833,7 +1833,7 @@ export function TemplatePicker<V extends PickerTemplate>({
                       disabled={off}
                       onClick={() => toggle(op.id)}
                       title={off ? flag?.disabledTitle : op.signature}
-                      className={`col-span-3 grid grid-cols-subgrid items-baseline gap-x-2 rounded-md px-2 py-0.5 text-left transition-colors ${
+                      className={`relative col-span-3 grid grid-cols-subgrid items-baseline gap-x-2 rounded-md py-0.5 pr-2 text-left transition-colors ${base.indent ? "pl-6" : "pl-2"} ${
                         off
                           ? "cursor-not-allowed opacity-35"
                           : isOn
@@ -1851,6 +1851,13 @@ export function TemplatePicker<V extends PickerTemplate>({
                       >
                         {isOn ? "✓" : ""}
                       </span>
+                      {tierList[opIdx + 1]?.indent && (
+                        // a thin dashed elbow from this checkbox down to the indented op's checkbox under it
+                        <span
+                          aria-hidden
+                          className="pointer-events-none absolute left-[15px] top-[19px] -bottom-[11px] w-[9px] rounded-bl-sm border-b border-l border-dashed border-muted-foreground/50"
+                        />
+                      )}
                       <span
                         className={`whitespace-nowrap font-mono text-xs ${isOn ? "font-medium text-primary" : "text-foreground"}`}
                       >
