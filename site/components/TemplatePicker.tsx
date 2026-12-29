@@ -48,6 +48,7 @@ const PICKER_PAGES = [
   { href: "/templates/seg-viz", label: "Generic seg tree visualizer" },
   { href: "/templates/tracer", label: "DP debugger" },
   { href: "/templates/test-generator", label: "Test generator & shrinker" },
+  { href: "/templates/strip", label: "Strip prints/debugs" },
   // (another site, opened in a new tab)
   { href: "https://yokoyama-midori.github.io/competitive-transpiler/", label: "Python transpiler" },
 ];

@@ -6,6 +6,7 @@
 // Python: public/segviz-harness.py swaps the debug versions' do-nothing _trace / _show for recorders. C++: compiled with
 // SEG_VIZ, so _trace / _show call public/tracer-cpp/segviz.hpp. Data + layout helpers: lib/seg-viz.ts.
 
+import { CodeArea, useStripOnPaste } from "@/components/StripDebug";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PYODIDE_BASE, PYODIDE_LOCAL } from "@/lib/tracer";
 import { COMPILE_WORKER_SOURCE, RUN_WORKER_SOURCE, crashText, instrument, lcMain } from "@/lib/cpp-tracer";
@@ -61,6 +62,7 @@ export function SegTreeVisualizer() {
   const [pos, setPos] = useState(0);
 
   const lcMode = /^class\s+Solution\b/m.test(code);
+  const strip = useStripOnPaste();
   const input = lcMode ? tests : stdin;
   const setInput = lcMode ? setTests : setStdin;
 
@@ -489,14 +491,16 @@ export function SegTreeVisualizer() {
             load example
           </button>
         </div>
-        <textarea
+        <CodeArea
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={setCode}
           onPaste={(e) => {
             const ta = e.currentTarget;
             const pasted = e.clipboardData.getData("text");
             const next = code.slice(0, ta.selectionStart) + pasted + code.slice(ta.selectionEnd);
-            if (pasted.trim()) setLang(detectLang(next));
+            const l = pasted.trim() ? detectLang(next) : lang;
+            if (pasted.trim()) setLang(l);
+            strip.paste(e, code, setCode, l, /^class\s+Solution\b/m.test(next));
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -512,9 +516,8 @@ export function SegTreeVisualizer() {
             setCode(next);
             requestAnimationFrame(() => ta.setSelectionRange(s + 4, s + 4));
           }}
-          spellCheck={false}
-          className="h-[46vh] min-h-[260px] w-full resize-y rounded-md border border-border bg-background p-3 font-mono text-xs leading-relaxed text-foreground"
         />
+        {strip.checks(lang, lcMode)}
         <label className="flex flex-col gap-1 text-sm font-semibold text-foreground">
           {lcMode ? (
             <>

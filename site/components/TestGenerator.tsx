@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Sortable } from "@/components/Sortable";
+import { CodeArea, useStripOnPaste } from "@/components/StripDebug";
 import {
   DEFAULT_INGREDIENTS,
   KINDS,
@@ -461,7 +462,8 @@ function RunHere({
       ? py ? `def brute(${args}):\n    ...  # slow but right` : `long long brute(${params}) {\n    ...  // slow but right\n}`
       : py ? `def checker(${args}):\n    answer = ${leetcode ? "Solution().yourMethod" : "solve"}(${args})\n    return ...  # True if it's right`
         : `bool checker(${params}) {\n    auto answer = ${leetcode ? "Solution().yourMethod" : "solve"}(${args});\n    return ...;  // true if it's right\n}`;
-  const box = "h-36 w-full resize-y rounded border border-border bg-background p-2 font-mono text-xs placeholder:text-muted-foreground/60";
+  const box = { size: "h-36", text: "text-xs leading-relaxed", pad: 8 };
+  const strip = useStripOnPaste();
 
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3 text-xs">
@@ -501,7 +503,7 @@ function RunHere({
                   </>
                 )}
               </span>
-              <textarea value={solution} onChange={(e) => setSolution(e.target.value)} placeholder={solutionHint} spellCheck={false} className={box} />
+              <CodeArea value={solution} onChange={setSolution} onPaste={(e) => strip.paste(e, solution, setSolution, lang, leetcode)} placeholder={solutionHint} {...box} />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground">
@@ -509,9 +511,10 @@ function RunHere({
                 {judge === "brute" ? "It must return the answer, not print it." : `It must return ${py ? "True" : "true"} if the answer is right.`} Argument
                 order must match the fields, but names can be different.
               </span>
-              <textarea value={judgeCode} onChange={(e) => setJudgeCode(e.target.value)} placeholder={judgeHint} spellCheck={false} className={box} />
+              <CodeArea value={judgeCode} onChange={setJudgeCode} onPaste={(e) => strip.paste(e, judgeCode, setJudgeCode, lang, leetcode)} placeholder={judgeHint} {...box} />
             </label>
           </div>
+          {strip.checks(lang, leetcode, false)}
           <div className="flex flex-wrap items-center gap-2">
             {running ? (
               <>

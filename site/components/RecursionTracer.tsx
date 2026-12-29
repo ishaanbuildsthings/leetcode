@@ -5,6 +5,7 @@
 // Nothing is uploaded: the code runs in this tab. Data + layout helpers: lib/tracer.ts; Python side:
 // public/tracer-harness.py.
 
+import { CodeArea, useStripOnPaste } from "@/components/StripDebug";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   NODE_H,
@@ -148,6 +149,7 @@ export function RecursionTracer() {
   const [phase, setPhase] = useState(""); // C++: loading the compiler / compiling / running
 
   const lcMode = /^class\s+Solution\b/m.test(code);
+  const strip = useStripOnPaste();
   // LeetCode code has its own test-case box, empty at first, so the stdin input isn't left in it
   const [tests, setTests] = useState("");
   const input = lcMode ? tests : stdin;
@@ -568,14 +570,16 @@ export function RecursionTracer() {
             ))}
           </div>
         </div>
-        <textarea
+        <CodeArea
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={setCode}
           onPaste={(e) => {
             const ta = e.currentTarget;
             const pasted = e.clipboardData.getData("text");
             const next = code.slice(0, ta.selectionStart) + pasted + code.slice(ta.selectionEnd);
-            if (pasted.trim()) setLang(detectLang(next));
+            const l = pasted.trim() ? detectLang(next) : lang;
+            if (pasted.trim()) setLang(l);
+            strip.paste(e, code, setCode, l, /^class\s+Solution\b/m.test(next));
           }}
           onKeyDown={(e) => {
             if (e.key !== "Tab" || e.shiftKey) return;
@@ -585,10 +589,12 @@ export function RecursionTracer() {
             setCode(code.slice(0, a) + "    " + code.slice(b));
             requestAnimationFrame(() => ta.setSelectionRange(a + 4, a + 4));
           }}
-          spellCheck={false}
-          rows={18}
-          className={`w-full rounded-md border border-border bg-card p-2 font-mono text-[13px] leading-5 text-foreground`}
+          size="h-[372px]"
+          text="text-[13px] leading-5"
+          pad={8}
+          bg="bg-card"
         />
+        {strip.checks(lang, lcMode)}
         <label className="text-sm font-semibold text-foreground">
           {lcMode ? "Test cases" : "Input"}{" "}
           {!lcMode && (
