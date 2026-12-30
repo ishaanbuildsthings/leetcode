@@ -362,6 +362,22 @@ class FastSetMultiset:
     def __len__(self):
         return self.n
 
+    # O(N log64(U)) -- for print(ms) / debug(ms): every value in sorted order, copies repeated: [2, 2, 5]
+    def __repr__(self):
+        out, v = [], self.smallestGteX(self.lo)
+        while v is not None:
+            out += [v] * self.count(v)
+            v = self.smallestGtX(v)
+        return repr(out)
+
+    # O(distinctValues log64(U)) -- prints value: frequency
+    def printCollapseDupes(self):
+        out, v = {}, self.smallestGteX(self.lo)
+        while v is not None:
+            out[v] = self.count(v)
+            v = self.smallestGtX(v)
+        print(out)
+
     # O(log64(U)) -- smallest value > x; None if there is none
     def smallestGtX(self, x):
         i = self._next(x - self.lo + 1)

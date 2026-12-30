@@ -183,6 +183,24 @@ struct FreqBuckets {
         return n;
     }
 
+    // O(N) -- for cerr << ms: every value, copies repeated, in no particular order: [5, 2, 2]
+    friend ostream& operator<<(ostream& os, FreqBuckets& ms) {
+        os << "[";
+        bool first = true;
+        for (int s = 1; s < (int)ms.vals.size(); s++)
+            for (long long c = ms.cnt[s]; c--; first = false) os << (first ? "" : ", ") << ms.vals[s];
+        return os << "]";
+    }
+
+    // O(distinctValuesSeenSoFar) -- prints value: frequency to cerr
+    void printCollapseDupes() {
+        cerr << "{";
+        bool first = true;
+        for (int s = 1; s < (int)vals.size(); s++)
+            if (cnt[s]) cerr << (first ? "" : ", ") << vals[s] << ": " << cnt[s], first = false;
+        cerr << "}\n";
+    }
+
     // O(1) -- how many distinct values
     long long countDistinct() {
         return d;

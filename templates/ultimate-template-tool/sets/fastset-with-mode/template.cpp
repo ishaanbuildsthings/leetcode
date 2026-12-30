@@ -308,6 +308,27 @@ struct FastSetMultiset {
         return n;
     }
 
+    // O(N log64(U)) -- for cerr << ms: every value in sorted order, copies repeated: [2, 2, 5]
+    friend ostream& operator<<(ostream& os, FastSetMultiset& ms) {
+        os << "[";
+        long long seen = 0;
+        for (T v = ms.smallestGteX(T(ms.lo)); seen < ms.size(); v = ms.smallestGtX(v))
+            for (long long c = ms.count(v); c--; seen++) os << (seen ? ", " : "") << v;
+        return os << "]";
+    }
+
+    // O(distinctValues log64(U)) -- prints value: frequency to cerr
+    void printCollapseDupes() {
+        cerr << "{";
+        long long seen = 0;
+        for (T v = smallestGteX(T(lo)); seen < size(); v = smallestGtX(v)) {
+            long long c = count(v);
+            cerr << (seen ? ", " : "") << v << ": " << c;
+            seen += c;
+        }
+        cerr << "}\n";
+    }
+
     // O(log64(U)) -- smallest value > x; if there is none, ms.NONE (automatically a value just outside [lo, hi])
     T smallestGtX(T x) {
         long long i = next((long long)x - lo + 1);

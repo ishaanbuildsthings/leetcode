@@ -188,6 +188,14 @@ struct FastSet {
     // O(1) -- how many values
     long long size() const { return n; }
 
+    // O(N log64(U)) -- for cerr << ms: every value in sorted order: [2, 5, 7]
+    friend ostream& operator<<(ostream& os, const FastSet& ms) {
+        os << "[";
+        T v = ms.smallestGteX(T(ms.lo));
+        for (long long i = 0; i < ms.size(); i++, v = ms.smallestGtX(v)) os << (i ? ", " : "") << v;
+        return os << "]";
+    }
+
     // O(log64(U)) -- smallest value; throws out_of_range if empty
     T min() const {
         long long i = next(0);

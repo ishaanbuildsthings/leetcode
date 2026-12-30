@@ -209,7 +209,7 @@ function formatTerm(term: string): string {
     .reduce((prod, f) => prod * Number(f), 1);
   const rest = factors
     .filter((f) => !isConstant(f) && f !== "1")
-    .map((f) => PRETTY_FACTORS[f]);
+    .map((f) => PRETTY_FACTORS[f] ?? f);
   if (rest.length === 0) return String(constant);
   return (constant === 1 ? "" : String(constant)) + rest.join(" · ");
 }
@@ -253,7 +253,7 @@ export function formatMemory(memory: string): string {
       const letters = LETTERS.filter((v) => vars.includes(v)).join("");
       const rest = vars
         .filter((f) => !LETTERS.includes(f))
-        .map((f) => PRETTY_FACTORS[f]);
+        .map((f) => PRETTY_FACTORS[f] ?? f);
       const head =
         (constant === 1 && (letters || rest.length) ? "" : String(constant)) +
         letters;

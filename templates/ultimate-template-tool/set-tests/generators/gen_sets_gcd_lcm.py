@@ -21,7 +21,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SETS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "sets")
+SETS = os.environ.get("SETS_DIR") or os.path.join(os.path.dirname(os.path.dirname(HERE)), "sets")
 FAMILIES = ["avl", "treap", "splay", "value-tree", "blocks"]
 MODES = {"gcd": "or", "lcm": "and", "gcd-lcm": "or-and"}  # new folder suffix -> source folder suffix
 # ops that change the multiset (they recombine nodes / blocks, each combine now a Euclid run)

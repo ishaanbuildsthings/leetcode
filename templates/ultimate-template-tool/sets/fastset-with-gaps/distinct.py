@@ -210,6 +210,14 @@ class FastSet:
     def __len__(self):
         return self.n
 
+    # O(N log64(U)) -- for print(ms) / debug(ms): every value in sorted order: [2, 5, 7]
+    def __repr__(self):
+        out, v = [], self.smallestGteX(self.lo)
+        while v is not None:
+            out.append(v)
+            v = self.smallestGtX(v)
+        return repr(out)
+
     # O(log64(U)) -- smallest value; raises IndexError if empty
     def min(self):
         i = self._next(0)

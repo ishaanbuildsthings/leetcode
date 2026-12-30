@@ -574,6 +574,25 @@ struct BlockMultiset {
         return n;
     }
 
+    // O(N sqrtN) -- for cerr << ms: every value in sorted order, copies repeated: [2, 2, 5]
+    friend ostream& operator<<(ostream& os, BlockMultiset& ms) {
+        os << "[";
+        for (long long i = 0; i < ms.size(); i++) os << (i ? ", " : "") << ms.kth(i);
+        return os << "]";
+    }
+
+    // O(distinctValues sqrtN) -- prints value: frequency to cerr
+    void printCollapseDupes() {
+        cerr << "{";
+        for (long long i = 0; i < size();) {
+            T v = kth(i);
+            long long c = count(v);
+            cerr << (i ? ", " : "") << v << ": " << c;
+            i += c;
+        }
+        cerr << "}\n";
+    }
+
     // O(sqrtN) -- smallest value > x; if there is none, ms.NONE (automatically the lowest value of T)
     T smallestGtX(T x) {
         x -= off;

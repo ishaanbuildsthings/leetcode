@@ -140,6 +140,14 @@ class FreqBuckets:
     def __len__(self):
         return self.n
 
+    # O(N) -- for print(ms) / debug(ms): every value, copies repeated, in no particular order: [5, 2, 2]
+    def __repr__(self):
+        return repr([self.vals[s] for s in range(1, len(self.vals)) for _ in range(self.cnt[s])])
+
+    # O(distinctValuesSeenSoFar) -- prints value: frequency
+    def printCollapseDupes(self):
+        print({self.vals[s]: self.cnt[s] for s in range(1, len(self.vals)) if self.cnt[s]})
+
     # O(1) -- how many distinct values
     def countDistinct(self):
         return self.d

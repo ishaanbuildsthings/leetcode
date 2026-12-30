@@ -433,7 +433,47 @@ def py_ops(ops, comps, own=None):
         out.append(doc_comment(f"O({cost_text(comps[op])}) -- {doc}", "#") + f"    def {op}(self{''.join(', ' + a for a in args)}):\n{body}\n")
         if op == "size":  # so len(ms) works too, like a SortedList
             out.append("    # O(1) -- same as size()\n    def __len__(self):\n        return self.n\n")
+            out += print_ops(ops, comps, True)
     return "\n".join(out)
+
+
+def print_ops(ops, comps, py):
+    """print(ms) / cerr << ms: every copy, sorted; printCollapseDupes(): each value once with its copies. Built on the
+    public ops (so a shifted or xor-masked set shows its real values): kth + count, or a fastset's neighbour walk."""
+    step = comps["kth"] if "kth" in ops else comps["smallestGtX"]
+    every = doc_comment(f"O(N {cost_text(step)}) -- for print(ms) / debug(ms): every value in sorted order, copies "
+                        "repeated: [2, 2, 5]" if py else
+                        f"O(N {cost_text(step)}) -- for cerr << ms: every value in sorted order, copies repeated: "
+                        "[2, 2, 5]", "#" if py else "//")
+    once = doc_comment(f"O(distinctValues {cost_text(step)}) -- prints value: frequency" + ("" if py else " to cerr"),
+                       "#" if py else "//")
+    if "kth" in ops:
+        if py:
+            return [every + "    def __repr__(self):\n        return repr([self.kth(i) for i in range(self.n)])\n",
+                    once + "    def printCollapseDupes(self):\n        out, i = {}, 0\n        while i < self.n:\n"
+                    "            v = self.kth(i)\n            out[v] = self.count(v)\n            i += out[v]\n        print(out)\n"]
+        return [every + "    friend ostream& operator<<(ostream& os, @SELF@& ms) {\n        os << \"[\";\n"
+                "        for (long long i = 0; i < ms.size(); i++) os << (i ? \", \" : \"\") << ms.kth(i);\n"
+                "        return os << \"]\";\n    }\n",
+                once + "    void printCollapseDupes() {\n        cerr << \"{\";\n        for (long long i = 0; i < size();) {\n"
+                "            T v = kth(i);\n            long long c = count(v);\n"
+                "            cerr << (i ? \", \" : \"\") << v << \": \" << c;\n            i += c;\n        }\n"
+                "        cerr << \"}\\n\";\n    }\n"]
+    if py:  # (a fastset: no kth, so walk value to value)
+        return [every + "    def __repr__(self):\n        out, v = [], self.smallestGteX(self.lo)\n"
+                "        while v is not None:\n            out += [v] * self.count(v)\n            v = self.smallestGtX(v)\n"
+                "        return repr(out)\n",
+                once + "    def printCollapseDupes(self):\n        out, v = {}, self.smallestGteX(self.lo)\n"
+                "        while v is not None:\n            out[v] = self.count(v)\n            v = self.smallestGtX(v)\n"
+                "        print(out)\n"]
+    return [every + "    friend ostream& operator<<(ostream& os, @SELF@& ms) {\n        os << \"[\";\n"
+            "        long long seen = 0;\n        for (T v = ms.smallestGteX(T(ms.lo)); seen < ms.size(); v = ms.smallestGtX(v))\n"
+            "            for (long long c = ms.count(v); c--; seen++) os << (seen ? \", \" : \"\") << v;\n"
+            "        return os << \"]\";\n    }\n",
+            once + "    void printCollapseDupes() {\n        cerr << \"{\";\n        long long seen = 0;\n"
+            "        for (T v = smallestGteX(T(lo)); seen < size(); v = smallestGtX(v)) {\n"
+            "            long long c = count(v);\n            cerr << (seen ? \", \" : \"\") << v << \": \" << c;\n"
+            "            seen += c;\n        }\n        cerr << \"}\\n\";\n    }\n"]
 
 
 def cpp_ops(ops, comps, own=None):
@@ -443,6 +483,8 @@ def cpp_ops(ops, comps, own=None):
         doc = OPS[op][2].format(none="ms.NONE" if op in NEIGHBOUR_OPS else "-1", err="throws out_of_range")
         body = "\n".join("        " + line for line in body.split("\n"))
         out.append(doc_comment(f"O({cost_text(comps[op])}) -- {doc}", "//") + f"    {ret} {op}({CPP_PARAMS[OPS[op][0]]}) {{\n{body}\n    }}\n")
+        if op == "size":
+            out += print_ops(ops, comps, False)
     return "\n".join(out)
 
 
@@ -5026,6 +5068,14 @@ class FastSet:
     def __len__(self):
         return self.n
 
+    # O(N log64(U)) -- for print(ms) / debug(ms): every value in sorted order: [2, 5, 7]
+    def __repr__(self):
+        out, v = [], self.smallestGteX(self.lo)
+        while v is not None:
+            out.append(v)
+            v = self.smallestGtX(v)
+        return repr(out)
+
 """ + ("""    # O(1) -- smallest value; None if empty
     def min(self):
         return self.mn if self.n else None
@@ -5210,6 +5260,14 @@ struct FastSet {
 
     // O(1) -- how many values
     long long size() const { return n; }
+
+    // O(N log64(U)) -- for cerr << ms: every value in sorted order: [2, 5, 7]
+    friend ostream& operator<<(ostream& os, const FastSet& ms) {
+        os << "[";
+        T v = ms.smallestGteX(T(ms.lo));
+        for (long long i = 0; i < ms.size(); i++, v = ms.smallestGtX(v)) os << (i ? ", " : "") << v;
+        return os << "]";
+    }
 
 """ + ("""    // O(1) -- smallest value; nullopt if empty
     optional<T> min() const {
@@ -6834,6 +6892,14 @@ class FreqBuckets:
     def __len__(self):
         return self.n
 
+    # O(N) -- for print(ms) / debug(ms): every value, copies repeated, in no particular order: [5, 2, 2]
+    def __repr__(self):
+        return repr([self.vals[s] for s in range(1, len(self.vals)) for _ in range(self.cnt[s])])
+
+    # O(distinctValuesSeenSoFar) -- prints value: frequency
+    def printCollapseDupes(self):
+        print({self.vals[s]: self.cnt[s] for s in range(1, len(self.vals)) if self.cnt[s]})
+
     # O(1) -- how many distinct values
     def countDistinct(self):
         return self.d
@@ -7016,6 +7082,24 @@ struct FreqBuckets {
         return n;
     }
 
+    // O(N) -- for cerr << ms: every value, copies repeated, in no particular order: [5, 2, 2]
+    friend ostream& operator<<(ostream& os, FreqBuckets& ms) {
+        os << "[";
+        bool first = true;
+        for (int s = 1; s < (int)ms.vals.size(); s++)
+            for (long long c = ms.cnt[s]; c--; first = false) os << (first ? "" : ", ") << ms.vals[s];
+        return os << "]";
+    }
+
+    // O(distinctValuesSeenSoFar) -- prints value: frequency to cerr
+    void printCollapseDupes() {
+        cerr << "{";
+        bool first = true;
+        for (int s = 1; s < (int)vals.size(); s++)
+            if (cnt[s]) cerr << (first ? "" : ", ") << vals[s] << ": " << cnt[s], first = false;
+        cerr << "}\\n";
+    }
+
     // O(1) -- how many distinct values
     long long countDistinct() {
         return d;
@@ -7184,6 +7268,8 @@ def write(spec, sums, minmax=False, medians=False, mexc=False, mode=False, gaps=
         if ext == "py" and gaps and "heappush" not in body:
             body = "from heapq import heappop, heappush\n" + body
         text = header(cm, ops, spec) + with_cached(body, ext, sums, minmax, medians, mexc, mode, gaps, X, shift, mode or gaps or spec["dtype"] in ("blocks", "blocks-fenwick")) + add + "\n" + shared + cls_end
+        if ext == "cpp":  # (operator<< names the multiset's own type)
+            text = text.replace("@SELF@", re.findall(r"^template <typename T>\nstruct (\w+) \{\n", text, re.M)[-1])
         if ext == "py" and spec["dtype"] == "treap":  # the hottest call inlined: a pull at each node on the way back up
             pull = re.search(r"    def _pull\(self, t\):\n((?:        .*\n)+)", text).group(1)
             text = must_replace(text, "            pull(q)\n", re.sub(r"(?m)^        ", "            ", re.sub(r"\bt\b", "q", pull)))

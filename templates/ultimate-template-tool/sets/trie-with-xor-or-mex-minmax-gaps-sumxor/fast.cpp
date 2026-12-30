@@ -845,6 +845,25 @@ struct TrieMultiset {
         return n;
     }
 
+    // O(N logU) -- for cerr << ms: every value in sorted order, copies repeated: [2, 2, 5]
+    friend ostream& operator<<(ostream& os, TrieMultiset& ms) {
+        os << "[";
+        for (long long i = 0; i < ms.size(); i++) os << (i ? ", " : "") << ms.kth(i);
+        return os << "]";
+    }
+
+    // O(distinctValues logU) -- prints value: frequency to cerr
+    LEETCODE_NO_SANITIZE void printCollapseDupes() {
+        cerr << "{";
+        for (long long i = 0; i < size();) {
+            T v = kth(i);
+            long long c = count(v);
+            cerr << (i ? ", " : "") << v << ": " << c;
+            i += c;
+        }
+        cerr << "}\n";
+    }
+
     // O(logU) -- smallest value > x; if there is none, ms.NONE (always -1)
     LEETCODE_NO_SANITIZE T smallestGtX(T x) {
         long long c = le(x);

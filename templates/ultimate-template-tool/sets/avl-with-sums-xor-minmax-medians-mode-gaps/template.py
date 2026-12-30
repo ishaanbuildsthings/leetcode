@@ -699,6 +699,19 @@ class AVLMultiset:
     def __len__(self):
         return self.n
 
+    # O(N logN) -- for print(ms) / debug(ms): every value in sorted order, copies repeated: [2, 2, 5]
+    def __repr__(self):
+        return repr([self.kth(i) for i in range(self.n)])
+
+    # O(distinctValues logN) -- prints value: frequency
+    def printCollapseDupes(self):
+        out, i = {}, 0
+        while i < self.n:
+            v = self.kth(i)
+            out[v] = self.count(v)
+            i += out[v]
+        print(out)
+
     # O(logN) -- smallest value > x; None if there is none
     def smallestGtX(self, x):
         c = self._le(x)

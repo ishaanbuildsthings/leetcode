@@ -25,7 +25,7 @@ import {
   type Usage,
   type UsageParam,
 } from "@/lib/template-picker";
-import { readMainClass, readUsage } from "@/lib/template-usage";
+import { type PrintOp, readMainClass, readPrintOps, readUsage } from "@/lib/template-usage";
 
 // The picker pages, shown as tabs above each one.
 const PICKER_PAGES = [
@@ -645,6 +645,9 @@ function CodeDrawer<V extends PickerTemplate>({
     [template.usage, template.operations, code, lang],
   );
   const url = codeUrl(catalog, template.folder, fileName);
+  // (sets) print(ms) / printCollapseDupes: not operations, so listed after them, with the cost from their comment
+  const varName = typeof catalog.varName === "function" ? catalog.varName(template) : catalog.varName;
+  const printOps = useMemo(() => (code === null ? [] : readPrintOps(code, lang, varName)), [code, lang, varName]);
 
   useEffect(() => {
     let cancelled = false;
@@ -775,6 +778,7 @@ function CodeDrawer<V extends PickerTemplate>({
               ...template.operations
                 .filter((op) => !selected.has(op))
                 .map((op) => [op, opCost(template, op), false] as const),
+              ...printOps.map((p) => [p.label, p.cost, false] as const),
             ].map(([op, cost, on]) => (
               <div key={op} className="contents">
                 <span
@@ -816,6 +820,7 @@ function CodeDrawer<V extends PickerTemplate>({
             selected={selected}
             flagOn={flagOn}
             lang={lang}
+            printOps={printOps}
           />
           <MemoryPanel catalog={catalog} template={template} lang={lang} />
           <pre className="overflow-x-auto bg-card p-4 font-mono text-xs leading-relaxed text-foreground">
@@ -1179,6 +1184,7 @@ function UsagePanel<V extends PickerTemplate>({
   selected,
   flagOn,
   lang,
+  printOps = [],
 }: {
   catalog: PickerCatalog<V>;
   template: V;
@@ -1186,6 +1192,7 @@ function UsagePanel<V extends PickerTemplate>({
   selected: Set<string>;
   flagOn: boolean;
   lang: TemplateLang;
+  printOps?: PrintOp[];
 }) {
   if (!usage) return null;
   const ops = template.operations.filter((op) => selected.has(op));
@@ -1313,6 +1320,7 @@ function UsagePanel<V extends PickerTemplate>({
       .join("; ");
     blocks.push({ comments: doc ? [reword(doc)] : [], code });
   }
+  for (const p of printOps) blocks.push({ comments: [p.doc], code: p.code });
 
   return (
     <div className="border-b border-border px-4 py-3 text-xs">

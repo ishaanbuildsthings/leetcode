@@ -607,6 +607,25 @@ struct AVLMultiset {
         return n;
     }
 
+    // O(N logN) -- for cerr << ms: every value in sorted order, copies repeated: [2, 2, 5]
+    friend ostream& operator<<(ostream& os, AVLMultiset& ms) {
+        os << "[";
+        for (long long i = 0; i < ms.size(); i++) os << (i ? ", " : "") << ms.kth(i);
+        return os << "]";
+    }
+
+    // O(distinctValues logN) -- prints value: frequency to cerr
+    LEETCODE_NO_SANITIZE void printCollapseDupes() {
+        cerr << "{";
+        for (long long i = 0; i < size();) {
+            T v = kth(i);
+            long long c = count(v);
+            cerr << (i ? ", " : "") << v << ": " << c;
+            i += c;
+        }
+        cerr << "}\n";
+    }
+
     // O(logN) -- smallest value > x; if there is none, ms.NONE (automatically the lowest value of T)
     LEETCODE_NO_SANITIZE T smallestGtX(T x) {
         long long c = le(x);

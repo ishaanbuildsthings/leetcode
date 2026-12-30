@@ -229,6 +229,14 @@ struct FastSet {
     // O(1) -- how many values
     LEETCODE_NO_SANITIZE long long size() const { return n; }
 
+    // O(N log64(U)) -- for cerr << ms: every value in sorted order: [2, 5, 7]
+    friend ostream& operator<<(ostream& os, const FastSet& ms) {
+        os << "[";
+        T v = ms.smallestGteX(T(ms.lo));
+        for (long long i = 0; i < ms.size(); i++, v = ms.smallestGtX(v)) os << (i ? ", " : "") << v;
+        return os << "]";
+    }
+
     // O(1) -- smallest value; throws out_of_range if empty
     LEETCODE_NO_SANITIZE T min() const {
         if (!n) throw out_of_range("min: the set is empty");

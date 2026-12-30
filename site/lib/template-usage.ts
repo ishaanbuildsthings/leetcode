@@ -301,3 +301,40 @@ export function readUsage(
     ),
   };
 }
+
+// A set template's print helpers (print(ms) / cerr << ms, and printCollapseDupes), read from the code: they are not
+// operations (no @operations entry, no catalog cost), so the drawer finds them, and their cost line, here.
+export interface PrintOp {
+  label: string; // as shown in the cost list: "print(ms)", "cerr << ms", "printCollapseDupes"
+  cost: string; // in catalog form, for formatCost: "N*log(N) expected"
+  doc: string;
+  code: string; // the usage line
+}
+
+export function readPrintOps(text: string, lang: TemplateLang, v: string): PrintOp[] {
+  const cm = lang === "py" ? "#" : "//";
+  const lines = text.split("\n");
+  const found = (re: RegExp) => lines.findIndex((l) => re.test(l));
+  const read = (i: number) => {
+    const block: string[] = [];
+    for (let j = i - 1; j >= 0 && lines[j].trim().startsWith(cm); j--) block.unshift(lines[j].trim().slice(cm.length).trim());
+    const m = block.join(" ").match(/^O\(((?:[^()]|\([^()]*\))*)\)(.*?)\s--\s(.*)$/);
+    if (!m) return null;
+    // "N logN expected" -> "N*log(N) expected"
+    const words = m[1].split(" ");
+    const kind: string[] = words.filter((w) => w === "expected" || w === "amortized");
+    const terms = words
+      .filter((w) => !kind.includes(w))
+      .map((w) => w.replace(/^log(N|U)$/, "log($1)").replace(/^sqrtN$/, "sqrt(N)"));
+    const where = m[2].replace(/^,\s*/, "").trim(); // "D = how many distinct values"
+    return { cost: [terms.join("*"), ...kind].join(" "), doc: m[3] + (where ? ` (${where})` : "") };
+  };
+  const out: PrintOp[] = [];
+  const every = found(lang === "py" ? /^    def __repr__\(self\):/ : /^    friend ostream& operator<<\(/);
+  const once = found(lang === "py" ? /^    def printCollapseDupes\(self\):/ : /^    void printCollapseDupes\(\)/);
+  const a = every >= 0 ? read(every) : null;
+  if (a) out.push({ label: lang === "py" ? `print(${v})` : `cerr << ${v}`, ...a, code: lang === "py" ? `print(${v})` : `cerr << ${v} << "\\n";` });
+  const b = once >= 0 ? read(once) : null;
+  if (b) out.push({ label: "printCollapseDupes", ...b, code: lang === "py" ? `${v}.printCollapseDupes()` : `${v}.printCollapseDupes();` });
+  return out;
+}
