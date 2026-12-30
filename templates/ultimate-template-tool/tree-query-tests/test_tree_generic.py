@@ -2,7 +2,8 @@
 
 For each file the examples in its fill-in section are uncommented, random trees are built and a random script of the
 file's ops is replayed on each. Every answer is compared with the same data folded one node (or edge) at a time along
-the path, by Python stand-ins for the example (Mirror). The test also checks what the template hands to the leaf
+the path, by Python stand-ins for the example (Mirror). The first-fail walks are checked against the same fold, taken
+one node (or edge) at a time in walking order until ok fails. The test also checks what the template hands to the leaf
 functions: a node's own label, and an edge's two ends with the upper one first.
 
     python3 test_tree_generic.py                    # every file, both languages
@@ -40,7 +41,9 @@ def fill(text, ext):
         head = re.sub(r"^( +)# (?!This is NOT)(.*)$", r"\1\2", text[:cut], flags=re.M)
         return re.sub(r"^    pass\n", "", head, flags=re.M) + text[cut:]
     start = text.index("// WHAT YOU FILL IN")
-    cut = min(i for i in (text.find("// A segment tree with no identity"), text.find("// A lazy segment tree with no")) if i > 0)
+    # (up to the first segment tree; the lift-table trees have none: up to the Tree)
+    cut = min(i for i in (text.find("// A segment tree with no identity"), text.find("// A lazy segment tree with no"),
+                          text.find("\nstruct Tree {")) if i > 0)
     return text[:start] + re.sub(r"^( +)// (?!This is NOT)(.*)$", r"\1\2", text[start:cut], flags=re.M) + text[cut:]
 
 
@@ -103,6 +106,23 @@ class Mirror:
             first, last = A + (first - A + shift) % 26, A + (last - A + shift) % 26
         return (tuple(cnt), first, last, n) if self.rev else (tuple(cnt), n)
 
+    def ok_arg(self, rng):
+        """What a walk is passed as x, as the numbers sent to the driver (the C++ complex level: (letter, k))."""
+        if self.level == "complex":
+            return [rng.randrange(A, A + 26), rng.randint(1, 4)]
+        if self.level == "basic" and self.rev:
+            return [rng.randint(0, 12)]
+        return [rng.randint(-40, 40)]
+
+    def ok(self, d, x):
+        """The example ok: simple: max <= x (no walk with the two-ends pair: always true); basic: len <= x / mn >= x;
+        complex: fewer than k of the letter."""
+        if self.level == "simple":
+            return True if self.rev else d <= x[0]
+        if self.level == "basic":
+            return d[3] <= x[0] if self.rev else d[1] >= x[0]
+        return d[0][x[0] - A] < x[1]
+
     def show(self, d):
         if self.level == "simple":
             return f"{d[0]} {d[1]}" if self.rev else str(d)
@@ -125,7 +145,9 @@ class Mirror:
             show = ('string s; for (int c = 0; c < 26; c++) s += (c ? " " : "") + to_string(d.cnt[c]);' + ends
                     + ' return s + " " + to_string(d.len);')
             tag = f"{T}Tag t; t.assign = a[0] != 0; t.letter = (char)a[1]; t.shift = (int)a[2]; return t;"
-        out = [f"string show{T}(const {T}Data& d) {{ {show} }}", f"{T}Val to{T}Val(long long x) {{ return ({T}Val)x; }}"]
+        okarg = "return {(char)a[0], (int)a[1]};" if self.level == "complex" else "return a[0];"
+        out = [f"string show{T}(const {T}Data& d) {{ {show} }}", f"{T}Val to{T}Val(long long x) {{ return ({T}Val)x; }}",
+               f"{T}OkArg to{T}OkArg(const long long* a) {{ {okarg} }}"]
         if self.lazy:
             out.append(f"{T}Tag to{T}Tag(const long long* a) {{ {tag} }}")
         return out
@@ -162,6 +184,13 @@ def path_nodes(par, dep, a, b):
     return up + [a] + down[::-1]
 
 
+ANSWERS = ("Get", "Query", "GetAll", "FirstFailOnPath", "FirstFailUp")
+
+
+def answers(op):
+    return op.startswith("!") or op == "lca" or op.endswith(ANSWERS)
+
+
 def make_trials(name, count):
     """[(edges, root, lo, vals, [(op, args)])]: op is "!name" when the call must raise."""
     kind, lazy, rev, level, _ = parse(name)
@@ -196,8 +225,21 @@ def make_trials(name, count):
         for _ in range(rng.randint(30, 60)):
             tg = rng.choice(targets)
             names = ["Get", "GetAll", "Assign", "PathQuery", "PathQuery", "SubtreeQuery"] + (["Update", "PathUpdate", "PathUpdate", "SubtreeUpdate"] if lazy else [])
+            if "Lift" in name:  # (the lift-table trees: no updates, no subtrees)
+                names = ["Get", "PathQuery", "PathQuery"]
+            names += ["FirstFailOnPath", "FirstFailOnPath", "FirstFailUp"]
             what = rng.choice(names)
             op = tg + what
+            if what.startswith("FirstFail"):
+                spots = ends() if what == "FirstFailOnPath" else [node()]
+                if what == "FirstFailOnPath" and rng.random() < 0.08:
+                    spots[1] = spots[0]
+                if rng.random() < 0.03:  # a label that is not in the tree
+                    spots[rng.randrange(len(spots))] = rng.choice((lo - 1, hi + 1))
+                    seq.append(("!" + op, spots + M.ok_arg(rng)))
+                else:
+                    seq.append((op, spots + M.ok_arg(rng)))
+                continue
             tag = M.tag(rng) if what.endswith("Update") else []
             if what == "GetAll":  # (no arguments)
                 seq.append((op, []))
@@ -266,6 +308,20 @@ def expected(name, trial, order):
             continue
         held, what = (nd, op[4:]) if op.startswith("node") else (ed, op[4:])
         edge = op.startswith("edge")
+        if what.startswith("FirstFail"):  # fold in walking order until ok fails
+            a, b = (args[0], args[1]) if what == "FirstFailOnPath" else (args[0], root)
+            x = args[2:] if what == "FirstFailOnPath" else args[1:]
+            path = path_nodes(par, dep, a, b)
+            steps = ([((u, v), ed[u] if par[u] == v else ed[v]) for u, v in zip(path, path[1:])] if edge
+                     else [(v, nd[v]) for v in path])
+            acc, found = None, ("-1 -1" if edge else "-1")
+            for key, d in steps:
+                acc = d if acc is None else M.combine(acc, d)
+                if not M.ok(acc, x):
+                    found = f"{key[0]} {key[1]}" if edge else str(key)
+                    break
+            out.append(found)
+            continue
         if what == "GetAll":  # "parent,child:data|..." sorted by child for edges, each node's data in label order
             out.append("|".join(f"{par[v]},{v}:{M.show(ed[v])}" for v in sorted(ed)) if edge
                        else "|".join(M.show(nd[v]) for v in sorted(bfs)))
@@ -328,12 +384,17 @@ def run_py(name, text, trials):
             bad = op.startswith("!")
             fn = getattr(tree, op.lstrip("!"))
             try:
-                res = fn(*args[:2], args[2]) if len(args) == 3 else fn(*args)
+                if "FirstFail" in op:  # (x: one number in Python's example)
+                    res = fn(*args)
+                else:
+                    res = fn(*args[:2], args[2]) if len(args) == 3 else fn(*args)
             except IndexError:
                 got.append("raised" if bad else "raised (it should not have)")
                 continue
             if bad:
                 got.append("no error")
+            elif "FirstFail" in op:
+                got.append(f"{res[0]} {res[1]}" if op.startswith("edge") else str(res))
             elif op == "lca":
                 got.append(str(res))
             elif op == "edgeGetAll":
@@ -404,12 +465,15 @@ def cpp_driver(name, text):
               "      int cnt; cin >> cnt; for (int i = 0; i < cnt; i++) cin >> a[i];",
               "      try {",
               '      if (op == "lca") { cout << t.lca(a[0], a[1]) << \'\\n\'; }']
+    lift = "Lift" in name
     for tg in targets:
         T, edge = tg.capitalize(), tg == "edge"
         one = "a[0], a[1]" if edge else "a[0]"
         k = 2 if edge else 1  # (where an op's value or tag starts, after the node / the edge's two ends)
         lines.append(f'      else if (op == "{tg}Get") {{ auto r = t.{tg}Get({one}); if (!bad) cout << show{T}(r) << \'\\n\'; }}')
-        if edge:
+        if lift:
+            pass
+        elif edge:
             lines.append('      else if (op == "edgeGetAll") { auto r = t.edgeGetAll(); for (size_t i = 0; i < r.size(); i++) '
                          'cout << (i ? "|" : "") << get<0>(r[i]) << \',\' << get<1>(r[i]) << \':\' << showEdge(get<2>(r[i])); '
                          'cout << \'\\n\'; }')
@@ -418,10 +482,17 @@ def cpp_driver(name, text):
                          'for (int v = lo; v <= hi; v++) cout << (v > lo ? "|" : "") << showNode(r[v]); cout << \'\\n\'; }')
         check = ("int c = par[a[0]] == a[1] ? a[0] : a[1]; array<long long, 3> want = {(long long)toEdgeVal(a[2]), par[c], c};"
                  if edge else "array<long long, 3> want = {(long long)toNodeVal(a[1]), a[0], -1};")
-        lines.append(f'      else if (op == "{tg}Assign") {{ t.{tg}Assign({one}, to{T}Val(a[{k}])); if (!bad) {{ {check} '
+        if not lift:
+            lines.append(f'      else if (op == "{tg}Assign") {{ t.{tg}Assign({one}, to{T}Val(a[{k}])); if (!bad) {{ {check} '
                      f'if (leafLog[{int(edge)}].back() != want) {{ cerr << "{tg}Assign: {tg}Leaf was handed the wrong thing\\n"; return 3; }} }} }}')
         lines.append(f'      else if (op == "{tg}PathQuery") {{ auto r = t.{tg}PathQuery(a[0], a[1]); if (!bad) cout << show{T}(r) << \'\\n\'; }}')
-        lines.append(f'      else if (op == "{tg}SubtreeQuery") {{ auto r = t.{tg}SubtreeQuery(a[0]); if (!bad) cout << show{T}(r) << \'\\n\'; }}')
+        if not lift:
+            lines.append(f'      else if (op == "{tg}SubtreeQuery") {{ auto r = t.{tg}SubtreeQuery(a[0]); if (!bad) cout << show{T}(r) << \'\\n\'; }}')
+        show = "r.first << ' ' << r.second" if edge else "r"
+        lines.append(f'      else if (op == "{tg}FirstFailOnPath") {{ auto r = t.{tg}FirstFailOnPath(a[0], a[1], to{T}OkArg(a + 2)); '
+                     f'if (!bad) cout << {show} << \'\\n\'; }}')
+        lines.append(f'      else if (op == "{tg}FirstFailUp") {{ auto r = t.{tg}FirstFailUp(a[0], to{T}OkArg(a + 1)); '
+                     f'if (!bad) cout << {show} << \'\\n\'; }}')
         if lazy:
             lines.append(f'      else if (op == "{tg}Update") {{ t.{tg}Update({one}, to{T}Tag(a + {k})); }}')
             lines.append(f'      else if (op == "{tg}PathUpdate") {{ t.{tg}PathUpdate(a[0], a[1], to{T}Tag(a + 2)); }}')
@@ -463,7 +534,7 @@ def run_cpp(name, text, trials):
     lines, out, at = run.stdout.split("\n"), [], 0
     for edges, root, lo, vals, seq in trials:
         order = list(map(int, lines[at].split()[1:]))
-        answering = sum(op.startswith("!") or op == "lca" or op.endswith(("Get", "Query", "GetAll")) for op, _ in seq)
+        answering = sum(answers(op) for op, _ in seq)
         out.append((order, lines[at + 1:at + 1 + answering]))
         at += 1 + answering
     return out
@@ -475,7 +546,7 @@ def mismatch(name, trials, results):
     """None, or what the first wrong answer was."""
     for k, (trial, (order, got)) in enumerate(zip(trials, results)):
         exp = expected(name, trial, order)
-        answering = [(op, args) for op, args in trial[4] if op.startswith("!") or op == "lca" or op.endswith(("Get", "Query", "GetAll"))]
+        answering = [(op, args) for op, args in trial[4] if answers(op)]
         if len(got) != len(exp):
             return f"trial {k}: {len(got)} answers, expected {len(exp)}"
         for (op, args), g, e in zip(answering, got, exp):

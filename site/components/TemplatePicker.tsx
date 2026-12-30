@@ -188,10 +188,12 @@ export type FillIn = {
   reverseKey?: string;
   // there's a recursive version (file[.level].debug.*) the Generic seg tree visualizer tab can step through: a version option
   debugToggle?: boolean;
-  // every version of the file has walks in two blocks between marker lines (the generic seg trees: the ok stub you
-  // fill in, and firstFailRight / firstFailLeft at the tree's end). A checkbox, off by default and remembered, keeps
-  // them and lists these ops; unticked, both blocks are cut from the code shown and copied
+  // every version of the file has walks in blocks between marker lines (the generic seg trees: the ok stub you fill
+  // in, and firstFailRight / firstFailLeft at the tree's end). A checkbox, unticked on every open (nothing remembered),
+  // keeps them and lists these ops; unticked, the blocks are cut from the code shown and copied
   walks?: [string, string][];
+  // (optional) the walks checkbox's hover text, when the walks are not firstFailRight / firstFailLeft
+  walksTitle?: string;
   // there's a C++ fast version (file[.level][.norev].fast.cpp): a version option, and what its panel says
   fast?: FastInfo;
   // another version behind a checkbox, on the card and by the ops in its drawer (off on every page load, not
@@ -236,12 +238,13 @@ function useStoredFlag(key: string): [boolean, (on: boolean) => void] {
 const withVariant = (f: FillIn, on: boolean): FillIn => (on && f.variant ? { ...f, ...f.variant.on } : f);
 
 const REVERSE_STORAGE_KEY = "templatePicker.withReverse";
-const WALKS_STORAGE_KEY = "templatePicker.withWalks";
 
 // a walks block (FillIn.walks): its start marker line through its end marker line, with the blank line before it
 const WALKS_BLOCK = /\n\n?[ \t]*(?:#|\/\/) ---- walks: [\s\S]*?(?:#|\/\/) ---- end of walks ----\n/g;
 const WALKS_MARKER = /^[ \t]*(?:#|\/\/) ---- (?:walks: .*|end of walks) ----\n/gm;
 // the file with its walks (just the marker lines gone), or without them (both blocks gone)
+// the condition a walk op tests, which you fill in at the top of the file: nodeOk / edgeOk on the trees, ok on the seg trees
+const walkOk = (op: string) => (op.startsWith("node") ? "nodeOk(data, x)" : op.startsWith("edge") ? "edgeOk(data, x)" : "ok(node, x)");
 const keepOrCutWalks = (code: string, keep: boolean) => (keep ? code.replace(WALKS_MARKER, "") : code.replace(WALKS_BLOCK, "\n"));
 
 // the C++ example levels of a fill-in template, and the file each one is (basic is the plain file)
@@ -914,7 +917,7 @@ export function FillInDrawer({
   const lang = langs.includes(preferred) ? preferred : langs[0];
   const [level, setLevel] = useState<CppLevel>("basic");
   const [withReverse, chooseReverse] = useStoredFlag(base.reverseKey ?? REVERSE_STORAGE_KEY);
-  const [withWalks, chooseWalks] = useStoredFlag(WALKS_STORAGE_KEY);
+  const [withWalks, chooseWalks] = useState(false);
   const [version, setVersion] = useState<GenericVersion>("default");
   const [variantOn, chooseVariant] = usePageFlag(base.variant?.storageKey ?? "");
   const fillIn = withVariant(base, variantOn);
@@ -934,6 +937,12 @@ export function FillInDrawer({
     ...(noRev ? fillIn.ops.filter(([op]) => !op.startsWith("rangeReverse")) : fillIn.ops),
     ...(fillIn.walks && withWalks ? fillIn.walks : []),
   ];
+  // under each run of walks that test the same condition, a quiet line naming it
+  const walkNames = new Set(fillIn.walks && withWalks ? fillIn.walks.map(([op]) => op) : []);
+  const okAfter = (i: number) =>
+    walkNames.has(ops[i][0]) && !(i + 1 < ops.length && walkNames.has(ops[i + 1][0]) && walkOk(ops[i + 1][0]) === walkOk(ops[i][0]))
+      ? walkOk(ops[i][0])
+      : null;
   const url = codeUrl(catalog, fillIn.folder, fileName);
   const [loaded, setLoaded] = useState<{ url: string; code: string | null } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
@@ -1071,6 +1080,11 @@ export function FillInDrawer({
                   <div key={op} className="contents">
                     <span className="font-mono font-medium text-primary">{op}</span>
                     <span className="text-foreground">{formatCost(cost)}</span>
+                    {okAfter(i) && (
+                      <span className="col-span-2 mb-1 text-[11px] text-muted-foreground">
+                        ↳ <span className="font-mono">{okAfter(i)}</span>: you fill it in at the top; these stop where it turns false
+                      </span>
+                    )}
                   </div>
                 ),
               )}
@@ -1088,7 +1102,10 @@ export function FillInDrawer({
                 )}
                 {fillIn.walks && (
                   <label
-                    title="Walks: firstFailRight(l, x) / firstFailLeft(r, x), the first index where ok(the combined Node of the range so far, x) turns false. You fill in ok at the top, like combine"
+                    title={
+                      fillIn.walksTitle ??
+                      "Walks: firstFailRight(l, x) / firstFailLeft(r, x), the first index where ok(the combined Node of the range so far, x) turns false. You fill in ok at the top, like combine"
+                    }
                     className="flex w-fit cursor-pointer items-center gap-1.5 text-foreground"
                   >
                     <input type="checkbox" checked={withWalks} onChange={(e) => chooseWalks(e.target.checked)} className="accent-primary" />

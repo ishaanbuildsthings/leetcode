@@ -119,6 +119,18 @@ LEETCODE_NO_SANITIZE NodeTag nodeCompose(NodeTag old, const NodeTag& newer) {
     // return old;
 }
 
+// ---- walks: nodeOk, the condition nodeFirstFailOnPath / nodeFirstFailUp test (the site's walks checkbox) ----
+// What you pass to nodeFirstFailOnPath / nodeFirstFailUp as x (e.g. long long, pair, struct, ...).
+using NodeOkArg = pair<char, int>;  // (the letter, k)
+
+// The condition the walks test. data: the combined NodeData of the nodes a walk has passed so far (from where it
+// started, in walking order), the same NodeData nodePathQuery returns. x: what you passed to the walk (a bound, a k, a
+// budget, ...). As the path grows, nodeOk must hold for a while and then fail for good.
+LEETCODE_NO_SANITIZE bool nodeOk(const NodeData& data, const NodeOkArg& x) {
+    // return data.cnt[x.first - 'a'] < x.second;  // (fewer than k of the letter so far: the walks stop at the k-th)
+}
+// ---- end of walks ----
+
 // A lazy segment tree with no identity value: has[k] says whether slot k covers anything, tagged[k] whether lz[k] is
 // waiting for slot k's two children. data: one item per leaf, in order
 struct NodeSeg {
@@ -220,6 +232,41 @@ struct NodeSeg {
             if (((r >> i) << i) != r) pull((r - 1) >> i);
         }
     }
+
+    // ---- walks: walk, what the first-fail walks use (the site's walks checkbox) ----
+    // Slot k joined onto acc, if nodeOk still holds then (any: whether acc holds anything yet).
+    LEETCODE_NO_SANITIZE bool absorb(int k, NodeData& acc, bool& any, const NodeOkArg& x, bool backwards) {
+        NodeData piece = backwards ? nodeReverse(t[k]) : t[k];
+        NodeData cand = any ? nodeCombine(acc, piece) : piece;
+        if (!nodeOk(cand, x)) return false;
+        acc = cand, any = true;
+        return true;
+    }
+
+    // Items l..r one at a time (r down to l when backwards, each read with nodeReverse then), joined onto acc: the
+    // first item where nodeOk(acc joined with the items so far, x) is false, or -1 (acc is then joined with every item)
+    LEETCODE_NO_SANITIZE int walk(int l, int r, NodeData& acc, bool& any, const NodeOkArg& x, bool backwards) {
+        pushAbove(l + cap, r + cap + 1);
+        int slots[64], right[32], m = 0, nr = 0;  // the slots that exactly cover l..r, in position order
+        for (int a = l + cap, b = r + cap + 1; a < b; a >>= 1, b >>= 1) {
+            if (a & 1) slots[m++] = a++;
+            if (b & 1) right[nr++] = --b;
+        }
+        while (nr) slots[m++] = right[--nr];
+        if (backwards) reverse(slots, slots + m);
+        for (int i = 0; i < m; i++) {
+            int k = slots[i];
+            if (absorb(k, acc, any, x, backwards)) continue;  // all of slot k passes: take it whole
+            while (k < cap) {  // nodeOk fails somewhere inside slot k: find where
+                push(k);
+                k = backwards ? 2 * k + 1 : 2 * k;  // its first half, in walking order
+                if (absorb(k, acc, any, x, backwards)) k ^= 1;  // (the first half passes: the failure is in the second)
+            }
+            return k - cap;
+        }
+        return -1;
+    }
+    // ---- end of walks ----
 };
 
 // Tree tree(edges, root, vals);
@@ -437,6 +484,51 @@ struct Tree {
         if (node < lo || node > hi) bad("nodeSubtreeUpdate");
         nodeSeg.update(pos[node], pos[node] + sz[node] - 1, tag);
     }
+
+    // ---- walks: nodeFirstFailOnPath / nodeFirstFailUp (the site's walks checkbox) ----
+    // O(log^2 n) -- returns v, the first failing node walking from a to b (a itself first): the first v where
+    // nodeOk(nodePathQuery(a, v), x) is false (nodeOk: the condition you fill in at the top). -1 when no node fails
+    LEETCODE_NO_SANITIZE int nodeFirstFailOnPath(int a, int b, const NodeOkArg& x) {
+        if (a < lo || a > hi || b < lo || b > hi) bad("nodeFirstFailOnPath");
+        NodeData acc = NodeData();  // everything passed so far, joined in walking order (any: there is some)
+        bool any = false;
+        int downs[64], m = 0;  // the chain pieces on b's side, bottom first (walked last, top first)
+        while (head[a] != head[b]) {
+            if (dep[head[a]] >= dep[head[b]]) {
+                int l = pos[head[a]], r = pos[a];
+                int i = nodeSeg.walk(l, r, acc, any, x, true);
+                if (i >= 0) return order[i];
+                a = par[head[a]];
+            } else {
+                downs[m++] = b;
+                b = par[head[b]];
+            }
+        }
+        if (pos[a] >= pos[b]) {  // the piece holding the lca: b is the top
+            int l = pos[b], r = pos[a];
+            int i = nodeSeg.walk(l, r, acc, any, x, true);
+            if (i >= 0) return order[i];
+        } else {
+            int l = pos[a], r = pos[b];
+            int i = nodeSeg.walk(l, r, acc, any, x, false);
+            if (i >= 0) return order[i];
+        }
+        while (m > 0) {
+            int d = downs[--m], l = pos[head[d]], r = pos[d];
+            int i = nodeSeg.walk(l, r, acc, any, x, false);
+            if (i >= 0) return order[i];
+        }
+        return -1;
+    }
+
+    // O(log^2 n) -- returns v, the first failing node going up from node (node itself first; the same as
+    // nodeFirstFailOnPath(node, root, x)). -1 when no node up to the root fails. The highest node you can reach is the
+    // one just below v (none when v is node itself), or the root when -1
+    LEETCODE_NO_SANITIZE int nodeFirstFailUp(int node, const NodeOkArg& x) {
+        if (node < lo || node > hi) bad("nodeFirstFailUp");
+        return nodeFirstFailOnPath(node, root, x);
+    }
+    // ---- end of walks ----
 
     [[noreturn]] void bad(const char* name) const {
         throw out_of_range(string(name) + ": needs " + to_string(lo) + " <= node <= " + to_string(hi));

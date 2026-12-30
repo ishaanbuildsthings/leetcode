@@ -43,6 +43,16 @@ def nodeCompose(old: NodeTag, newer: NodeTag) -> NodeTag:
     pass
 
 
+# ---- walks: nodeOk, the condition nodeFirstFailOnPath / nodeFirstFailUp test (the site's walks checkbox) ----
+# The condition the walks test. data: the combined NodeData of the nodes a walk has passed so far (from where it
+# started, in walking order), the same NodeData nodePathQuery returns. x: what you passed to the walk (a bound, a k, a
+# budget, ...). As the path grows, nodeOk must hold for a while and then fail for good.
+def nodeOk(data: NodeData, x) -> bool:
+    # return data[1] >= x  # (every value so far is >= x: the walks stop at the first one < x)
+    pass
+# ---- end of walks ----
+
+
 # A lazy segment tree with no identity value: a slot that covers nothing holds None, and a slot with no tag waiting
 # holds _NO_TAG. data: one item per leaf, in order
 class _LazySeg:
@@ -152,6 +162,43 @@ class _LazySeg:
                 self._pull(l >> i)
             if (r >> i) << i != r:
                 self._pull((r - 1) >> i)
+
+    # ---- walks: walk, what the first-fail walks use (the site's walks checkbox) ----
+    # Items l..r one at a time (r down to l when backwards), joined onto acc (None: nothing yet): (the first item where
+    # ok(acc joined with the items so far, x) is false, or -1; acc joined with every item passed)
+    def walk(self, l, r, acc, ok, x, backwards):
+        self._pushAbove(l + self.cap, r + self.cap + 1)
+        t, combine, cap = self.t, self.combine, self.cap
+        lo, hi, left, right = l + cap, r + cap + 1, [], []
+        while lo < hi:  # the slots that exactly cover l..r, in position order
+            if lo & 1:
+                left.append(lo)
+                lo += 1
+            if hi & 1:
+                hi -= 1
+                right.append(hi)
+            lo >>= 1
+            hi >>= 1
+        slots = left + right[::-1]
+        if backwards:
+            slots.reverse()
+        for k in slots:
+            piece = t[k]
+            cand = piece if acc is None else combine(acc, piece)
+            if ok(cand, x):  # all of slot k passes: take it whole
+                acc = cand
+                continue
+            while k < cap:  # ok fails somewhere inside slot k: find where
+                self._push(k)
+                k = 2 * k + 1 if backwards else 2 * k  # its first half, in walking order
+                piece = t[k]
+                cand = piece if acc is None else combine(acc, piece)
+                if ok(cand, x):  # the first half passes: the failure is in the second
+                    acc = cand
+                    k ^= 1
+            return k - cap, acc
+        return -1, acc
+    # ---- end of walks ----
 
 
 # tree = Tree(edges, root, vals)
@@ -363,6 +410,52 @@ class Tree:
             self._bad("nodeSubtreeUpdate", node)
         l = self.pos[node]
         self.nodeSeg.update(l, l + self.sz[node] - 1, tag)
+
+    # ---- walks: nodeFirstFailOnPath / nodeFirstFailUp (the site's walks checkbox) ----
+    # O(log^2 n) -- returns v, the first failing node walking from a to b (a itself first): the first v where
+    # nodeOk(nodePathQuery(a, v), x) is false (nodeOk: the condition you fill in at the top). -1 when no node fails
+    def nodeFirstFailOnPath(self, a, b, x):
+        if not (self.lo <= a <= self.hi and self.lo <= b <= self.hi):
+            self._bad("nodeFirstFailOnPath", a, b)
+        head, par, dep, pos, order = self.head, self.par, self.dep, self.pos, self.order
+        walk = self.nodeSeg.walk
+        acc = None  # everything passed so far, joined in walking order
+        downs = []  # the chain pieces on b's side, bottom first (walked last, top first)
+        while head[a] != head[b]:
+            if dep[head[a]] >= dep[head[b]]:
+                l, r = pos[head[a]], pos[a]
+                i, acc = walk(l, r, acc, nodeOk, x, True)
+                if i >= 0:
+                    return order[i]
+                a = par[head[a]]
+            else:
+                downs.append(b)
+                b = par[head[b]]
+        if pos[a] >= pos[b]:  # the piece holding the lca: b is the top
+            l, r = pos[b], pos[a]
+            i, acc = walk(l, r, acc, nodeOk, x, True)
+            if i >= 0:
+                return order[i]
+        else:
+            l, r = pos[a], pos[b]
+            i, acc = walk(l, r, acc, nodeOk, x, False)
+            if i >= 0:
+                return order[i]
+        for d in reversed(downs):
+            l, r = pos[head[d]], pos[d]
+            i, acc = walk(l, r, acc, nodeOk, x, False)
+            if i >= 0:
+                return order[i]
+        return -1
+
+    # O(log^2 n) -- returns v, the first failing node going up from node (node itself first; the same as
+    # nodeFirstFailOnPath(node, root, x)). -1 when no node up to the root fails. The highest node you can reach is the
+    # one just below v (none when v is node itself), or the root when -1
+    def nodeFirstFailUp(self, node, x):
+        if not self.lo <= node <= self.hi:
+            self._bad("nodeFirstFailUp", node)
+        return self.nodeFirstFailOnPath(node, self.root, x)
+    # ---- end of walks ----
 
     def _bad(self, name, *nodes):
         raise IndexError(f"{name}: needs {self.lo} <= node <= {self.hi}, got {', '.join(map(str, nodes))}")
