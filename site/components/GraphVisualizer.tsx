@@ -25,8 +25,10 @@ const MAX_FORCE_NODES = 1500; // the spring layout is quadratic per step
 type View = { x: number; y: number; w: number; h: number };
 type Drag =
   | { kind: "node"; id: string; sx: number; sy: number; ox: number; oy: number; moved: boolean }
-  | { kind: "pan"; sx: number; sy: number; view: View; moved: boolean };
+  | { kind: "pan"; sx: number; sy: number; view: View; moved: boolean }
+  | { kind: "draw" };
 
+const PEN_COLORS = ["#dc2626", "#2563eb", "#16a34a", "#ea580c", "#9333ea", "#171717"];
 const radius = (label: string) => Math.max(15, 6 + 4 * label.length);
 
 export function GraphVisualizer() {
@@ -36,6 +38,28 @@ export function GraphVisualizer() {
   // net -1 / +1 clicks since the edges were last typed by hand (shown as (-1), (+2), ...)
   const [shift, setShift] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  // which one sits inside the circle when nodes have values (the other goes on the small corner tag)
+  const [inside, setInside] = useState<"label" | "value">("label");
+  // whiteboard: pen strokes in graph coordinates, so they pan and zoom with the graph
+  const [drawing, setDrawing] = useState(false);
+  const [strokes, setStrokes] = useState<{ color: string; pts: Point[] }[]>([]);
+  const [pen, setPen] = useState(PEN_COLORS[0]);
+  // write "label=" / "val=" before each number, so it's clear which is which
+  const [prefix, setPrefix] = useState({ label: false, val: false });
+  // ctrl/cmd+Z takes back the last stroke (not while typing in a box)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, [contenteditable]")) return;
+      setStrokes((s) => {
+        if (s.length) e.preventDefault();
+        return s.slice(0, -1);
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // last session's input (read after mount so the server render matches)
   useEffect(() => {
@@ -46,13 +70,14 @@ export function GraphVisualizer() {
         setValuesText(saved.valuesText ?? "");
         setDirected(!!saved.directed);
         setShift(Number(saved.shift) || 0);
+        if (saved.inside === "value") setInside("value");
       }
     } catch {}
     setLoaded(true);
   }, []);
   useEffect(() => {
-    if (loaded) localStorage.setItem(STORAGE_KEY, JSON.stringify({ edgesText, valuesText, directed, shift }));
-  }, [loaded, edgesText, valuesText, directed, shift]);
+    if (loaded) localStorage.setItem(STORAGE_KEY, JSON.stringify({ edgesText, valuesText, directed, shift, inside }));
+  }, [loaded, edgesText, valuesText, directed, shift, inside]);
 
   const parsed = useMemo(() => parseEdges(edgesText), [edgesText]);
   const values = useMemo(() => parseValues(valuesText, parsed.nodes), [valuesText, parsed.nodes]);
@@ -80,6 +105,17 @@ export function GraphVisualizer() {
     () => (rootState.key === graphKey ? rootState : { key: graphKey, forest: new Map<number, string>(), dag: null }),
     [rootState, graphKey]
   );
+
+  const hasValues = values.values.size > 0;
+  // text in the circle and on the corner tag (a node with no value keeps its label inside)
+  const shown = (id: string) => {
+    const val = values.values.get(id);
+    // the "label=" / "val=" words are drawn small; only the number sizes the circle
+    const L = { text: id, pre: prefix.label ? "label=" : "" };
+    const V = val == null ? undefined : { text: String(val), pre: prefix.val ? "val=" : "" };
+    return inside === "value" && V ? { main: V, tag: L } : { main: L, tag: V };
+  };
+  const nodeR = (id: string) => radius(shown(id).main.text);
 
   const tooBig = nodes.length > MAX_NODES || (analysis.kind === "graph" && nodes.length > MAX_FORCE_NODES);
   const layout: Layout | null = useMemo(() => {
@@ -144,7 +180,15 @@ export function GraphVisualizer() {
     return () => svg.removeEventListener("wheel", onWheel);
   }, [layout]);
 
+  // screen point -> graph coordinates
+  const toGraph = (e: React.PointerEvent): Point => {
+    const m = svgRef.current!.getScreenCTM()!.inverse();
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+    return { x: q.x, y: q.y };
+  };
+
   const onNodeDown = (e: React.PointerEvent, id: string) => {
+    if (drawing) return; // the svg's own handler starts the stroke
     e.stopPropagation();
     svgRef.current!.setPointerCapture(e.pointerId);
     const p = pos(id);
@@ -152,11 +196,24 @@ export function GraphVisualizer() {
   };
   const onBgDown = (e: React.PointerEvent) => {
     svgRef.current!.setPointerCapture(e.pointerId);
+    if (drawing) {
+      drag.current = { kind: "draw" };
+      setStrokes((s) => [...s, { color: pen, pts: [toGraph(e)] }]);
+      return;
+    }
     drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, view, moved: false };
   };
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
+    if (d.kind === "draw") {
+      const q = toGraph(e);
+      setStrokes((s) => {
+        const last = s[s.length - 1];
+        return [...s.slice(0, -1), { ...last, pts: [...last.pts, q] }];
+      });
+      return;
+    }
     const dx = e.clientX - d.sx;
     const dy = e.clientY - d.sy;
     if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
@@ -302,7 +359,7 @@ export function GraphVisualizer() {
               dagRoot={roots.dag}
             />
           )}
-          <div className="ml-auto flex gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
             {analysis.kind === "dag" && roots.dag != null && (
               <button
                 onClick={() => setRootState({ ...roots, dag: null })}
@@ -311,6 +368,37 @@ export function GraphVisualizer() {
                 Whole DAG
               </button>
             )}
+            {hasValues && (
+              <div className="flex overflow-hidden rounded border border-border text-xs" title="What goes inside the circle">
+                {(["label", "value"] as const).map((k) => (
+                  <button
+                    key={k}
+                    onClick={() => setInside(k)}
+                    className={`px-2 py-0.5 ${inside === k ? "bg-foreground text-background" : "hover:bg-muted"}`}
+                  >
+                    {k === "label" ? "Label inside" : "Value inside"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {hasValues &&
+              (["label", "val"] as const).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setPrefix((p) => ({ ...p, [k]: !p[k] }))}
+                  className={`rounded border border-border px-2 py-0.5 font-mono text-xs ${prefix[k] ? "bg-foreground text-background" : "hover:bg-muted"}`}
+                  title={`Write "${k}=" before each ${k === "val" ? "value" : "label"}`}
+                >
+                  {k}=
+                </button>
+              ))}
+            <button
+              onClick={() => setDrawing((d) => !d)}
+              className={`rounded border border-border px-2 py-0.5 text-xs ${drawing ? "bg-foreground text-background" : "hover:bg-muted"}`}
+              title="Draw on the graph with the mouse (ctrl/cmd+Z undoes the last stroke)"
+            >
+              Draw
+            </button>
             <button
               onClick={() => {
                 setView(bounds);
@@ -323,6 +411,26 @@ export function GraphVisualizer() {
           </div>
         </div>
 
+        <div className="relative">
+          {(drawing || strokes.length > 0) && (
+            <div className="absolute left-2 top-2 z-10 flex items-center gap-1.5 rounded-md border border-border bg-card/90 px-2 py-1">
+              {drawing &&
+                PEN_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setPen(c)}
+                    className={`h-4 w-4 rounded-full border-2 ${pen === c ? "border-foreground" : "border-transparent"}`}
+                    style={{ background: c }}
+                    title="Pen color"
+                  />
+                ))}
+              {strokes.length > 0 && (
+                <button onClick={() => setStrokes([])} className="ml-1 text-xs text-muted-foreground underline hover:text-foreground">
+                  clear
+                </button>
+              )}
+            </div>
+          )}
         <svg
           ref={svgRef}
           viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
@@ -331,7 +439,7 @@ export function GraphVisualizer() {
           onPointerUp={onUp}
           onPointerCancel={() => (drag.current = null)}
           className="h-[75vh] w-full touch-none select-none rounded-md border border-border bg-card"
-          style={{ cursor: "grab" }}
+          style={{ cursor: drawing ? "crosshair" : "grab" }}
         >
           <defs>
             <marker id="gv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -341,7 +449,7 @@ export function GraphVisualizer() {
           {layout && (
             <>
               {edges.map((e, i) => {
-                const g = edgeGeometry(pos(e.u), pos(e.v), radius(e.u), radius(e.v), e.u === e.v, edgeSlots.get(i) ?? 0, e.u < e.v, showArrows);
+                const g = edgeGeometry(pos(e.u), pos(e.v), nodeR(e.u), nodeR(e.v), e.u === e.v, edgeSlots.get(i) ?? 0, e.u < e.v, showArrows);
                 const faded = layout.info.get(e.u)?.faded || layout.info.get(e.v)?.faded;
                 return (
                   <g key={i} opacity={faded ? 0.25 : 1}>
@@ -372,7 +480,8 @@ export function GraphVisualizer() {
               })}
               {nodes.map((id) => {
                 const p = pos(id);
-                const r = radius(id);
+                const r = nodeR(id);
+                const txt = shown(id);
                 const info = layout.info.get(id) ?? {};
                 const isRoot = info.isRoot || (analysis.kind === "dag" && roots.dag == null && layout.roots.includes(id));
                 const val = values.values.get(id);
@@ -402,15 +511,27 @@ export function GraphVisualizer() {
                       strokeWidth={1.6}
                     />
                     <text
+                      y={txt.main.pre ? 3 : 0}
                       textAnchor="middle"
                       dominantBaseline="central"
                       fontSize={13}
                       fontWeight={600}
                       fill={isRoot ? "hsl(var(--primary-foreground))" : "hsl(var(--foreground))"}
                     >
-                      {id}
+                      {txt.main.text}
                     </text>
-                    {val != null && (
+                    {txt.main.pre && (
+                      <text
+                        y={-8}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={7}
+                        fill={isRoot ? "hsl(var(--primary-foreground))" : "hsl(var(--muted-foreground))"}
+                      >
+                        {txt.main.pre}
+                      </text>
+                    )}
+                    {txt.tag != null && (
                       <text
                         x={r * 0.75}
                         y={-r * 0.85}
@@ -421,7 +542,8 @@ export function GraphVisualizer() {
                         strokeWidth={4}
                         paintOrder="stroke"
                       >
-                        {val}
+                        {txt.tag.pre && <tspan fontSize={8} fontWeight={500}>{txt.tag.pre}</tspan>}
+                        {txt.tag.text}
                       </text>
                     )}
                   </g>
@@ -429,7 +551,21 @@ export function GraphVisualizer() {
               })}
             </>
           )}
+          {strokes.map((st, i) => (
+            <polyline
+              key={i}
+              points={st.pts.map((q) => `${q.x},${q.y}`).join(" ")}
+              fill="none"
+              stroke={st.color}
+              strokeWidth={2.5}
+              vectorEffect="non-scaling-stroke"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              pointerEvents="none"
+            />
+          ))}
         </svg>
+        </div>
       </div>
     </div>
   );
