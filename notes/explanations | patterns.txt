@@ -177,7 +177,6 @@ I think this can also use the infinity cache trick: https://leetcode.com/problem
 779: https://leetcode.com/problems/k-th-symbol-in-grammar/description/
 823: https://leetcode.com/problems/binary-trees-with-factors/description/
 458: https://leetcode.com/problems/poor-pigs/description/
-2642: https://leetcode.com/problems/design-graph-with-shortest-path-calculator/description/
 1611: https://leetcode.com/problems/minimum-one-bit-operations-to-make-integers-zero/description/
 446: https://leetcode.com/problems/arithmetic-slices-ii-subsequence/description/
 232: https://leetcode.com/problems/implement-queue-using-stacks/description/
