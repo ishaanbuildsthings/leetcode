@@ -1,4 +1,5 @@
 import type { PickerOpGroup } from "@/components/OpPicker";
+import type { FillIn } from "@/components/TemplatePicker";
 
 // The Math tab's two op pickers (templates/ultimate-template-tool/combinatorics/ModCalc.* and Fibonacci.*): one row per op,
 // with a worked example. Costs are in the op's own argument names.
@@ -154,5 +155,17 @@ export const CHICKEN_MCNUGGET_GROUPS: PickerOpGroup[] = [
       { id: "coinsLargestInexpressible", call: "largestInexpressible()", returns: "largest amount you can't make (all nums >= 1)", example: "largestInexpressible() -> 29", note: "infinity if all the numbers share a factor; -1 if every amount can be made", cost: "1" },
       { id: "coinsCountInexpressible", call: "countInexpressible()", returns: "how many amounts you can't make (all nums >= 1)", example: "countInexpressible() -> 15", note: "infinity if all the numbers share a factor", cost: "1" },
     ],
+  },
+];
+
+// Small one-function templates on the Math tab.
+export const CEIL_DIV: FillIn[] = [
+  {
+    label: "ceilDiv(a, b) O(1)",
+    title: "ceil(a / b), exact for any signs and sizes, no floats (math.ceil(a / b) is wrong past about 2^53)",
+    folder: "_combinatorics",
+    file: "ceilDiv",
+    ops: [["ceilDiv(a, b) -> ceil(a / b); ceilDiv(-7, 2) -> -3", "1"]],
+    githubUrl: MATH_GITHUB,
   },
 ];

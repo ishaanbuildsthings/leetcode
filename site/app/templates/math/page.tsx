@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Nav } from "@/components/Nav";
 import { MiscTemplates } from "@/components/TemplatePicker";
 import { OpPicker } from "@/components/OpPicker";
-import { CHICKEN_MCNUGGET_GROUPS, FIBONACCI_GROUPS, MATH_GITHUB, MODCALC_GROUPS, STIRLING_GROUPS } from "@/lib/math-pickers";
+import { CEIL_DIV, CHICKEN_MCNUGGET_GROUPS, FIBONACCI_GROUPS, MATH_GITHUB, MODCALC_GROUPS, STIRLING_GROUPS } from "@/lib/math-pickers";
 import { AuthProvider } from "@/contexts/AuthContext";
 
 export const metadata = {
@@ -32,6 +32,7 @@ export default async function MathTemplatesPage() {
       <div className="min-h-screen bg-background">
         <Nav isDev={isDev} />
         <MiscTemplates title="Math & combinatorics templates" sections={[
+            { title: "Division", items: CEIL_DIV },
             {
               title: "Counting (ModCalc)",
               items: [],
