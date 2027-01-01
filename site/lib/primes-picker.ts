@@ -29,7 +29,7 @@ export const PRIMES_GROUPS: PickerOpGroup[] = [
         call: "allFactors(x)",
         returns: "every positive divisor of x, UNSORTED",
         example: "allFactors(12) -> [1, 2, 4, 3, 6, 12]",
-        note: "factorizes with primeFactorize, then builds the divisors; D = number of divisors; sort it yourself if you need an order (D log D)",
+        note: "factorizes with primeFactorize, then builds the divisors; D = number of divisors; sort it yourself if you need an order (D log D). Made for a few huge x: for many x up to ~10^7, sieve.allFactors is far faster",
         cost: "x^(1/4)+D",
       },
     ],
@@ -89,6 +89,20 @@ export const PRIMES_GROUPS: PickerOpGroup[] = [
     ],
   },
   {
+    title: "Every number's divisors at once: build once, O(N · log(N)) time and memory",
+    setup: { call: "lists = DivisorLists(N)", returns: "build; then x can be anything from 1 up to N, memory ~4 · N · ln(N) bytes (N = 2 · 10^6: ~120 MB)", cost: "N*log(N)" },
+    ops: [
+      {
+        id: "divisorLists",
+        call: "lists[x]",
+        returns: "every positive divisor of x, increasing",
+        example: "lists[12] -> [1, 2, 3, 4, 6, 12]",
+        note: "needs 1 <= x <= N; D = number of divisors. Python copies the D divisors out; C++ gives an O(1) read-only view to loop over. Best when you want them sorted or read the same x many times; sieve.allFactors needs far less memory. N = 2 · 10^6 builds in ~0.1s (C++), ~0.15s (PyPy)",
+        cost: "D",
+      },
+    ],
+  },
+  {
     title: "Listing primes",
     ops: [
       {
@@ -96,7 +110,7 @@ export const PRIMES_GROUPS: PickerOpGroup[] = [
         call: "primesUpTo(N)  (C++: segmented sieve)",
         returns: "every prime <= N, increasing",
         example: "primesUpTo(20) -> [2, 3, 5, 7, 11, 13, 17, 19]",
-        note: "just the list, without the sieve's smallest-prime-factor table, so it needs far less memory: C++ reaches N = 10^9 in ~1s (its 50,847,534 primes ~200 MB; a PrimeSieve that big would need ~4 GB). Python: N = 10^8 in ~2.5s",
+        note: "just the list, without the sieve's smallest-prime-factor table, so it needs far less memory: C++ reaches N = 10^9 in ~0.6s (its 50,847,534 primes ~200 MB; a PrimeSieve that big would need ~4 GB). Python: N = 10^8 in ~1.2s",
         cost: "N*log(log(N))",
       },
       {
@@ -117,7 +131,7 @@ export const PRIMES_GROUPS: PickerOpGroup[] = [
         call: "countPrimes(n)  (Lucy_Hedgehog)",
         returns: "how many primes are <= n",
         example: "countPrimes(100) -> 25; countPrimes(10**9) -> 50847534",
-        note: "O(sqrt n) memory. C++: n = 10^12 in ~0.2s, 10^13 in ~1s; Python: 10^10 in ~1s",
+        note: "O(sqrt n) memory. C++: n = 10^12 in ~0.1s, 10^13 in ~0.4s; Python: 10^10 in ~0.4s",
         cost: "n^(3/4)",
       },
     ],

@@ -17,7 +17,7 @@ from eertree_strip import strip  # noqa: E402
 
 SRC = os.path.join(os.path.dirname(HERE), "primes")
 OPS = ["isPrime", "primeFactorize", "allFactors", "sieveIsPrime", "sieveSmallestPrimeFactor", "sieveFactorize",
-       "sieveFactorizeUpToNSquared", "sieveAllFactors", "sievePrimes", "primesUpTo", "primesInRange", "countPrimes"]
+       "sieveFactorizeUpToNSquared", "sieveAllFactors", "sievePrimes", "divisorLists", "primesUpTo", "primesInRange", "countPrimes"]
 SIEVE_N = 3000
 rnd = random.Random(2)
 
@@ -78,8 +78,12 @@ def cases(op):
         out += [((x,), trial(x)) for x in xs]
     elif op == "sievePrimes":
         out.append(((), [p for p in PLAIN if p <= SIEVE_N]))
+    elif op == "divisorLists":  # (N, x): small Ns, and both sides of the 4096 (C++) and 16384 (Python) block edges
+        for n in [1, 2, 3, 4, 12, 100, 4095, 4096, 4097, 16383, 16384, 16385, 40000]:
+            for x in sorted({1, n, (n + 1) // 2, *range(max(1, n - 8), n + 1), *(rnd.randint(1, n) for _ in range(20))}):
+                out.append(((n, x), [d for d in range(1, x + 1) if x % d == 0]))
     elif op == "primesUpTo":
-        for n in [0, 1, 2, 3, 10, 100, 1000, 200000, rnd.randint(0, 200000), 2**18 + 1, 2 * 2**18 + 5]:
+        for n in [0, 1, 2, 3, 10, 100, 1000, 65535, 65536, 65537, 200000, rnd.randint(0, 200000), 2**18 + 1, 2 * 2**18 + 5]:
             out.append(((n,), [p for p in PLAIN if p <= n]))
     elif op == "primesInRange":
         for _ in range(60):
@@ -110,6 +114,8 @@ def run_py(ns, op, args):
         method = {"sieveIsPrime": "isPrime", "sieveSmallestPrimeFactor": "smallestPrimeFactor", "sieveFactorize": "primeFactorize",
                   "sieveFactorizeUpToNSquared": "primeFactorizeUpToNSquared", "sieveAllFactors": "allFactors"}[op]
         return getattr(s, method)(*args)
+    if op == "divisorLists":
+        return list(ns["DivisorLists"](args[0])[args[1]])
     return ns[op](*args)
 
 
@@ -132,6 +138,7 @@ CPP_CALL = {
     "sieveFactorizeUpToNSquared": lambda a: f"{{ auto r = sieve.primeFactorizeUpToNSquared({a[0]}LL); for (size_t i = 0; i < r.size(); i++) cout << (i ? \" \" : \"\") << r[i].first << \"^\" << r[i].second; }}",
     "sieveAllFactors": lambda a: f"{{ auto r = sieve.allFactors({a[0]}); for (size_t i = 0; i < r.size(); i++) cout << (i ? \" \" : \"\") << r[i]; }}",
     "sievePrimes": lambda a: "{ for (size_t i = 0; i < sieve.primes.size(); i++) cout << (i ? \" \" : \"\") << sieve.primes[i]; }",
+    "divisorLists": lambda a: f"{{ DivisorLists lists({a[0]}); auto r = lists[{a[1]}]; for (int i = 0; i < r.size(); i++) cout << (i ? \" \" : \"\") << r[i]; }}",
     "primesUpTo": lambda a: f"{{ auto r = primesUpTo({a[0]}LL); for (size_t i = 0; i < r.size(); i++) cout << (i ? \" \" : \"\") << r[i]; }}",
     "primesInRange": lambda a: f"{{ auto r = primesInRange({a[0]}LL, {a[1]}LL); for (size_t i = 0; i < r.size(); i++) cout << (i ? \" \" : \"\") << r[i]; }}",
     "countPrimes": lambda a: f"cout << countPrimes({a[0]}LL);",
