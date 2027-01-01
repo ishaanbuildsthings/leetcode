@@ -109,6 +109,7 @@ export async function unsafe_listProblemsPaged(opts: {
   leetgoatAdvancedOnly?: boolean;
   platformId?: string;
   platformDifficulty?: string;
+  normalizedDifficulty?: number; // 1-10, or 0 for unrated
   tagId?: string;
   tagRoles?: { core?: boolean; secondary?: boolean; mention?: boolean };
   sortBy?: "createdAt" | "problemId";
@@ -140,6 +141,7 @@ export async function unsafe_listProblemsPaged(opts: {
   if (opts.leetgoatAdvancedOnly) where.is_leetgoat_advanced = true;
   if (opts.platformId) where.platform_id = opts.platformId;
   if (opts.platformDifficulty) where.platform_difficulty = opts.platformDifficulty;
+  if (opts.normalizedDifficulty !== undefined) where.normalized_difficulty = opts.normalizedDifficulty === 0 ? null : opts.normalizedDifficulty;
   if (opts.tagId) {
     const roles = opts.tagRoles ?? { core: true, secondary: true, mention: true };
     const enabledRoles: tag_role[] = [];

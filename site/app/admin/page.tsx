@@ -3037,6 +3037,8 @@ function ProblemsList({ editingProblem, onEdit, onCloseEdit, search }: { editing
   });
   const [platformFilterId, setPlatformFilterId] = useState<string>("");
   const [difficultyFilter, setDifficultyFilter] = useState<string>("");
+  // "" = any, "1".."10", "0" = not rated yet
+  const [normalizedFilter, setNormalizedFilter] = useState<string>("");
   const [sortMode, setSortMode] = useState<"newest" | "idAsc" | "idDesc">("newest");
   useEffect(() => setPage(1), [search]);
 
@@ -3049,6 +3051,7 @@ function ProblemsList({ editingProblem, onEdit, onCloseEdit, search }: { editing
     leetgoatAdvancedOnly,
     platformId: platformFilterId || undefined,
     platformDifficulty: difficultyFilter || undefined,
+    normalizedDifficulty: normalizedFilter === "" ? undefined : Number(normalizedFilter),
     tagId: tagFilterId || undefined,
     tagRoles: tagFilterId ? tagFilterRoles : undefined,
     sortBy: sortMode === "newest" ? undefined : ("problemId" as const),
@@ -3091,14 +3094,6 @@ function ProblemsList({ editingProblem, onEdit, onCloseEdit, search }: { editing
   const currentPage = Math.min(page, totalPages);
   const startIdx = (currentPage - 1) * PROBLEMS_PER_PAGE;
 
-  if (totalProblems === 0) {
-    return (
-      <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
-        No problems match the current {search ? "search and filters" : "filters"}.
-      </div>
-    );
-  }
-
   const Pager = () => (
     <div className="flex items-center justify-between gap-2 px-4 py-3 bg-gray-50 flex-wrap">
       <div className="text-sm text-gray-600">
@@ -3117,6 +3112,11 @@ function ProblemsList({ editingProblem, onEdit, onCloseEdit, search }: { editing
         {difficultyFilter && (
           <span className="ml-2 text-emerald-700">
             (difficulty: {difficultyFilter})
+          </span>
+        )}
+        {normalizedFilter !== "" && (
+          <span className="ml-2 text-emerald-700">
+            (normalized: {normalizedFilter === "0" ? "unrated" : normalizedFilter})
           </span>
         )}
         {sortMode !== "newest" && (
@@ -3179,6 +3179,18 @@ function ProblemsList({ editingProblem, onEdit, onCloseEdit, search }: { editing
           <option value="Easy">Easy</option>
           <option value="Medium">Medium</option>
           <option value="Hard">Hard</option>
+        </select>
+        <select
+          value={normalizedFilter}
+          onChange={(e) => { setNormalizedFilter(e.target.value); setPage(1); }}
+          className="px-2 py-1 text-sm border border-gray-300 rounded bg-white text-gray-700 mr-1 max-w-[180px]"
+          title="Filter by normalized difficulty (1-10)"
+        >
+          <option value="">All normalized</option>
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((d) => (
+            <option key={d} value={String(d)}>Normalized {d}</option>
+          ))}
+          <option value="0">Unrated</option>
         </select>
         <select
           value={sortMode}
@@ -3270,6 +3282,9 @@ function ProblemsList({ editingProblem, onEdit, onCloseEdit, search }: { editing
   return (
     <div className="bg-white rounded-lg shadow divide-y">
       <Pager />
+      {totalProblems === 0 && (
+        <div className="p-8 text-center text-gray-500">No problems match the current {search ? "search and filters" : "filters"}.</div>
+      )}
       {pageProblems.map((problem) => (
         <div key={problem.id}>
         <div className="p-4 hover:bg-gray-50">

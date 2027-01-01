@@ -21,6 +21,8 @@ export const problemRouter = router({
         leetgoatAdvancedOnly: z.boolean().optional(),
         platformId: z.string().optional(),
         platformDifficulty: z.string().optional(),
+        // 1-10, or 0 for problems with no normalized difficulty yet
+        normalizedDifficulty: z.number().int().min(0).max(10).optional(),
         tagId: z.string().optional(),
         tagRoles: z
           .object({
